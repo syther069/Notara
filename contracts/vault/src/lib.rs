@@ -266,7 +266,10 @@ impl Vault {
             verdict.recipient == recipient,
             "Verdict is for a different recipient"
         );
-        require!(verdict.amount == amount, "Verdict is for a different amount");
+        require!(
+            verdict.amount == amount,
+            "Verdict is for a different amount"
+        );
         require!(verdict.asset == asset, "Verdict is for a different asset");
 
         // 3. Freshness and replay protection.
@@ -293,7 +296,10 @@ impl Vault {
             .get(&asset)
             .cloned()
             .unwrap_or_else(|| env::panic_str("No cap configured for this asset"));
-        require!(amount.0 <= cap.per_tx.0, "Amount exceeds per-transaction cap");
+        require!(
+            amount.0 <= cap.per_tx.0,
+            "Amount exceeds per-transaction cap"
+        );
 
         let id = self.payments.len() as u64;
         let mut payment = Payment {
@@ -389,10 +395,16 @@ impl Vault {
     /// Stored outside the main state struct so existing deployments upgrade without migration.
     pub fn propose_owner(&mut self, new_owner: AccountId) {
         self.assert_owner();
-        require!(new_owner != env::current_account_id(), "The vault cannot own itself");
+        require!(
+            new_owner != env::current_account_id(),
+            "The vault cannot own itself"
+        );
         require!(new_owner != self.agent, "The agent cannot become the owner");
         env::storage_write(PENDING_OWNER_KEY, new_owner.as_bytes());
-        event("owner_proposed", format!("{{\"new_owner\":\"{}\"}}", new_owner));
+        event(
+            "owner_proposed",
+            format!("{{\"new_owner\":\"{}\"}}", new_owner),
+        );
     }
 
     /// Step 2: called by the proposed owner.
@@ -408,7 +420,10 @@ impl Vault {
         env::storage_remove(PENDING_OWNER_KEY);
         event(
             "owner_changed",
-            format!("{{\"previous\":\"{}\",\"owner\":\"{}\"}}", previous, self.owner),
+            format!(
+                "{{\"previous\":\"{}\",\"owner\":\"{}\"}}",
+                previous, self.owner
+            ),
         );
     }
 
