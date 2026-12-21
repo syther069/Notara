@@ -53,7 +53,7 @@ The contracts job uses Rust 1.95.0 with rustfmt, Clippy and the wasm32-unknown-u
 
 - [ ] Author records the base, candidate, clean installs, targeted negative tests, full matrix, advisory review and both contract checks. Verify the lockfiles and workflow before publishing the branch.
 - [ ] Release reviewer confirms the PR head, green CI, review of the preview and privacy boundaries, and the absence of credentials or live calls. Check that the ordinary checkout and recovery paths still work.
-- [ ] Keep `NOTARA_CONFIDENTIAL` unset and `NOTARA_PAUSE_DEPOSITS` unset for CP-00. Neither variable belongs in the browser. Confirm the public package refuses confidential routes. Future enablement requires the operations review and separate owner approval.
+- [ ] Keep `NOTARA_CONFIDENTIAL` unset and `NOTARA_PAUSE_DEPOSITS` unset for CP-00. Neither variable belongs in the browser. Confirm the public package refuses confidential routes. Future enablement requires the [operations review](CONFIDENTIAL_OPERATIONS.md) and separate owner approval.
 - [ ] Before merging, record human approval, clear outstanding comments and rerun on any new head or changed base. After merging, check integrated main, tag only the tested merge and update the handoff at the next branch start.
 
 ## PR description template

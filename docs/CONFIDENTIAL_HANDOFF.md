@@ -6,8 +6,8 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00.2 local checks passed on `codex/cp-00-baseline`. |
-| Next action | **CP-00.3** document data flow, operator responsibilities and release blockers. |
+| Stage | CP-00.1–3 implemented on `codex/cp-00-baseline`. Local matrix passed. Release pending. |
+| Next action | Check [the CP-00 PR and checks](https://github.com/syther069/Notara/pulls?q=is%3Apr+head%3Acodex%2Fcp-00-baseline) and compare its head with the branch. Resolve any failures, check the preview and obtain human approval. Follow the release register through merge verification and tagging before CP-01.1. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -23,7 +23,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 
 | Phase | Step 1 | Step 2 | Step 3 | Exit evidence | PR / merged SHA / tag |
 |---|---|---|---|---|---|
-| CP-00 | [x] Baseline | [x] CI | [ ] Terms | Local checks passed | Pending |
+| CP-00 | [x] Baseline | [x] CI | [x] Terms | Local matrix passed | See PR log. Merge and tag pending. |
 | CP-01 | [ ] Adapter | [ ] Wallet | [ ] Exit path | Pending | — |
 | CP-02 | [ ] Types | [ ] Rules | [ ] WASM | Pending | — |
 | CP-03 | [ ] Private tables | [ ] Auth | [ ] Views | Pending | — |
@@ -48,6 +48,12 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 - Node 24.15 on Windows. Both npm installs, `npm run typecheck`, `npm test` (107 passed), `npm run web:build`, `node scripts/build-vercel.mjs` and `node scripts/check-bundle.mjs` succeeded. The existing large-chunk warning remains. Tests include SQLite and an isolated PostgreSQL engine through a simulated Neon transport. No hosted database access. The package check covers the public cold start, restricted routes, security headers and a synthetic secret.
 - Rust 1.95.0. All three Rust commands in the [matrix](CONFIDENTIAL_RELEASES.md) passed with 10 registry and 29 vault tests. Built each crate with `cargo near build non-reproducible-wasm --locked --abi-features near-sdk/unit-testing`. The extra host flag resolved Windows ABI linker errors. near-mock 0.3.0 lacked a required WASM import. Used the supported Sandbox alternative. On Linux Node 22.22, `node scripts/smoke-contracts.mjs` verified both fresh contracts reject another account, preserve state and accept the owner. Both pinned archives were checked. All listed final checks exited 0.
 - Review found critical npm advisories in the existing Vite build tool and the new sandbox library's downloader. Updated Vite to 8.3.7 and scoped a tar 8.1.12 override to near-sandbox. Both full npm audits then passed. Rechecked application, bundle and Sandbox. Keep the override until a patched upstream dependency is verified. actionlint 1.7.12 passed. The [release checklist](CONFIDENTIAL_RELEASES.md) covers the remaining gates.
+
+## CP-00.3 · Operations and release checkpoint
+
+- 21 December 2026, Codex. [Operations review](CONFIDENTIAL_OPERATIONS.md) maps actors, data, retention, permitted accounts, incident response, disclosures and approval owners to the 9 December provider terms. The checklist records obligations. Live use, pilot approval and competition eligibility remain open. No change to live settings. Both switches default closed. There are no payments to reconcile.
+- Vite fix `d70a30b` and safeguards `9213ac2`. The final application matrix used clean installs from `9213ac2`. Compared Rust inputs against that commit, repeated both builds and Sandbox checks. All passed. The remaining changes are documentation only. Validate rendered Markdown, relative links, tables and the nine unique registered refs of each kind. Verify the candidate and GitHub results in the PR log. Never tag a branch head.
+- Proposed tag `notara-payments-v0.1.0-alpha.1` after review, merge and integrated checks. Record the actual PR, merged SHA and verified annotated tag in the next branch. The first CP-01.1 test should reject a response whose route differs from a dry request, using a synthetic fixture. Do not use a partner credential on PR CI.
 
 ## Evidence carried forward
 
