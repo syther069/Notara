@@ -45,6 +45,17 @@ Run in an isolated clean checkout with Node 22.13+ and the repository Rust toolc
 
 **New test targets** such as WASM parity, contract smoke tests, database integration, feature flags and browser automation are deliverables, not existing npm scripts. Introduce each harness with its first relevant phase and require it thereafter. CP-00 sets up baseline CI and contract smoke coverage. Use separate trusted manual checks for live dry quotes. No funded checks, private credentials or access to production databases on PR CI.
 
+## CP-00 checks and release checklist
+
+Use [the workflow](../.github/workflows/ci.yml) as the executable reference. The application job runs the npm matrix and `node scripts/check-bundle.mjs` after packaging with a synthetic `ONECLICK_JWT=cp00-secret-canary`. Use an isolated checkout without local environment files or credentials. The bundle test starts the packaged function on loopback. The PostgreSQL test uses in-memory PGlite behind the Neon driver's HTTP interface. It checks SQL and atomic updates in one engine, without testing Neon networking or distributed contention.
+
+The contracts job uses Rust 1.95.0 with rustfmt, Clippy and the wasm32-unknown-unknown target, cargo-near 0.23.0 and NEAR Sandbox 2.15.0. CI verifies the Linux archives before running them. On Windows, set `AWS_LC_SYS_PREBUILT_NASM=1` and append `--abi-features near-sdk/unit-testing` to the contract build commands for the host ABI linker. Keep that flag out of WASM features. Run `node scripts/smoke-contracts.mjs` from the root on Linux or WSL with the two fresh artifacts and root npm dependencies. Set `NEAR_SANDBOX_BIN_PATH` to the verified Linux binary to skip automatic download. Use a disposable sandbox. No public RPC or testnet keys are needed.
+
+- [ ] Author records the base, candidate, clean installs, targeted negative tests, full matrix, advisory review and both contract checks. Verify the lockfiles and workflow before publishing the branch.
+- [ ] Release reviewer confirms the PR head, green CI, review of the preview and privacy boundaries, and the absence of credentials or live calls. Check that the ordinary checkout and recovery paths still work.
+- [ ] Keep `NOTARA_CONFIDENTIAL` unset and `NOTARA_PAUSE_DEPOSITS` unset for CP-00. Neither variable belongs in the browser. Confirm the public package refuses confidential routes. Future enablement requires the operations review and separate owner approval.
+- [ ] Before merging, record human approval, clear outstanding comments and rerun on any new head or changed base. After merging, check integrated main, tag only the tested merge and update the handoff at the next branch start.
+
 ## PR description template
 
 Copy this into the PR body and replace each bracketed item. Paste the exact register title into GitHub's title field.

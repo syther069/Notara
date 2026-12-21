@@ -1,0 +1,73 @@
+name: Notara CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  application:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22.x"
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm --prefix web ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run web:build
+      - name: Build isolated Vercel output with a synthetic server secret
+        run: node scripts/build-vercel.mjs
+        env:
+          ONECLICK_JWT: cp00-secret-canary
+      - run: node scripts/check-bundle.mjs
+      - run: git diff --exit-code -- package-lock.json web/package-lock.json
+
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUSTUP_TOOLCHAIN: "1.95.0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22.x"
+          package-manager-cache: false
+      - run: rustup toolchain install 1.95.0 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: Verify and install the Linux contract tools
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/near/cargo-near/releases/download/cargo-near-v0.23.0/cargo-near-x86_64-unknown-linux-gnu.tar.gz -o cargo-near.tar.gz
+          echo "94008b827a457750257eced4b571c33736062cc3bd1ffda3e7af70e2bc9a4073  cargo-near.tar.gz" | sha256sum --check
+          tar -xzf cargo-near.tar.gz --strip-components=1 cargo-near-x86_64-unknown-linux-gnu/cargo-near
+          install -m 755 cargo-near "$HOME/.cargo/bin/cargo-near"
+          curl -fsSL --retry 3 https://s3-us-west-1.amazonaws.com/build.nearprotocol.com/nearcore/Linux-x86_64/2.15.0/near-sandbox.tar.gz -o sandbox.tar.gz
+          echo "d7343f78575731ba4922c69bc592bbfcb6b8fb78f5b7f3a521c6b3f3b11ebbeb  sandbox.tar.gz" | sha256sum --check
+          tar -xzf sandbox.tar.gz Linux-x86_64/near-sandbox
+      - run: cargo near build non-reproducible-wasm --locked
+        working-directory: contracts/registry
+      - run: cargo near build non-reproducible-wasm --locked
+        working-directory: contracts/vault
+      - run: npm ci --ignore-scripts
+      - run: node scripts/smoke-contracts.mjs
+        env:
+          NEAR_SANDBOX_BIN_PATH: ${{ runner.temp }}/Linux-x86_64/near-sandbox
+          NEAR_RPC_TIMEOUT_SECS: "45"
+      - run: git diff --exit-code -- Cargo.lock package-lock.json

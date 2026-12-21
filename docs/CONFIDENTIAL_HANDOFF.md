@@ -6,11 +6,11 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00.1 baseline recorded on `codex/cp-00-baseline`. |
-| Next action | **CP-00.2** reproduce the baseline in isolation, address inherited lint findings and implement safeguards. |
+| Stage | CP-00.2 local checks passed on `codex/cp-00-baseline`. |
+| Next action | **CP-00.3** document data flow, operator responsibilities and release blockers. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
-| Local guidance | Read applicable repo rules and local CLAUDE.md. Graphify query failed during planning with a uv launcher path error. The existing graph JSON was readable. Recheck the launcher before source work and refresh the graph after code changes. |
+| Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
 | Credentials | Prior dry checks used a locally configured partner key. Never print it or put it in a prompt, PR, log, screenshot or browser. CI and examples use fake data. No user wallet keys needed for development. |
 | Approval boundary | A plan or previous dry-run permission does not authorize funded tests, key registration, signing, changes to live secrets, deploying, publishing or contacting anyone. Check current owner instructions before external actions. |
 | Release process | One branch per phase. Review, test and build each step, then gate the entire diff before each push. Draft PR, review, checks, PR merge, post-merge verification, annotated tag. No direct main pushes. |
@@ -23,7 +23,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 
 | Phase | Step 1 | Step 2 | Step 3 | Exit evidence | PR / merged SHA / tag |
 |---|---|---|---|---|---|
-| CP-00 | [x] Baseline | [ ] CI | [ ] Terms | Pending | — |
+| CP-00 | [x] Baseline | [x] CI | [ ] Terms | Local checks passed | Pending |
 | CP-01 | [ ] Adapter | [ ] Wallet | [ ] Exit path | Pending | — |
 | CP-02 | [ ] Types | [ ] Rules | [ ] WASM | Pending | — |
 | CP-03 | [ ] Private tables | [ ] Auth | [ ] Views | Pending | — |
@@ -40,6 +40,14 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 - Existing features include wallet-signed links, public 1Click checkout, risk checks, BSC wallet support, send links and two Rust testnet contracts. The previous [public demonstration](https://notara-sable.vercel.app/docs/mainnet-proof) used Arbitrum ETH and NEAR USDC. The confidential work starts after this baseline.
 - Initial worktree had three untracked planning documents, a previous event brief and an unrelated executable. Only the three documents are included. No application changes in this step. Review checked local links, phase and release IDs, Git refs and the upstream README delta.
 - Open competition questions for the owner are eligibility of pre-existing projects with a new flow, registration status and whether judges request additional proof. No organizer confirmation yet. Use [the BNB event rules](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon).
+
+## CP-00.2 · Safeguards and build evidence
+
+- 21 December 2026, Codex. Baseline record in `1f8da46`. In isolation the original 103 app tests, 39 Rust tests, typecheck, web build and Vercel packaging passed. Rustfmt and strict Clippy failed. Commit `8331097` applied formatting and the equivalent `Option::is_some_and` predicate. No change to vault permissions, storage or registry limits. No tracked WASM update or deployment.
+- The [CI workflow](../.github/workflows/ci.yml), [server capability](../server/confidential.ts) and namespace guard leave every confidential action unavailable. First test failed on the missing module. Reviewed malformed flags, unknown actions, pause behavior and unchanged legacy routing. No confidential handlers, payment calls, migrations or live attempts.
+- Node 24.15 on Windows. Both npm installs, `npm run typecheck`, `npm test` (107 passed), `npm run web:build`, `node scripts/build-vercel.mjs` and `node scripts/check-bundle.mjs` succeeded. The existing large-chunk warning remains. Tests include SQLite and an isolated PostgreSQL engine through a simulated Neon transport. No hosted database access. The package check covers the public cold start, restricted routes, security headers and a synthetic secret.
+- Rust 1.95.0. All three Rust commands in the [matrix](CONFIDENTIAL_RELEASES.md) passed with 10 registry and 29 vault tests. Built each crate with `cargo near build non-reproducible-wasm --locked --abi-features near-sdk/unit-testing`. The extra host flag resolved Windows ABI linker errors. near-mock 0.3.0 lacked a required WASM import. Used the supported Sandbox alternative. On Linux Node 22.22, `node scripts/smoke-contracts.mjs` verified both fresh contracts reject another account, preserve state and accept the owner. Both pinned archives were checked. All listed final checks exited 0.
+- Review found critical npm advisories in the existing Vite build tool and the new sandbox library's downloader. Updated Vite to 8.3.7 and scoped a tar 8.1.12 override to near-sandbox. Both full npm audits then passed. Rechecked application, bundle and Sandbox. Keep the override until a patched upstream dependency is verified. actionlint 1.7.12 passed. The [release checklist](CONFIDENTIAL_RELEASES.md) covers the remaining gates.
 
 ## Evidence carried forward
 
