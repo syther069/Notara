@@ -38,9 +38,16 @@
     "near-sign-verify": "0.4.5"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@types/node": "^22.15.0",
     "esbuild": "0.28.2",
+    "near-sandbox": "0.3.6",
     "tsx": "4.23.15",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "near-sandbox": {
+      "tar": "8.1.12"
+    }
   }
 }

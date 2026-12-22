@@ -133,7 +133,11 @@ impl Registry {
         // A verifier rejecting the junk frees its slot.
         let open = ids
             .iter()
-            .filter(|i| self.reports.get(**i as u32).map_or(false, |r| r.status != Status::Rejected))
+            .filter(|i| {
+                self.reports
+                    .get(**i as u32)
+                    .is_some_and(|r| r.status != Status::Rejected)
+            })
             .count();
         require!(
             open < MAX_REPORTS_PER_SUBJECT,
@@ -221,7 +225,10 @@ impl Registry {
             check_text(n, MAX_TEXT, "Note");
         }
         let mut r = self.get(report_id.0);
-        require!(r.reporter != caller, "Verifiers cannot rule on their own reports");
+        require!(
+            r.reporter != caller,
+            "Verifiers cannot rule on their own reports"
+        );
         r.status = status;
         r.status_note = note;
         r.status_by = Some(caller);
@@ -362,7 +369,11 @@ mod tests {
         let mut r = setup();
         let id = file(&mut r);
         ctx("verifier.testnet", NearToken::from_yoctonear(0));
-        r.set_status(id, Status::Verified, Some("matched on-chain evidence".into()));
+        r.set_status(
+            id,
+            Status::Verified,
+            Some("matched on-chain evidence".into()),
+        );
 
         ctx("attacker.testnet", NearToken::from_millinear(10));
         r.dispute(id, "This was a refund, not a scam".into(), None);
@@ -440,7 +451,10 @@ mod tests {
         r.set_status(ids[0], Status::Rejected, Some("junk".into()));
         let real = file(&mut r);
         assert_eq!(r.get_report(real).unwrap().status, Status::Unverified);
-        assert_eq!(r.get_reports_for(acc("attacker.testnet")).len(), MAX_REPORTS_PER_SUBJECT + 1);
+        assert_eq!(
+            r.get_reports_for(acc("attacker.testnet")).len(),
+            MAX_REPORTS_PER_SUBJECT + 1
+        );
     }
 
     #[test]

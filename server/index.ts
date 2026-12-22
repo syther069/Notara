@@ -25,6 +25,7 @@ import type { Network } from "../passport/src/types.ts";
 import { accountFromKey, hasKey } from "../agent/src/keys.ts";
 import { llmConfigured } from "../agent/src/agent.ts";
 import { LOCAL_ONLY, refuseReason, runOnce } from "./guard.ts";
+import { confidentialAccess } from "./confidential.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
 import { fetchTx, receivedInTx } from "./nearpay.ts";
 import {
@@ -507,6 +508,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const refused = refuseReason(m, path, req.headers);
   if (refused) throw new HttpError(403, refused);
   if (PUBLIC && LOCAL_ONLY.test(path)) throw new HttpError(404, "Not available on the public site. This runs locally only.");
+  // Reserve this namespace. Future handlers must also check their specific action and actor.
+  if (/^\/api\/confidential(?:\/|$)/.test(path) && !confidentialAccess("read")) throw new HttpError(404, "Not found");
 
   if (m === "GET" && path === "/v1/health") {
     let signer: string | null = null;

@@ -232,7 +232,10 @@ fn warn_parks_until_owner_approves() {
     let v = verdict(merchant(), ONE_NEAR, Decision::Warn, 1);
     let s = sign(&v, &signing_key());
     let id = pay(&mut c, v, s);
-    assert_eq!(c.get_payment(id).unwrap().status, PaymentStatus::PendingApproval);
+    assert_eq!(
+        c.get_payment(id).unwrap().status,
+        PaymentStatus::PendingApproval
+    );
     assert_eq!(c.get_spent_today(NEAR_ASSET.into()).0, 0);
 
     ctx(owner(), NOW_MS + 5_000);
@@ -281,7 +284,11 @@ fn stale_pending_payment_expires_instead_of_paying() {
 fn agent_cannot_raise_caps() {
     let mut c = setup();
     ctx(vault_id(), NOW_MS);
-    c.set_cap(NEAR_ASSET.into(), U128(1_000 * ONE_NEAR), U128(1_000 * ONE_NEAR));
+    c.set_cap(
+        NEAR_ASSET.into(),
+        U128(1_000 * ONE_NEAR),
+        U128(1_000 * ONE_NEAR),
+    );
 }
 
 #[test]
