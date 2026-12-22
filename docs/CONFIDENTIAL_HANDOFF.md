@@ -6,8 +6,8 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00.1–3 implemented on `codex/cp-00-baseline`. Local matrix passed. Release pending. |
-| Next action | Check [the CP-00 PR and checks](https://github.com/syther069/Notara/pulls?q=is%3Apr+head%3Acodex%2Fcp-00-baseline) and compare its head with the branch. Resolve any failures, check the preview and obtain human approval. Follow the release register through merge verification and tagging before CP-01.1. |
+| Stage | CP-00 merged and verified. Its tag is **not published yet**. CP-01.1 implemented on `cp-01-merchant-access`. |
+| Next action | Publish `notara-payments-v0.1.0-alpha.1` on `e8f1d2a3fae147dd6ecbef1e09c68dd4b6dfcc1b` and check its remote target. Run the authorized live dry quotes for CP-01.1 (command below). Then start CP-01.2. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -23,8 +23,8 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 
 | Phase | Step 1 | Step 2 | Step 3 | Exit evidence | PR / merged SHA / tag |
 |---|---|---|---|---|---|
-| CP-00 | [x] Baseline | [x] CI | [x] Terms | Local matrix passed | See PR log. Merge and tag pending. |
-| CP-01 | [ ] Adapter | [ ] Wallet | [ ] Exit path | Pending | — |
+| CP-00 | [x] Baseline | [x] CI | [x] Terms | Matrix and integrated CI passed | [#1](https://github.com/syther069/Notara/pull/1) / `e8f1d2a` / tag pending |
+| CP-01 | [x] Adapter (live quotes pending) | [ ] Wallet | [ ] Exit path | Pending | — |
 | CP-02 | [ ] Types | [ ] Rules | [ ] WASM | Pending | — |
 | CP-03 | [ ] Private tables | [ ] Auth | [ ] Views | Pending | — |
 | CP-04 | [ ] Policy | [ ] Quote | [ ] BSC | Pending | — |
@@ -54,6 +54,22 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 - 21 December 2026, Codex. [Operations review](CONFIDENTIAL_OPERATIONS.md) maps actors, data, retention, permitted accounts, incident response, disclosures and approval owners to the 9 December provider terms. The checklist records obligations. Live use, pilot approval and competition eligibility remain open. No change to live settings. Both switches default closed. There are no payments to reconcile.
 - Vite fix `d70a30b` and safeguards `9213ac2`. The final application matrix used clean installs from `9213ac2`. Compared Rust inputs against that commit, repeated both builds and Sandbox checks. All passed. The remaining changes are documentation only. Validate rendered Markdown, relative links, tables and the nine unique registered refs of each kind. Verify the candidate and GitHub results in the PR log. Never tag a branch head.
 - Proposed tag `notara-payments-v0.1.0-alpha.1` after review, merge and integrated checks. Record the actual PR, merged SHA and verified annotated tag in the next branch. The first CP-01.1 test should reject a response whose route differs from a dry request, using a synthetic fixture. Do not use a partner credential on PR CI.
+
+## CP-00 · Merge record
+
+- 22 December 2026. The owner reported approval in the working session and directed the merge. GitHub shows no formal review because the owner is also the PR author. [PR #1](https://github.com/syther069/Notara/pull/1) was squash-merged from head `1870a036e5c0ddf26c475b7fbc61e7c981aaf9d1` as `e8f1d2a3fae147dd6ecbef1e09c68dd4b6dfcc1b`. The merged tree is identical to that head.
+- A clean rerun on the head passed the application matrix (107 tests), both audits, rustfmt, Clippy, 39 Rust tests and both contract builds. The Sandbox smoke test could not start in that container (open file limit 20,000, nearcore needs 65,535). It passed in CI on the head and again on the merge commit.
+- [Integrated CI](https://github.com/syther069/Notara/actions/runs/51108230186) passed both jobs on the merge commit and the production deployment completed. The live site was not probed. The tag push was refused by the session's GitHub proxy (HTTP 403), so no remote tag exists.
+
+## CP-01.1 · Dry-only quote adapter
+
+- Base `e8f1d2a3fae147dd6ecbef1e09c68dd4b6dfcc1b`. Paths are `server/oneclick.ts`, `server/test/oneclick.test.ts`, `server/test/oneclick-cases.ts`, `scripts/check-oneclick.ts` and the pinned `@defuse-protocol/one-click-sdk-typescript@0.1.26` with its lockfile. No route imports the adapter yet and both switches stay unset.
+- The first test failed on the missing module, then on an accept-everything stub. 14 tests now cover all seven groups and each rejection. Removing any single guard makes a test fail.
+- Signature limits found in the installed SDK. The signature leaves out `confidentiality`, `appFees`, `rebates`, `insured` and `depositMode`. For dry quotes it covers only eight price fields, so an added `depositAddress` still verifies. The adapter compares or refuses all of these itself. A matching echo is still not proof of private execution.
+- The SDK's HTTP client keeps one global token and sets no timeout, so only its types and verifier are used. Each request carries its own partner key in `X-API-Key`, which the current docs recommend. `Authorization` is left for the merchant session in CP-01.2. The earlier dry checks may have used `Authorization`, so confirm this header live.
+- Live and unauthenticated, `/v0/tokens` matched both route tokens by exact ID, chain, contract and decimals. **No live quote was requested.** Fixtures follow the published schema and are synthetic. The exact echoed fields, and `minAmountOut` equal to the requested amount for exact output, remain assumptions until the live check. A difference fails closed.
+- To finish the step, with an authorized partner key and controlled accounts run `npx tsx scripts/check-oneclick.ts --quotes` with `ONECLICK_JWT`, `MERCHANT` and `PAYER` set. It refuses to run in CI and prints amounts and reason codes only.
+- First CP-01.2 test. A session for one merchant must never return or refresh another merchant's balance, including after an account switch or logout.
 
 ## Evidence carried forward
 

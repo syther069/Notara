@@ -4,19 +4,19 @@ Use with the [implementation plan](CONFIDENTIAL_PAYMENTS.md) and [session handof
 
 ## Release register
 
-Use the exact branch, title and annotated tag for each phase. The last column is the planned PR summary and tag description. At release, adjust descriptions to the verified contents, explicitly list deferrals and record any approved naming change. Never tag a capability that did not ship. These tags version the confidential payments workstream independently of package.json.
+Use the exact branch, title and annotated tag for each phase. The last column is the planned PR summary and tag description. At release, adjust descriptions to the verified contents, explicitly list deferrals and record any approved naming change. Never tag a capability that did not ship. These tags version the confidential payments workstream independently of package.json. Branch names from CP-01 onward carry no prefix, by owner decision on 22 December 2026. CP-00 keeps its original branch name.
 
 | Phase | Branch | PR title | Post-merge tag | Description |
 |---|---|---|---|---|
 | CP-00 | `codex/cp-00-baseline` | chore(ci): establish confidential payment release checks | `notara-payments-v0.1.0-alpha.1` | Record the pre-event baseline, add reproducible CI checks and keep confidential actions disabled by default. |
-| CP-01 | `codex/cp-01-merchant-access` | feat(intents): verify merchant ownership and quote capabilities | `notara-payments-v0.1.0-alpha.2` | Introduce the server-side 1Click adapter, isolated wallet sessions, balance access and dry-run route tests. |
-| CP-02 | `codex/cp-02-payment-core` | feat(core): validate confidential settlement decisions in Rust | `notara-payments-v0.1.0-alpha.3` | Enforce amount, route, transition and disclosure rules in a Rust crate tested natively and packaged as server-side WASM. |
-| CP-03 | `codex/cp-03-private-invoices` | feat(invoices): restrict signed invoices to authorized wallets | `notara-payments-v0.1.0-alpha.4` | Bind payment terms to authenticated parties, protect invoice content and isolate private records from legacy public views. |
-| CP-04 | `codex/cp-04-bsc-checkout` | feat(checkout): quote exact USDC receivables from BSC USDT | `notara-payments-v0.1.0-beta.1` | Validate the confidential destination, present payment terms and protect the BSC wallet flow against stale or substituted quotes. |
-| CP-05 | `codex/cp-05-reconciliation` | feat(settlement): reconcile deposits and issue protected receipts | `notara-payments-v0.1.0-beta.2` | Persist attempt history, reconcile late and partial deposits, and issue one receipt per verified settlement. |
-| CP-06 | `codex/cp-06-withdrawals` | feat(merchant): authorize confidential withdrawals to BSC | `notara-payments-v0.1.0-beta.3` | Bind withdrawal requests to the merchant wallet and BSC destination, handle ambiguous submissions and constrain receipt access. |
-| CP-07 | `codex/cp-07-pilot` | test(payments): verify the complete confidential payment lifecycle | `notara-payments-v0.1.0-rc.1` | Document the controlled pilot, recovery checks, metadata exposure, residual risks and operational rollback procedure. |
-| CP-08 | `codex/cp-08-release` | docs(release): publish the confidential payments judge guide | `notara-payments-v0.1.0` | Deliver the reproducible demo, integration guide, privacy boundaries and verified evidence for the Confidential Payments nomination. |
+| CP-01 | `cp-01-merchant-access` | feat(intents): verify merchant ownership and quote capabilities | `notara-payments-v0.1.0-alpha.2` | Introduce the server-side 1Click adapter, isolated wallet sessions, balance access and dry-run route tests. |
+| CP-02 | `cp-02-payment-core` | feat(core): validate confidential settlement decisions in Rust | `notara-payments-v0.1.0-alpha.3` | Enforce amount, route, transition and disclosure rules in a Rust crate tested natively and packaged as server-side WASM. |
+| CP-03 | `cp-03-private-invoices` | feat(invoices): restrict signed invoices to authorized wallets | `notara-payments-v0.1.0-alpha.4` | Bind payment terms to authenticated parties, protect invoice content and isolate private records from legacy public views. |
+| CP-04 | `cp-04-bsc-checkout` | feat(checkout): quote exact USDC receivables from BSC USDT | `notara-payments-v0.1.0-beta.1` | Validate the confidential destination, present payment terms and protect the BSC wallet flow against stale or substituted quotes. |
+| CP-05 | `cp-05-reconciliation` | feat(settlement): reconcile deposits and issue protected receipts | `notara-payments-v0.1.0-beta.2` | Persist attempt history, reconcile late and partial deposits, and issue one receipt per verified settlement. |
+| CP-06 | `cp-06-withdrawals` | feat(merchant): authorize confidential withdrawals to BSC | `notara-payments-v0.1.0-beta.3` | Bind withdrawal requests to the merchant wallet and BSC destination, handle ambiguous submissions and constrain receipt access. |
+| CP-07 | `cp-07-pilot` | test(payments): verify the complete confidential payment lifecycle | `notara-payments-v0.1.0-rc.1` | Document the controlled pilot, recovery checks, metadata exposure, residual risks and operational rollback procedure. |
+| CP-08 | `cp-08-release` | docs(release): publish the confidential payments judge guide | `notara-payments-v0.1.0` | Deliver the reproducible demo, integration guide, privacy boundaries and verified evidence for the Confidential Payments nomination. |
 
 ## Workflow for every numbered step
 
