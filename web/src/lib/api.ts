@@ -177,7 +177,8 @@ export interface Invoice {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** `code` is set where the page has something specific to do about the error. */
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
@@ -197,13 +198,18 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     // Visitors see this text: plain words, no terminal commands (developer setup lives in the local-only details).
     throw new ApiError(res.status, res.status >= 500 || res.status === 404 ? "Notara's server didn't respond" : text.slice(0, 200));
   }
-  if (!res.ok) throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`, body.code);
   return body as T;
 }
 
 const post = <T>(path: string, body: unknown) => req<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 export const api = {
+  /** A merchant's private NEAR Intents session. The session itself is an HttpOnly cookie this code never sees. */
+  privateChallenge: (account: string) => post<{ message: string; nonce: string; recipient: string }>("/api/confidential/session/challenge", { account }),
+  privateOpen: (b: { publicKey: string; signature: string }) => post<{ account: string }>("/api/confidential/session", b),
+  privateBalance: (account: string) => post<{ account: string; asset: string; available: string }>("/api/confidential/session/balance", { account }),
+  privateEnd: () => post<object>("/api/confidential/session/end", {}),
   health: () => req<{ ok: boolean; deployed: boolean; agentMode: string; signerPublicKey: string | null }>("/v1/health"),
   check: (b: { network: string; recipient: string; amountDecimal: string; asset?: string }) => post<CheckResponse>("/v1/check", b),
   deployment: () => req<Deployment>("/api/deployment"),

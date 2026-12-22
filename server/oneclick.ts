@@ -103,18 +103,25 @@ export function checkDryQuote(route: DryRoute, body: unknown, opts: { now?: numb
 export interface CallOptions {
   /** Partner key for this call only. Never stored, so one caller's credentials cannot reach another's request. */
   partnerKey?: string;
+  /** A merchant's own session token for this call only. Reads that merchant's private balance. */
+  userToken?: string;
   fetch?: typeof fetch;
   timeoutMs?: number;
 }
 
-async function call(path: string, init: RequestInit, opts: CallOptions): Promise<unknown> {
+/** One request to 1Click. Throws OneClickError and never retries. */
+export async function call(path: string, init: RequestInit, opts: CallOptions): Promise<unknown> {
   let res: Response;
   let text: string;
   try {
     res = await (opts.fetch ?? fetch)(API + path, {
       ...init,
-      // The partner key has its own header. Authorization is for a merchant's own session.
-      headers: { "content-type": "application/json", ...(opts.partnerKey ? { "x-api-key": opts.partnerKey } : {}) },
+      // Two different credentials in two different headers: the partner key is Notara's, Authorization is the merchant's.
+      headers: {
+        "content-type": "application/json",
+        ...(opts.partnerKey ? { "x-api-key": opts.partnerKey } : {}),
+        ...(opts.userToken ? { authorization: `Bearer ${opts.userToken}` } : {}),
+      },
       redirect: "error",
       signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
     });

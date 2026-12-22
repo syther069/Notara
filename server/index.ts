@@ -26,6 +26,8 @@ import { accountFromKey, hasKey } from "../agent/src/keys.ts";
 import { llmConfigured } from "../agent/src/agent.ts";
 import { LOCAL_ONLY, refuseReason, runOnce } from "./guard.ts";
 import { confidentialAccess } from "./confidential.ts";
+import { OneClickError } from "./oneclick.ts";
+import { privateSessions, SessionError } from "./private-session.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
 import { fetchTx, receivedInTx } from "./nearpay.ts";
 import {
@@ -499,6 +501,47 @@ function serveStatic(pathname: string, res: ServerResponse): boolean {
   return true;
 }
 
+// ---------------------------------------------------------------- private session
+
+const sessions = privateSessions();
+const SESSION_COOKIE = "notara_private";
+
+/** Sign-in, balance and sign-out for one merchant's NEAR Intents account. The caller has checked the capability switch. */
+async function privateSession(req: IncomingMessage, res: ServerResponse, step: string) {
+  const id = req.headers.cookie?.match(/(?:^|;\s*)notara_private=([\w-]{43})(?:;|$)/)?.[1];
+  const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? "");
+  const cookie = (value: string, maxAge: number) =>
+    res.setHeader("set-cookie", `${SESSION_COOKIE}=${value}; Path=/api/confidential; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${local ? "" : "; Secure"}`);
+  res.setHeader("referrer-policy", "no-referrer");
+  try {
+    const b = (await readJson(req)) ?? {};
+    if (step === "/challenge") {
+      const { id: next, ...request } = await sessions.challenge(b.account, id);
+      cookie(next, 300);
+      return send(res, 200, request);
+    }
+    if (step === "") {
+      const s = await sessions.open(id, { publicKey: b.publicKey, signature: b.signature });
+      cookie(s.id, 8 * 3600);
+      return send(res, 201, { account: s.account });
+    }
+    if (step === "/balance") return send(res, 200, await sessions.balance(id, b.account));
+    if (step === "/end") {
+      sessions.close(id);
+      cookie("", 0);
+      return send(res, 200, {});
+    }
+  } catch (e) {
+    if (e instanceof SessionError) {
+      if (e.code === "signed_out") cookie("", 0);
+      return send(res, e.status, { error: e.message, code: e.code });
+    }
+    if (e instanceof OneClickError) return send(res, 502, { error: "NEAR Intents couldn't answer that. Try again in a minute.", code: e.code });
+    throw e;
+  }
+  throw new HttpError(404, "Not found");
+}
+
 // ---------------------------------------------------------------- router
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -510,6 +553,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (PUBLIC && LOCAL_ONLY.test(path)) throw new HttpError(404, "Not available on the public site. This runs locally only.");
   // Reserve this namespace. Future handlers must also check their specific action and actor.
   if (/^\/api\/confidential(?:\/|$)/.test(path) && !confidentialAccess("read")) throw new HttpError(404, "Not found");
+  if (m === "POST" && path.startsWith("/api/confidential/session")) return privateSession(req, res, path.slice("/api/confidential/session".length));
 
   if (m === "GET" && path === "/v1/health") {
     let signer: string | null = null;

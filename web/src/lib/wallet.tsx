@@ -5,7 +5,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { NearConnector } from "@hot-labs/near-connect";
 import { sign } from "near-sign-verify";
+import { api } from "./api";
 import { EXPLORER, formatAsset } from "./format";
+import { readLocal, removeLocal, writeLocal } from "./local";
 
 const NETWORK = "testnet" as const;
 type Net = "mainnet" | "testnet";
@@ -49,8 +51,10 @@ type WalletState = {
    * returns the exact text to sign. Returns the token for the backend and the signer.
    */
   signLink: (message: (accountId: string) => Promise<string>, network?: "mainnet" | "testnet") => Promise<{ token: string; accountId: string }>;
-  /** Sign and send one function call with the connected wallet. Returns the tx hash. */
-  call: (contractId: string, methodName: string, args: object, gasTgas?: number, opts?: { network?: "mainnet" | "testnet"; deposit?: string }) => Promise<string>;
+  /** Answer a private sign-in request with the connected mainnet wallet. The text is an empty intent, so it moves nothing. */
+  signPrivate: (request: (accountId: string) => Promise<{ message: string; nonce: string; recipient: string }>) => Promise<{ accountId: string; publicKey: string; signature: string }>;
+  /** Sign and send one function call with the connected wallet, refusing if it is no longer on `from`. Returns the tx hash. */
+  call: (contractId: string, methodName: string, args: object, gasTgas?: number, opts?: { network?: "mainnet" | "testnet"; deposit?: string; from?: string }) => Promise<string>;
   /** Pay USDC on NEAR (mainnet by default) straight from the user's wallet. Returns the tx hash and payer. */
   /** Send NEAR (yocto) from the connected wallet, e.g. to fund your own vault. Returns the tx hash. */
   sendNear: (receiver: string, yocto: string, network?: "mainnet" | "testnet") => Promise<string>;
@@ -69,6 +73,9 @@ const Ctx = createContext<WalletState>({
   disconnect: async () => {},
   clearError: () => {},
   signLink: async () => {
+    throw new Error("Wallet not ready");
+  },
+  signPrivate: async () => {
     throw new Error("Wallet not ready");
   },
   call: async () => {
@@ -189,11 +196,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [network, switchTo]);
 
   const disconnect = useCallback(async () => {
+    // Disconnecting also signs out of the private balance, if this browser ever signed in to it.
+    if (readLocal(PRIVATE_KEY, false)) void api.privateEnd().then(() => removeLocal(PRIVATE_KEY)).catch(() => {});
     await connectorRef.current?.disconnect().catch(() => {});
     setAccountId(null);
   }, []);
 
-  const signLink = useCallback(async (message: (accountId: string) => Promise<string>, net: "mainnet" | "testnet" = "mainnet") => {
+  /** The connected wallet on that network, if it can sign messages, and its account. */
+  const messageSigner = useCallback(async (net: Net) => {
     const c = connectorRef.current;
     if (!c) throw new Error("Wallet not ready");
     const switched = await switchTo(c, net);
@@ -206,12 +216,27 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     const account = (existing?.accounts ?? (await wallet.getAccounts({ network: net })))[0]?.accountId;
     if (!account) throw new Error(`No ${net} account in this wallet`);
     setAccountId(account);
+    return { wallet, account };
+  }, [switchTo]);
+
+  const signLink = useCallback(async (message: (accountId: string) => Promise<string>, net: "mainnet" | "testnet" = "mainnet") => {
+    const { wallet, account } = await messageSigner(net);
     const token = await sign(await message(account), {
       signer: { signMessage: (p: any) => walletAnswer(wallet.signMessage({ ...p, network: net, signerId: account }), false) },
       recipient: "notara",
     });
     return { token, accountId: account };
-  }, [switchTo]);
+  }, [messageSigner]);
+
+  const signPrivate = useCallback<WalletState["signPrivate"]>(async (request) => {
+    const { wallet, account } = await messageSigner("mainnet");
+    const r = await request(account);
+    const nonce = Uint8Array.from(atob(r.nonce), (c) => c.charCodeAt(0));
+    const out = await walletAnswer(wallet.signMessage({ message: r.message, recipient: r.recipient, nonce, network: "mainnet", signerId: account }), false);
+    if (out.accountId && out.accountId !== account) throw new Error(`Your wallet signed as ${out.accountId}, not ${account}. Switch the account in your wallet and try again.`);
+    writeLocal(PRIVATE_KEY, true);
+    return { accountId: account, publicKey: out.publicKey, signature: out.signature };
+  }, [messageSigner]);
 
   const payUsdc = useCallback(
     async (token: string, receiver: string, amount: string, memo: string, net: "mainnet" | "testnet" = "mainnet") => {
@@ -264,7 +289,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   );
 
   const call = useCallback(
-    async (contractId: string, methodName: string, args: object, gasTgas = 100, opts: { network?: "mainnet" | "testnet"; deposit?: string } = {}) => {
+    async (contractId: string, methodName: string, args: object, gasTgas = 100, opts: { network?: "mainnet" | "testnet"; deposit?: string; from?: string } = {}) => {
       const c = connectorRef.current;
       if (!c) throw new Error("Wallet not ready");
       const net = opts.network ?? NETWORK;
@@ -274,6 +299,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const signerId = existing?.accounts?.[0]?.accountId ?? (await wallet.getAccounts({ network: net }))[0]?.accountId;
       if (!signerId) throw new Error("Connect a wallet first");
       setAccountId(signerId);
+      if (opts.from && signerId !== opts.from) throw new Error(`Your wallet is now on ${signerId}, not ${opts.from}. Nothing was sent.`);
       const out: any = await walletAnswer(
         wallet.signAndSendTransaction({
           network: net,
@@ -295,14 +321,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     [manifest],
   );
   const value = useMemo(
-    () => ({ accountId, network, ready, busy, error, walletsFor, connect, disconnect, clearError, signLink, call, payUsdc, sendNear }),
-    [accountId, network, ready, busy, error, walletsFor, connect, disconnect, clearError, signLink, call, payUsdc, sendNear],
+    () => ({ accountId, network, ready, busy, error, walletsFor, connect, disconnect, clearError, signLink, signPrivate, call, payUsdc, sendNear }),
+    [accountId, network, ready, busy, error, walletsFor, connect, disconnect, clearError, signLink, signPrivate, call, payUsdc, sendNear],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 const RPC = { mainnet: "https://rpc.mainnet.fastnear.com", testnet: "https://rpc.testnet.fastnear.com" } as const;
 const WALLET_WAIT_MS = 120_000;
+const PRIVATE_KEY = "notara-private-session";
 const TRY_OTHER = "On testnet, Intear Wallet works well.";
 
 /**
