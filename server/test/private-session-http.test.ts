@@ -26,7 +26,7 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
 
 test("private session over HTTP: off by default, then sign in, read and sign out without exposing a token", async (t) => {
   t.after(() => host.close());
-  for (const path of ["/challenge", "", "/balance", "/end"]) assert.equal((await post(path, { account: "alice.near" })).status, 404);
+  for (const path of ["/challenge", "", "/balance", "/withdrawal", "/withdrawal/test", "/end"]) assert.equal((await post(path, { account: "alice.near" })).status, 404);
 
   process.env.NOTARA_CONFIDENTIAL = "1";
   const real = globalThis.fetch;
@@ -74,6 +74,16 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   const balance = await post("/balance", { account: "alice.near" }, { cookie });
   assert.equal(balance.json.available, "12345678901234567890");
   for (const r of [unregistered, opened, balance]) assert.doesNotMatch(r.text + JSON.stringify(r.headers), /SECRET/);
+
+  // The rehearsal needs the session, refuses bad input in plain words and only says whether a signature is good.
+  const bad = await post("/withdrawal", { account: "alice.near", destination: "0x1", amount: "1" }, { cookie });
+  assert.deepEqual([bad.status, bad.json.code], [400, "bad_destination"]);
+  const text = { message: "{}", nonce: Buffer.alloc(32, 1).toString("base64") };
+  const signature = Buffer.from(key.sign(signedText({ message: text.message, nonce: Buffer.alloc(32, 1), recipient: "intents.far" })).signature).toString("base64");
+  const answer = { account: "alice.near", ...text, publicKey: key.getPublicKey().toString(), signature };
+  assert.deepEqual((await post("/withdrawal/test", answer, { cookie })).json, { ok: true });
+  assert.equal((await post("/withdrawal/test", { ...answer, message: "{ }" }, { cookie })).json.code, "bad_signature");
+  for (const path of ["/withdrawal", "/withdrawal/test"]) assert.equal((await post(path, answer)).status, 401);
 
   assert.equal((await post("/balance", { account: "alice.near" }, { cookie, origin: "https://evil.example" })).status, 403);
   assert.equal((await post("/balance", { account: "alice.near" })).status, 401);

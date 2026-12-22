@@ -6,8 +6,8 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 is implemented on `cp-01-merchant-access`, without a PR yet. |
-| Next action | Two owner checks: the dry quotes for CP-01.1 and a real wallet sign-in for CP-01.2 (steps in each section). Then CP-01.3. Do not tag `alpha.2` until all of CP-01 is merged. |
+| Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access`, without a PR yet. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
+| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the CP-01 PR and its CodeRabbit review. Do not tag `alpha.2` before that merge. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -24,7 +24,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | Phase | Step 1 | Step 2 | Step 3 | Exit evidence | PR / merged SHA / tag |
 |---|---|---|---|---|---|
 | CP-00 | [x] Baseline | [x] CI | [x] Terms | Matrix and integrated CI passed | [#1](https://github.com/syther069/Notara/pull/1) / `e8f1d2a` / `notara-payments-v0.1.0-alpha.1` |
-| CP-01 | [x] Adapter (live quotes pending) | [x] Wallet (real sign-in pending) | [ ] Exit path | Pending | [#2](https://github.com/syther069/Notara/pull/2) holds step 1 only / `9309fc5` / — |
+| CP-01 | [x] Adapter (live quotes pending) | [x] Wallet (real sign-in pending) | [x] Exit path (signer and recovery pending) | Open, see exit checks | [#2](https://github.com/syther069/Notara/pull/2) holds step 1 only / `9309fc5` / — |
 | CP-02 | [ ] Types | [ ] Rules | [ ] WASM | Pending | — |
 | CP-03 | [ ] Private tables | [ ] Auth | [ ] Views | Pending | — |
 | CP-04 | [ ] Policy | [ ] Quote | [ ] BSC | Pending | — |
@@ -91,7 +91,28 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 - **Not proven.** No real wallet has signed in, no key was registered, and `/auth/authenticate`, `/auth/refresh` and `/account/balances` have only been called as fakes built from the published docs. A difference in format fails closed.
 - Known limits. Sessions live in one process, so on Vercel a request can land on another instance and look signed out. Move them to encrypted rows in CP-03 before any hosted use. The provider documents no way to revoke tokens, so logout only forgets them here. Challenges have no rate limit, only a cap of 5,000 held at once.
 - To finish the step, the owner runs the app locally with `NOTARA_CONFIDENTIAL=1`, opens `/private` with a controlled mainnet account, signs in, compares the balance, switches account, signs out and signs in again. Registering a key costs a small fee and needs the owner's decision at that moment.
-- First CP-01.3 test. A withdrawal request must be refused if its destination, asset, amount or fee differs from what the merchant was shown.
+
+## CP-01.3 · Withdrawal rehearsal and recovery
+
+- Base `eb39cbe`. New paths are `server/withdrawal.ts`, `server/test/withdrawal.test.ts` and `web/src/components/app/PrivateWithdrawal.tsx`. Changed paths are `server/index.ts`, `server/test/private-session-http.test.ts`, `scripts/check-oneclick.ts`, `web/src/lib/api.ts`, `web/src/lib/wallet.tsx` and `web/src/pages/PrivateBalance.tsx`. No dependency or migration. Still behind `NOTARA_CONFIDENTIAL`.
+- What it does. A signed-in merchant enters a BSC address and an amount. The server gets a real dry quote (exact input, basic mode, refund to the same private balance) and shows amount, expected and minimum output, fee, expiry and the public payout warning. Nothing is submitted and no route can submit.
+- `checkWithdrawalIntent` is the rule for the live flow. It accepts one `transfer` of exactly the quoted amount of private USDC to exactly the quoted deposit address, for `intents.far`, signed by the merchant, due before the quote ends. It refuses everything else, including repeated JSON keys. The format comes from the published [confidential deposit rules](https://docs.near-intents.org/integration/agent-api/native-accounts) and is unproven against a real `/v0/generate-intent` reply. A difference fails closed.
+- **The signed text does not contain the BSC destination.** It names a one-time deposit address, and only the provider's signed quote links the two. A wallet can't show this. CP-06 must check the live quote's signature, which covers the recipient and deposit address, before calling this rule.
+- Wallet test. The payload pays the signer back, has a zero contract salt and expires in five minutes. The signature is checked and dropped. `intents.near` refused that salt in simulation. `intents.far` has no public access, so that part is by design and not tested.
+- Recovery. The balance belongs to the NEAR account, so a merchant can sign in at near.com with the same wallet and move it from Confidential to Main, then withdraw through the public `intents.near` contract. This is independent of Notara but **not** of NEAR Intents: `intents.far` has no public RPC, so nobody can move private funds while the provider is down. Tell merchants this before accepting money.
+- **Open privacy risk.** `/v0/status` answers without any key (a made-up address returned 404, not 401). Its schema includes the recipient and amounts, and a payment's deposit address is public on BSC. If confidential payments are not redacted there, a stranger can learn who was paid and how much. The docs do not say. NEAR also states that ordinary 1Click swap data [stays on its Explorer](https://docs.near-intents.org/changelog). The visibility check answers this for an unpaid quote. Repeat it in CP-07 after a funded payment.
+- 1Click has settled all swaps on the private shard since 27 October 2026. Private settlement alone is therefore not new. The distinct part of this project is crediting a private merchant balance and controlling who sees the invoice.
+
+## CP-01 · Exit checks
+
+All need the owner, a controlled mainnet account and a partner key set locally. None moves money. Record yes or no results here, never accounts or addresses. Set `ONECLICK_JWT`, `MERCHANT` and `PAYER` first.
+
+1. `npx tsx scripts/check-oneclick.ts --visibility` opens one real quote and does not pay it. If a stranger can see the merchant account or the exact amount, stop and redesign before CP-02.
+2. `npx tsx scripts/check-oneclick.ts --quotes` runs the seven dry groups. Groups 5 and 6 are the direct and return quotes this phase requires.
+3. Run the app with `NOTARA_CONFIDENTIAL=1` and `ONECLICK_JWT` set, open `/private`, sign in, read the balance, sign out, sign in again and compare. Then switch accounts and confirm the first balance is gone. Registering a key is a separate paid transaction and the owner's decision.
+4. On the same page, review a withdrawal and press "Test signing". Then sign in at near.com with the same wallet and confirm it shows the same private balance.
+
+- First CP-02 test. The Rust core must give the same answer as `checkWithdrawalIntent` and `checkDryQuote` on the vectors in their test files.
 
 ## Evidence carried forward
 

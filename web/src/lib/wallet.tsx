@@ -51,7 +51,7 @@ type WalletState = {
    * returns the exact text to sign. Returns the token for the backend and the signer.
    */
   signLink: (message: (accountId: string) => Promise<string>, network?: "mainnet" | "testnet") => Promise<{ token: string; accountId: string }>;
-  /** Answer a private sign-in request with the connected mainnet wallet. The text is an empty intent, so it moves nothing. */
+  /** Sign a NEAR Intents message with the connected mainnet wallet. The caller must have checked what the text does. */
   signPrivate: (request: (accountId: string) => Promise<{ message: string; nonce: string; recipient: string }>) => Promise<{ accountId: string; publicKey: string; signature: string }>;
   /** Sign and send one function call with the connected wallet, refusing if it is no longer on `from`. Returns the tx hash. */
   call: (contractId: string, methodName: string, args: object, gasTgas?: number, opts?: { network?: "mainnet" | "testnet"; deposit?: string; from?: string }) => Promise<string>;

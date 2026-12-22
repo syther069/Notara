@@ -27,7 +27,8 @@ import { llmConfigured } from "../agent/src/agent.ts";
 import { LOCAL_ONLY, refuseReason, runOnce } from "./guard.ts";
 import { confidentialAccess } from "./confidential.ts";
 import { OneClickError } from "./oneclick.ts";
-import { privateSessions, SessionError } from "./private-session.ts";
+import { privateSessions, SessionError, signedData } from "./private-session.ts";
+import { previewWithdrawal, PRIVATE_VERIFIER, WithdrawalError } from "./withdrawal.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
 import { fetchTx, receivedInTx } from "./nearpay.ts";
 import {
@@ -506,7 +507,7 @@ function serveStatic(pathname: string, res: ServerResponse): boolean {
 const sessions = privateSessions();
 const SESSION_COOKIE = "notara_private";
 
-/** Sign-in, balance and sign-out for one merchant's NEAR Intents account. The caller has checked the capability switch. */
+/** Sign-in, balance, withdrawal rehearsal and sign-out for one merchant's NEAR Intents account. The caller has checked the capability switch. */
 async function privateSession(req: IncomingMessage, res: ServerResponse, step: string) {
   const id = req.headers.cookie?.match(/(?:^|;\s*)notara_private=([\w-]{43})(?:;|$)/)?.[1];
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? "");
@@ -526,6 +527,16 @@ async function privateSession(req: IncomingMessage, res: ServerResponse, step: s
       return send(res, 201, { account: s.account });
     }
     if (step === "/balance") return send(res, 200, await sessions.balance(id, b.account));
+    if (step === "/withdrawal") {
+      const { account, available } = await sessions.balance(id, b.account);
+      return send(res, 200, await previewWithdrawal({ account, available, destination: b.destination, amount: b.amount }, { partnerKey: process.env.ONECLICK_JWT }));
+    }
+    if (step === "/withdrawal/test") {
+      // Only answers whether the wallet can sign this format. The signature is dropped here and never sent on.
+      await sessions.balance(id, b.account);
+      signedData({ message: String(b.message), nonce: String(b.nonce), recipient: PRIVATE_VERIFIER }, { publicKey: b.publicKey, signature: b.signature });
+      return send(res, 200, { ok: true });
+    }
     if (step === "/end") {
       sessions.close(id);
       cookie("", 0);
@@ -536,6 +547,7 @@ async function privateSession(req: IncomingMessage, res: ServerResponse, step: s
       if (e.code === "signed_out") cookie("", 0);
       return send(res, e.status, { error: e.message, code: e.code });
     }
+    if (e instanceof WithdrawalError) return send(res, 400, { error: e.message, code: e.code });
     if (e instanceof OneClickError) return send(res, 502, { error: "NEAR Intents couldn't answer that. Try again in a minute.", code: e.code });
     throw e;
   }

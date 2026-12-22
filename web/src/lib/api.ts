@@ -209,6 +209,9 @@ export const api = {
   privateChallenge: (account: string) => post<{ message: string; nonce: string; recipient: string }>("/api/confidential/session/challenge", { account }),
   privateOpen: (b: { publicKey: string; signature: string }) => post<{ account: string }>("/api/confidential/session", b),
   privateBalance: (account: string) => post<{ account: string; asset: string; available: string }>("/api/confidential/session/balance", { account }),
+  /** Real dry-run terms and a simulated payload. Nothing is submitted. */
+  privateWithdrawal: (b: { account: string; destination: string; amount: string }) => post<WithdrawalPreview>("/api/confidential/session/withdrawal", b),
+  privateWithdrawalTest: (b: { account: string; message: string; nonce: string; publicKey: string; signature: string }) => post<{ ok: true }>("/api/confidential/session/withdrawal/test", b),
   privateEnd: () => post<object>("/api/confidential/session/end", {}),
   health: () => req<{ ok: boolean; deployed: boolean; agentMode: string; signerPublicKey: string | null }>("/v1/health"),
   check: (b: { network: string; recipient: string; amountDecimal: string; asset?: string }) => post<CheckResponse>("/v1/check", b),
@@ -253,6 +256,13 @@ export const api = {
   createInvoice: (b: { description: string; amountDecimal: string; asset: string; merchant?: string; signedToken?: string; dueDate?: string; items?: LineItemInput[] }) => post<Invoice>("/api/invoices", b),
   payInvoice: (id: string) => post<{ invoice: Invoice; check?: CheckResponse; log: string[] }>(`/api/invoices/${encodeURIComponent(id)}/pay`, {}),
 };
+
+export interface WithdrawalPreview {
+  simulated: true;
+  /** USDC amounts in 6-decimal units, BSC USDT amounts in 18. */
+  shown: { account: string; destination: string; amount: string; expectedOut: string; minOut: string; withdrawFee: string | null; deadline: string; enough: boolean };
+  request: { message: string; nonce: string; recipient: string };
+}
 
 export interface MyVault {
   owner: string;

@@ -5,6 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import { useWallet } from "@/lib/wallet";
 import { asSentence, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
 import { ConnectPanel, PageHead } from "@/components/shell/AppShell";
+import { PrivateWithdrawal, RecoveryNote } from "@/components/app/PrivateWithdrawal";
 import { Button, Card, Notice, Shimmer } from "@/components/app/ui";
 
 type View = { is: "loading" } | { is: "off" } | { is: "out" } | { is: "in"; units: string } | { is: "unregistered"; publicKey: string } | { is: "registered" };
@@ -113,6 +114,8 @@ function Panel({ account }: { account: string }) {
         )}
         {error && <Notice tone="danger">{error}</Notice>}
       </Card>
+      {view.is === "in" && <PrivateWithdrawal account={account} />}
+      {view.is !== "off" && view.is !== "loading" && <RecoveryNote />}
     </>
   );
 }
