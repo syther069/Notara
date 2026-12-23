@@ -6,8 +6,8 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access` in draft PR #3. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
-| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. CP-02 is built on `cp-02-payment-core`, which is stacked on the CP-01 branch. After that merge, move only its own commits onto `main` and open its PR. CP-03 is finished on `cp-03-private-invoices`, stacked on CP-02, and follows the same way. **The visibility check passed on 23 December 2026**, see [the result](#visibility-check--results). Check 2 passed the same day. Checks 3 and 4 passed the same day, except that switching accounts was not tested with a real wallet. See [the results](#dry-quotes-and-wallet-sign-in--results). After the exit checks, CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. Do not tag `alpha.2` before that merge. |
+| Stage | CP-00 to CP-03 are on main. The owner merged PR #3 and PR #4 on 23 December 2026, main is at `c6c6dfb`, and both CI jobs passed there, including the Sandbox smoke test. Only CP-00 is tagged. CP-04 has a branch, `cp-04-bsc-checkout`, with no code yet. |
+| Next action | Start CP-04.1 when the owner says so. The [CP-01 exit checks](#cp-01--exit-checks) passed on 23 December 2026, except that switching accounts was not tested with a real wallet. See [the visibility result](#visibility-check--results) and [the wallet results](#dry-quotes-and-wallet-sign-in--results). CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. The tags for CP-01 to CP-03 are the owner's decision. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -25,8 +25,8 @@ The owner asked whether this really builds what the NEAR track wants, then appro
 - **First real payment moves from CP-07 to CP-04.4.** 1–2 USDC, run locally, with a search of the public explorer afterwards. The visibility check covers only an unpaid quote and only `/v0/status`, so it can't replace this.
 - **Receipt sharing (CP-06.3) is required.** It was first to be cut. It is the most original part.
 - **Added.** Request limits in CP-04.1, a withdrawal warning in CP-06.1, and paying from a private balance as a stretch goal in CP-06.4.
-- **Waiting on the owner.** Run the exit checks. Ask the organizer whether a project from before the event can enter, and confirm registration. Decide on PR #3, then the CP-02 and CP-03 PRs.
-- **When merging.** Some commits on these branches have an assistant as their author. History can't be rewritten without a force push. Squash, then remove any co-author line GitHub adds.
+- **Waiting on the owner.** Confirm registration on HackQuest. The owner reported on 23 December 2026 that the organizer said "it is allowed". Confirm that this covers a project from before the event as well as AI tools.
+- **One author.** From 23 December 2026 every commit, PR and merge has the owner, `syther069`, as its only author, with no co-author lines. Before opening or merging a PR, check with `git log origin/main..HEAD --format='%an %ae%n%B'`. Earlier commits with another author stay on main, because history is not rewritten.
 
 ## Phase ledger
 
@@ -35,9 +35,9 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | Phase | Step 1 | Step 2 | Step 3 | Exit evidence | PR / merged SHA / tag |
 |---|---|---|---|---|---|
 | CP-00 | [x] Baseline | [x] CI | [x] Terms | Matrix and integrated CI passed | [#1](https://github.com/syther069/Notara/pull/1) / `e8f1d2a` / `notara-payments-v0.1.0-alpha.1` |
-| CP-01 | [x] Adapter (live quotes pending) | [x] Wallet (real sign-in pending) | [x] Exit path (signer and recovery pending) | Open, see exit checks | [#2](https://github.com/syther069/Notara/pull/2) holds step 1 only / `9309fc5` / — |
-| CP-02 | [x] Types | [x] Rules | [x] WASM | Built, no PR yet | — |
-| CP-03 | [x] Private tables | [x] Auth | [x] Views | Done on its branch, no PR yet | — |
+| CP-01 | [x] Adapter | [x] Wallet | [x] Exit path | Passed, except switching accounts with a real wallet | [#2](https://github.com/syther069/Notara/pull/2) and [#3](https://github.com/syther069/Notara/pull/3) / `9309fc5` for step 1 / not tagged |
+| CP-02 | [x] Types | [x] Rules | [x] WASM | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
+| CP-03 | [x] Private tables | [x] Auth | [x] Views | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-04 | [ ] Policy | [ ] Quote | [ ] BSC | Pending. Step 4, first real payment, also open | — |
 | CP-05 | [ ] Polling | [ ] Reconcile | [ ] Receipt | Pending | — |
 | CP-06 | [ ] Preview | [ ] Withdraw | [ ] Grants | Pending | — |
