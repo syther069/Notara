@@ -202,6 +202,9 @@ export function privateSessions(deps: { fetch?: typeof fetch; chain?: Chain; now
       }
     },
 
+    /** Who is signed in, for other private pages. `account` is who the browser thinks is connected. */
+    signedIn: (id: string | undefined, account: unknown): string => mine(id, account).account,
+
     /** The signed-in merchant's private USDC in base units. `account` is who the browser thinks is connected. */
     async balance(id: string | undefined, account: unknown): Promise<{ account: string; asset: string; available: string }> {
       const s = mine(id, account);

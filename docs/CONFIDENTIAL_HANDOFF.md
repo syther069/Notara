@@ -7,7 +7,7 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 | Item | Current state |
 |---|---|
 | Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access` in draft PR #3. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
-| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. CP-02 is built on `cp-02-payment-core`, which is stacked on the CP-01 branch. After that merge, move only its own commits onto `main` and open its PR. Do not tag `alpha.2` before that merge. |
+| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. CP-02 is built on `cp-02-payment-core`, which is stacked on the CP-01 branch. After that merge, move only its own commits onto `main` and open its PR. CP-03 is in progress on `cp-03-private-invoices`, stacked on CP-02, and follows the same way. **Do not start CP-04 before the visibility check passes.** On 23 December 2026 the check could not run because the provider's public token list returned HTTP 500 for both the owner and this session. Do not tag `alpha.2` before that merge. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -26,7 +26,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | CP-00 | [x] Baseline | [x] CI | [x] Terms | Matrix and integrated CI passed | [#1](https://github.com/syther069/Notara/pull/1) / `e8f1d2a` / `notara-payments-v0.1.0-alpha.1` |
 | CP-01 | [x] Adapter (live quotes pending) | [x] Wallet (real sign-in pending) | [x] Exit path (signer and recovery pending) | Open, see exit checks | [#2](https://github.com/syther069/Notara/pull/2) holds step 1 only / `9309fc5` / — |
 | CP-02 | [x] Types | [x] Rules | [x] WASM | Built, no PR yet | — |
-| CP-03 | [ ] Private tables | [ ] Auth | [ ] Views | Pending | — |
+| CP-03 | [x] Private tables | [ ] Auth | [ ] Views | In progress, no PR yet | — |
 | CP-04 | [ ] Policy | [ ] Quote | [ ] BSC | Pending | — |
 | CP-05 | [ ] Polling | [ ] Reconcile | [ ] Receipt | Pending | — |
 | CP-06 | [ ] Preview | [ ] Withdraw | [ ] Grants | Pending | — |
@@ -144,7 +144,21 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - The function package carries the WASM and its loader. `scripts/check-bundle.mjs` copies the package out of the repository, runs all shared cases against it, then starts it with and without the WASM file. That probe caught a real fault, a name clash in the bundle that would have stopped the whole server. The build script's banner now uses a name that can't clash.
 - Cost. 423 KB of WASM, 129 KB compressed, on top of a 1.2 MB server bundle. It loads in about 3 ms, and only when `NOTARA_CONFIDENTIAL=1`. Cold start of the packaged function measured the same with and without it, about 100 ms.
 - Limits. The build depends on `static.rust-lang.org`, `crates.io` and GitHub being up. If one is down the deployment fails and the previous one stays live.
-- First CP-03 test. Two invoices must not be able to settle on the same deposit reference, in SQLite and Postgres.
+
+## CP-03 · Private invoices
+
+- Branch `cp-03-private-invoices`, stacked on CP-02 at `9f4641f` by owner decision on 23 December 2026, because this step doesn't depend on the provider.
+- CP-03.1 paths. New are `server/private-store.ts` and its tests. Changed are `server/db.ts` (one helper for tables with real columns), `server/index.ts` and `server/private-session.ts`. No dependency added.
+- **Two tables**, `private_invoices` and `private_attempts`, are created on first use and only when `NOTARA_DATA_KEY` is set. Merging or deploying this without the key changes no database. Challenges and hosted sessions get theirs in CP-03.2, share grants in CP-06. A receipt needs no table, because it is the settled attempt seen through the core's `receipt` rule.
+- **Encryption choice.** Encryption at rest with a server key, which the plan allows as the fallback. The server must read the amount, the parties and the destination to check a payment, and enrolling device keys for both sides would add a recovery risk to every payment. **Notara can read private invoices. Say so in the product and never call this end-to-end encrypted.** The owner can still overrule this before CP-03.3 stores the first real invoice.
+- Values use AES-256-GCM bound to their row and column. Merchant, client, deposit address and deposit transaction are searchable only as keyed hashes. Someone with a copy of the database but not the key sees times, states and how many invoices each unnamed party has.
+- **Losing `NOTARA_DATA_KEY` loses every private invoice for good.** The owner must keep a copy outside Vercel before launch. There is no key rotation yet.
+- Money rules are database constraints. An invoice has at most one open or paid attempt. A deposit address belongs to one attempt. A deposit transaction pays one invoice. A decision is saved only if nothing changed since it was read, and a paid attempt stays paid.
+- Routes are `POST /api/confidential/invoices/list` and `/read`, for a signed-in merchant only. Sign-in comes before any lookup. Another merchant's id, an unknown id and a malformed id get the same answer. Ids go in the body, never in an address. Every answer is `no-store` and `no-referrer`. There is no way to create an invoice yet.
+- Cleanup is `GET /api/jobs/expire` with Vercel's `CRON_SECRET`. It removes provider data after 24 hours and invoices at their own deletion date, except while a payment on them is unresolved. Reads refuse provider data after 24 hours even if cleanup is late. **It is not scheduled yet**, because nothing stores provider data before CP-04. A daily run would leave encrypted leftovers for up to 48 hours, so choose the schedule there, and check the Vercel plan allows it.
+- Open owner decision. How long to keep private invoices. Suggested are 30 days after an unpaid one expires and one year after a paid one. `deleteAt` is required on creation, so nothing is kept without a date.
+- Evidence. The same cases pass on SQLite and in-memory Postgres in CI. By hand they also passed on a PostgreSQL 16 server with 20 connections, where each of 240 races had one winner. Not tested on Neon itself.
+- First CP-03.2 test. A client who proves control of a wallet other than the invoice's must get the same answer as for an invoice that doesn't exist.
 
 ## Evidence carried forward
 

@@ -12,6 +12,7 @@
 // which switches them off.
 
 import { spawn, type ChildProcess } from "node:child_process";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
@@ -28,6 +29,7 @@ import { LOCAL_ONLY, refuseReason, runOnce } from "./guard.ts";
 import { confidentialAccess } from "./confidential.ts";
 import { OneClickError } from "./oneclick.ts";
 import { privateSessions, SessionError } from "./private-session.ts";
+import { expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady } from "./private-store.ts";
 import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
 import { fetchTx, receivedInTx } from "./nearpay.ts";
@@ -507,13 +509,44 @@ function serveStatic(pathname: string, res: ServerResponse): boolean {
 const sessions = privateSessions();
 const SESSION_COOKIE = "notara_private";
 
+const sessionId = (req: IncomingMessage) => req.headers.cookie?.match(/(?:^|;\s*)notara_private=([\w-]{43})(?:;|$)/)?.[1];
+
+/**
+ * A signed-in merchant's private invoices. Ids travel in the request body, so they stay out of addresses and access logs.
+ * shortcut: merchants only, the client's wallet sign-in comes in CP-03.2.
+ */
+async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: string) {
+  try {
+    const b = (await readJson(req)) ?? {};
+    // Before anything is looked up, so a stranger learns nothing from the answer or its timing.
+    const merchant = sessions.signedIn(sessionId(req), b.account);
+    if (!storeReady()) throw new HttpError(503, "Private invoices aren't set up on this server");
+    if (step === "/list") return send(res, 200, { invoices: await listPrivateInvoices({ merchant }) });
+    const invoice = step === "/read" && typeof b.id === "string" ? await readPrivateInvoice(b.id, { merchant }) : undefined;
+    if (!invoice) throw new HttpError(404, "Not found");
+    return send(res, 200, invoice);
+  } catch (e: any) {
+    if (e instanceof HttpError) throw e;
+    if (e instanceof SessionError) return send(res, e.status, { error: e.message, code: e.code });
+    // Database errors can quote rows, so only the kind of error is logged.
+    console.error("Private invoice request failed:", e?.code ?? e?.name);
+    return send(res, 500, { error: "Something went wrong with your private invoices. Try again in a minute." });
+  }
+}
+
+/** Vercel's scheduler sends this header (https://vercel.com/docs/cron-jobs/manage-cron-jobs). */
+function fromScheduler(req: IncomingMessage): boolean {
+  const digest = (s: string) => createHash("sha256").update(s).digest();
+  const secret = process.env.CRON_SECRET;
+  return !!secret && timingSafeEqual(digest(req.headers.authorization ?? ""), digest(`Bearer ${secret}`));
+}
+
 /** Sign-in, balance, withdrawal rehearsal and sign-out for one merchant's NEAR Intents account. The caller has checked the capability switch. */
 async function privateSession(req: IncomingMessage, res: ServerResponse, step: string) {
-  const id = req.headers.cookie?.match(/(?:^|;\s*)notara_private=([\w-]{43})(?:;|$)/)?.[1];
+  const id = sessionId(req);
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? "");
   const cookie = (value: string, maxAge: number) =>
     res.setHeader("set-cookie", `${SESSION_COOKIE}=${value}; Path=/api/confidential; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${local ? "" : "; Secure"}`);
-  res.setHeader("referrer-policy", "no-referrer");
   try {
     const b = (await readJson(req)) ?? {};
     if (step === "/challenge") {
@@ -562,8 +595,19 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const refused = refuseReason(m, path, req.headers);
   if (refused) throw new HttpError(403, refused);
   if (PUBLIC && LOCAL_ONLY.test(path)) throw new HttpError(404, "Not available on the public site. This runs locally only.");
-  // Reserve this namespace. Future handlers must also check their specific action and actor.
-  if (/^\/api\/confidential(?:\/|$)/.test(path) && !confidentialAccess("read")) throw new HttpError(404, "Not found");
+  // Outside the switch below: data must still be deleted on time when private payments are off.
+  if (m === "GET" && path === "/api/jobs/expire") {
+    if (!fromScheduler(req) || !storeReady()) throw new HttpError(404, "Not found");
+    await expire();
+    return send(res, 200, { ok: true });
+  }
+
+  // Reserve this namespace. Handlers must also check their specific action and actor.
+  if (/^\/api\/confidential(?:\/|$)/.test(path)) {
+    res.setHeader("referrer-policy", "no-referrer");
+    if (!confidentialAccess("read")) throw new HttpError(404, "Not found");
+  }
+  if (m === "POST" && path.startsWith("/api/confidential/invoices/")) return privateInvoices(req, res, path.slice("/api/confidential/invoices".length));
   if (m === "POST" && path.startsWith("/api/confidential/session")) return privateSession(req, res, path.slice("/api/confidential/session".length));
 
   if (m === "GET" && path === "/v1/health") {
