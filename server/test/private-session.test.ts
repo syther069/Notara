@@ -1,11 +1,18 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { KeyPair, baseEncode } from "near-api-js";
 import { signedText } from "../nep413.ts";
 import { NEAR_USDC } from "../oneclick.ts";
 import { encodeNonce, loginMessage, privateSessions, signedData, type Chain } from "../private-session.ts";
 
-// Everything here is synthetic: throwaway keys, a fake provider and a fake chain. No network.
+// Everything here is synthetic: throwaway keys, a fake provider, a fake chain and an empty database. No network.
+delete process.env.DATABASE_URL;
+process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
+const dir = (process.env.NOTARA_DATA_DIR = mkdtempSync(join(tmpdir(), "notara-session-")));
+after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
 const T0 = Date.parse("2026-12-22T12:00:00.000Z");
 const HOUR = 3_600_000;
 
@@ -87,7 +94,7 @@ test("asking for a different account ends the session", async () => {
 test("after logout nothing is readable, even for a request already in flight, and a new login works", async () => {
   const w = world();
   const first = await signIn(w, "alice.near");
-  w.before = async (path) => { if (path === "/account/balances") w.sessions.close(first); };
+  w.before = async (path) => { if (path === "/account/balances") await w.sessions.close(first); };
   await assert.rejects(w.sessions.balance(first, "alice.near"), { code: "signed_out" });
   w.before = async () => {};
   await assert.rejects(w.sessions.balance(first, "alice.near"), { code: "signed_out" });
@@ -107,7 +114,7 @@ test("signing out or starting again cancels a sign-in that is still being checke
   // The sign-in finished, but the browser signed out before it received the new cookie.
   const c = await w.sessions.challenge("alice.near");
   const { id } = await w.sessions.open(c.id, walletSigns(c));
-  w.sessions.close(c.id);
+  await w.sessions.close(c.id);
   await assert.rejects(w.sessions.balance(id, "alice.near"), { code: "signed_out" });
 });
 
@@ -118,15 +125,15 @@ test("a withdrawal rehearsal counts only for the merchant, key and text it was i
   const { id } = await w.sessions.open(c.id, walletSigns(c, key));
   const shown = { message: "{}", nonce: Buffer.alloc(32, 1).toString("base64"), recipient: "intents.far" };
   const good = walletSigns(shown, key);
-  assert.throws(() => w.sessions.checkRehearsal(id, "alice.near", good), { code: "challenge_expired" });
+  await assert.rejects(w.sessions.checkRehearsal(id, "alice.near", good), { code: "challenge_expired" });
   for (const bad of [walletSigns(shown), walletSigns({ ...shown, message: "{ }" }, key), walletSigns({ ...shown, recipient: "intents.near" }, key)]) {
-    w.sessions.rehearse(id, "alice.near", shown);
-    assert.throws(() => w.sessions.checkRehearsal(id, "alice.near", bad), { code: "bad_signature" });
+    await w.sessions.rehearse(id, "alice.near", shown);
+    await assert.rejects(w.sessions.checkRehearsal(id, "alice.near", bad), { code: "bad_signature" });
   }
-  w.sessions.rehearse(id, "alice.near", shown);
-  w.sessions.checkRehearsal(id, "alice.near", good);
-  assert.throws(() => w.sessions.checkRehearsal(id, "alice.near", good), { code: "challenge_expired" });
-  assert.throws(() => w.sessions.checkRehearsal(id, "bob.near", good), { code: "signed_out" });
+  await w.sessions.rehearse(id, "alice.near", shown);
+  await w.sessions.checkRehearsal(id, "alice.near", good);
+  await assert.rejects(w.sessions.checkRehearsal(id, "alice.near", good), { code: "challenge_expired" });
+  await assert.rejects(w.sessions.checkRehearsal(id, "bob.near", good), { code: "signed_out" });
 });
 
 test("starting a new sign-in ends the session it replaces", async () => {

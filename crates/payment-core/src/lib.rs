@@ -5,6 +5,7 @@
 //! An answer carries a fixed code, never a value from the request, so it is safe to log. Two exceptions carry data
 //! on purpose: a receipt view and the units of an amount the merchant typed.
 
+mod invoice;
 mod quote;
 mod receipt;
 mod settlement;
@@ -35,6 +36,9 @@ pub enum Refusal {
     IntentMismatch,
     BadDestination,
     BadAmount,
+    BadPayer,
+    BadExpiry,
+    OverLimit,
     NotAllowed,
 }
 
@@ -56,6 +60,9 @@ impl Refusal {
             Self::IntentMismatch => "intent_mismatch",
             Self::BadDestination => "bad_destination",
             Self::BadAmount => "bad_amount",
+            Self::BadPayer => "bad_payer",
+            Self::BadExpiry => "bad_expiry",
+            Self::OverLimit => "over_limit",
             Self::NotAllowed => "not_allowed",
         }
     }
@@ -73,6 +80,7 @@ pub(crate) fn need(ok: bool, why: Refusal) -> Result<(), Refusal> {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Request {
+    Invoice(invoice::Terms),
     Route(quote::RouteCheck),
     Quote(quote::QuoteCheck),
     WithdrawalInput(withdrawal::Input),
@@ -89,6 +97,7 @@ fn answer(request: &str) -> Result<Value, Refusal> {
         Refusal::UnsupportedVersion,
     )?;
     match serde_json::from_value(body).map_err(|_| Refusal::BadRequest)? {
+        Request::Invoice(r) => r.check().map(|units| json!(units.to_string())),
         Request::Route(r) => r.check().map(|()| Value::Null),
         Request::Quote(r) => r.check().map(|()| Value::Null),
         Request::WithdrawalInput(r) => r.check().map(|units| json!(units.to_string())),

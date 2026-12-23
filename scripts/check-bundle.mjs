@@ -52,7 +52,7 @@ const probe = `
     process.exit();
   });`;
 const cold = () => JSON.parse(execFileSync(process.execPath, ["-e", `(async () => {${probe}})()`], {
-  cwd: alone, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...config.environment, VERCEL: "1", NOTARA_CONFIDENTIAL: "1" },
+  cwd: alone, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...config.environment, VERCEL: "1", NOTARA_CONFIDENTIAL: "1", NOTARA_DATA_KEY: Buffer.alloc(32, 7).toString("base64") },
 }).trim().split("\n").at(-1));
 try {
   assert.deepEqual(cold(), [200, 400], "with the core");

@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 const MAX_AGE_MS: u64 = 120_000;
 const MAX_SKEW_MS: u64 = 30_000;
 /// The product's hard ceiling for one payment, 200 USDC. The risk policy can only be stricter.
-const MAX_PAYMENT: u128 = 200_000_000;
+pub const MAX_PAYMENT: u128 = 200_000_000;
 const MAX_SLIPPAGE_BPS: u32 = 100;
 
 macro_rules! names {

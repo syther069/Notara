@@ -1,4 +1,4 @@
-// Private invoices and their payment attempts. Kept apart from server/invoices.ts, whose records are public by link.
+// Private invoices, their payment attempts and who is signed in to see them. Kept apart from server/invoices.ts, whose records are public by link.
 //  - Every read names who is asking, and that is part of the query. "Not yours" and "doesn't exist" look the same.
 //  - The database never sees names, amounts, wording or transactions. Values are encrypted with NOTARA_DATA_KEY, and
 //    the columns we search by hold keyed hashes. Notara's server can read them, so this is not end-to-end encryption.
@@ -25,6 +25,10 @@ const SCHEMA = [
     check ((state = 'settled') = (settled_by is not null)))`,
   // One open or paid attempt per invoice.
   `create unique index if not exists private_attempts_open on private_attempts (invoice_id) where state not in ${ENDED}`,
+  // One row per sign-in, from the signature to the end, so ending it and finishing it can't both win. Both ids are hashes.
+  `create table if not exists private_sessions (
+    challenge text primary key, id text unique, until text not null, state text not null check (state in ('opening', 'open', 'ended')), sealed text,
+    check ((state = 'open') = (id is not null)), check ((state = 'open') = (sealed is not null)))`,
 ];
 
 export type State = "awaiting" | "incomplete" | "processing" | "unclear" | "review" | "settled" | "refunded" | "failed";
@@ -68,13 +72,13 @@ const ref = (kind: string, value: string) => createHmac("sha256", subkey("lookup
 function seal(place: unknown[], value: unknown): string {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", subkey("text"), iv).setAAD(Buffer.from(JSON.stringify(place)));
-  return Buffer.concat([iv, c.update(JSON.stringify(value), "utf8"), c.final(), c.getAuthTag()]).toString("base64");
+  return Buffer.concat([iv, c.update(JSON.stringify(value), "utf8"), c.final(), c.getAuthTag()]).toString("base64url");
 }
 
 function open(place: unknown[], sealed: string): any {
   const key = subkey("text");
   try {
-    const b = Buffer.from(sealed, "base64");
+    const b = Buffer.from(sealed, "base64url");
     const d = createDecipheriv("aes-256-gcm", key, b.subarray(0, 12), { authTagLength: 16 }).setAAD(Buffer.from(JSON.stringify(place))).setAuthTag(b.subarray(-16));
     return JSON.parse(Buffer.concat([d.update(b.subarray(12, -16)), d.final()]).toString("utf8"));
   } catch {
@@ -93,11 +97,14 @@ async function sql(text: string, params: unknown[] = []) {
 const newId = (prefix: string) => prefix + randomBytes(32).toString("base64url");
 const iso = (ms: number) => new Date(ms).toISOString();
 
-/** Saves an invoice and returns its id. The caller has checked the merchant's signature. */
-export async function createInvoice(i: { merchant: string; payer: string; terms: unknown; deleteAt: number; now?: number }): Promise<string> {
-  const id = newId("cp_");
+/**
+ * Saves an invoice and returns its id. The caller has checked the merchant's signature. The id comes from that
+ * signature's nonce, so sending the same signature again finds the same invoice instead of making another.
+ */
+export async function createInvoice(i: { merchant: string; payer: string; terms: unknown; nonce: Uint8Array; deleteAt: number; now?: number }): Promise<string> {
+  const id = `cp_${ref("invoice", JSON.stringify([i.merchant, Buffer.from(i.nonce).toString("hex")]))}`;
   const [merchant, payer] = [ref("merchant", i.merchant), ref("payer", i.payer)];
-  await sql("insert into private_invoices (id, merchant, payer, created_at, delete_at, sealed) values ($1, $2, $3, $4, $5, $6)",
+  await sql("insert into private_invoices (id, merchant, payer, created_at, delete_at, sealed) values ($1, $2, $3, $4, $5, $6) on conflict do nothing",
     [id, merchant, payer, iso(i.now ?? Date.now()), iso(i.deleteAt), seal(["invoice", id, merchant, payer], i.terms)]);
   return id;
 }
@@ -159,8 +166,64 @@ export async function saveStanding(id: string, version: number, standing: Standi
   }
 }
 
-/** Removes provider data that is due, then invoices that are due, except while a payment on them is unresolved. */
+// ---- sign-ins
+
+/** Which sign-in: the merchant's or the client's. An id for one means nothing to the other. */
+export type Door = "merchant" | "client";
+const sessionRef = (door: Door, id: string) => ref(`${door} session`, id);
+const sessionPlace = (door: Door, id: string) => ["session", sessionRef(door, id)];
+
+/** What a wallet is asked to sign, encrypted for the browser to hold. Nothing is stored, so asking can't fill the database. */
+export const sealChallenge = (door: Door, value: object, until: number): string => seal(["challenge", door], { ...value, until });
+/** The value back, unless it was changed, has expired or was for the other door. */
+export function openChallenge(door: Door, sealed: string, now: number): any {
+  try {
+    const c = open(["challenge", door], sealed);
+    return c.until > now ? c : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Uses up a challenge. True only the first time. */
+export async function claimChallenge(door: Door, sealed: string, until: number, now: number): Promise<boolean> {
+  await sql("delete from private_sessions where until <= $1", [iso(now)]);
+  return (await sql("insert into private_sessions (challenge, until, state) values ($1, $2, 'opening') on conflict do nothing returning state", [sessionRef(door, sealed), iso(until)])).length > 0;
+}
+
+/** Turns a claimed challenge into a session and returns its new id. Undefined if it was ended while we checked the wallet. */
+export async function startSession(door: Door, challenge: string, value: object, until: number): Promise<string | undefined> {
+  const id = newId("");
+  const r = await sql("update private_sessions set state = 'open', id = $2, sealed = $3, until = $4 where challenge = $1 and state = 'opening' returning state",
+    [sessionRef(door, challenge), sessionRef(door, id), seal(sessionPlace(door, id), value), iso(until)]);
+  return r.length ? id : undefined;
+}
+
+const sessionRow = async (door: Door, id: string, now: number) => (await sql("select sealed from private_sessions where id = $1 and until > $2", [sessionRef(door, id), iso(now)]))[0]?.sealed as string | undefined;
+export async function readSession<T>(door: Door, id: string, now: number): Promise<T | undefined> {
+  const sealed = await sessionRow(door, id, now);
+  return sealed && open(sessionPlace(door, id), sealed);
+}
+
+/** Changes a session's contents without losing another request's change. Undefined if it has ended. */
+export async function changeSession<T extends object>(door: Door, id: string, now: number, change: (value: T) => T): Promise<T | undefined> {
+  for (let tries = 0; tries < 10; tries++) {
+    const before = await sessionRow(door, id, now);
+    if (!before) return undefined;
+    const value = change(open(sessionPlace(door, id), before));
+    if ((await sql("update private_sessions set sealed = $1 where id = $2 and sealed = $3 returning state", [seal(sessionPlace(door, id), value), sessionRef(door, id), before])).length) return value;
+  }
+  throw new Error("The session is busy");
+}
+
+/** Ends whatever this cookie stands for: a session, or a sign-in still being checked. The row stays, empty, until it is due. */
+export async function endSession(door: Door, id: string): Promise<void> {
+  await sql("update private_sessions set state = 'ended', id = null, sealed = null where challenge = $1 or id = $1", [sessionRef(door, id)]);
+}
+
+/** Removes provider data that is due, old sign-ins, then invoices that are due, except while a payment on them is unresolved. */
 export async function expire(now = Date.now()): Promise<void> {
+  await sql("delete from private_sessions where until <= $1", [iso(now)]);
   await sql("update private_attempts set quote = null where quote is not null and quote_until <= $1", [iso(now)]);
   await sql(
     `delete from private_invoices where delete_at <= $1 and not exists

@@ -10,5 +10,5 @@ test("private records on Postgres", async (t) => {
   const tables = async () => (await pg.query("select tablename from pg_tables where tablename like 'private_%'")).rows.length;
   assert.equal(await tables(), 0, "ordinary use never creates private tables");
   await privateStoreCases(t, async (sql) => (await pg.query<any>(sql)).rows);
-  assert.equal(await tables(), 2);
+  assert.equal(await tables(), 3);
 });

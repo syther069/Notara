@@ -5,6 +5,9 @@ import type { AddressInfo } from "node:net";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+import { secp256k1 } from "@noble/curves/secp256k1.js";
+import { keccak_256 } from "@noble/hashes/sha3.js";
 import { KeyPair } from "near-api-js";
 import { signedText } from "../nep413.ts";
 import { NEAR_USDC } from "../oneclick.ts";
@@ -36,6 +39,8 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   for (const path of ["/challenge", "", "/balance", "/withdrawal", "/withdrawal/test", "/end"]) assert.equal((await post(path, { account: "alice.near" })).status, 404);
 
   process.env.NOTARA_CONFIDENTIAL = "1";
+  for (const path of ["/session/challenge", "/session", "/client/challenge", "/invoices/list"]) assert.equal((await ask(path, { account: "alice.near" })).status, 503, "no storage key, no private payments");
+  process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
   const real = globalThis.fetch;
   t.after(() => { globalThis.fetch = real; delete process.env.NOTARA_CONFIDENTIAL; });
   const views: string[] = [];
@@ -92,9 +97,9 @@ test("private session over HTTP: off by default, then sign in, read and sign out
 
   // Private invoices: signed in first, then only your own. Every other answer looks the same.
   const { createInvoice } = await import("../private-store.ts");
-  assert.equal((await ask("/invoices/list", { account: "alice.near" }, { cookie })).status, 503, "no storage key, no private invoices");
-  process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
-  const save = (merchant: string) => createInvoice({ merchant, payer: "0x1111111111111111111111111111111111111111", terms: { description: "CANARY" }, deleteAt: Date.now() + 1e9 });
+  const evm = secp256k1.utils.randomSecretKey();
+  const address = "0x" + Buffer.from(keccak_256(secp256k1.getPublicKey(evm, false).subarray(1)).subarray(12)).toString("hex");
+  const save = (merchant: string) => createInvoice({ merchant, payer: address, nonce: randomBytes(32), terms: { description: "CANARY" }, deleteAt: Date.now() + 1e9 });
   const [own, foreign] = [await save("alice.near"), await save("bob.near")];
   const read = (id: unknown, headers: Record<string, string> = { cookie }, account = "alice.near") => ask("/invoices/read", { account, id }, headers);
   const found = await read(own);
@@ -118,6 +123,36 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   assert.equal((await ask(`/api/invoices/${own}`, {}, { cookie }, "GET")).status, 404, "the public routes don't know it");
   for (const step of ["/pay", "/quote"]) assert.equal((await ask(`/api/invoices/${own}${step}`, {}, { cookie })).status, 404);
 
+  // The client's door: their own cookie, one invoice, and the same "not found" for everything else.
+  const clientStart = async (id: unknown) => {
+    const c = await ask("/client/challenge", { address, id });
+    if (c.status !== 200) return { c, opened: c };
+    assert.match(c.cookie, /^notara_client=[\w-]{43,2000}; Path=\/api\/confidential; HttpOnly; SameSite=Strict; Max-Age=300$/);
+    assert.match(c.json.message, new RegExp(`^127\\.0\\.0\\.1:${port} wants you to sign in`));
+    const s = secp256k1.sign(keccak_256(Buffer.from(`\x19Ethereum Signed Message:\n${c.json.message.length}${c.json.message}`)), evm, { prehash: false, format: "recovered" });
+    const signature = "0x" + Buffer.concat([s.subarray(1), Buffer.from([s[0] + 27])]).toString("hex");
+    return { c, opened: await ask("/client", { signature }, { cookie: c.cookie.split(";")[0] }) };
+  };
+  const { opened: entered } = await clientStart(own);
+  assert.deepEqual([entered.status, entered.text], [201, "{}"]);
+  assert.match(entered.cookie, /^notara_client=[\w-]{43}; Path=\/api\/confidential; HttpOnly; SameSite=Strict; Max-Age=28800$/);
+  const pass = entered.cookie.split(";")[0];
+  const see = (id: unknown, headers: Record<string, string> = { cookie: `${cookie}; ${pass}` }, who: unknown = address) => ask("/invoices/read", { address: who, id }, headers);
+  const seen = await see(own);
+  assert.deepEqual([seen.status, seen.json.role, seen.json.terms.description], [200, "payer", "CANARY"]);
+  for (const r of [await see(foreign), await see("nope"), await see(undefined), await ask("/invoices/list", { address }, { cookie: pass }), (await clientStart("cp_" + "A".repeat(43))).opened, (await clientStart("INV-0001")).opened])
+    assert.deepEqual([r.status, r.text, r.cookie], [404, nothing.text, ""], "even this client's other invoice needs its own signature");
+  assert.equal((await read(own, { cookie: pass })).status, 401, "a client's cookie is not a merchant's");
+  assert.equal((await see(own, { cookie: pass.replace("notara_client", "notara_private") })).status, 401);
+  assert.equal((await read(own, { cookie: pass.replace("notara_client", "notara_private") })).status, 401);
+  assert.equal((await see(own, { cookie: "x" + pass })).status, 401, "a longer cookie name is another cookie");
+  assert.equal((await ask("/client/challenge", { address, id: own }, { origin: "https://evil.example" })).status, 403);
+  assert.equal((await see(own, { cookie: pass }, "0x1111111111111111111111111111111111111111")).status, 401);
+  assert.equal((await see(own)).status, 401, "a wallet switch ended the session");
+  assert.equal((await read(own)).status, 200, "and left the merchant's alone");
+  const left = await ask("/client/end", {}, { cookie: pass });
+  assert.match(left.cookie, /^notara_client=; .*Max-Age=0/);
+
   // A storage failure is logged without details and answered in plain words.
   const { rows } = await import("../db.ts");
   const logged: unknown[][] = [];
@@ -127,7 +162,7 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   const broken = await read(own).finally(() => (console.error = log));
   assert.equal(broken.status, 500);
   assert.doesNotMatch(broken.text, /CANARY|cp_|alice/);
-  assert.deepEqual(logged, [["Private invoice request failed:", "Error"]]);
+  assert.deepEqual(logged, [["Private request failed:", "Error"]]);
 
   // Cleanup needs its own secret and keeps running when private payments are switched off.
   const clean = (authorization?: string) => ask("/api/jobs/expire", {}, authorization ? { authorization } : {}, "GET").then((r) => r.status);

@@ -1,5 +1,6 @@
 // The rules for private records, run against SQLite and Postgres by the two test files next to this one.
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import type { TestContext } from "node:test";
 
 export const KEY = Buffer.alloc(32, 7).toString("base64");
@@ -13,7 +14,7 @@ const secrets = /CANARY|merchant\.example|5aAeb6053|0xdeposit|0xtx|10000000/i;
 export async function privateStoreCases(t: TestContext, raw: (sql: string) => Promise<any[]>) {
   process.env.NOTARA_DATA_KEY = KEY;
   const s = await import("../private-store.ts");
-  const invoice = (over: object = {}) => s.createInvoice({ merchant, payer, terms, now: T, deleteAt: T + 1000 * HOUR, ...over });
+  const invoice = (over: object = {}) => s.createInvoice({ merchant, payer, terms, nonce: randomBytes(32), now: T, deleteAt: T + 1000 * HOUR, ...over });
   const waiting = { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null } as const;
   let n = 0;
   const attempt = (invoiceId: string, over: object = {}) =>
@@ -33,6 +34,52 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     assert.deepEqual((await s.listInvoices({ merchant: "other.near" })).map((i: any) => i.id), [other]);
     assert.deepEqual((await s.listInvoices({ payer })).length, 2);
     assert.deepEqual(await s.listInvoices({ merchant: "nobody.near" }), []);
+  });
+
+  await t.test("sending the same signature twice makes one invoice", async () => {
+    const nonce = Buffer.alloc(32, 9);
+    const ids = await Promise.all([invoice({ nonce }), invoice({ nonce })]);
+    assert.equal(ids[0], ids[1]);
+    assert.notEqual(await invoice({ nonce, merchant: "other-two.near" }), ids[0], "the nonce is the merchant's own");
+  });
+
+  await t.test("a sign-in works once, ends for good and keeps its contents unreadable", async () => {
+    const until = T + 300_000;
+    const token = s.sealChallenge("client", { secret: "CANARY" }, until);
+    assert.match(token, /^[\w-]{43,}$/);
+    assert.equal(s.openChallenge("client", token, T).secret, "CANARY");
+    for (const nothing of [s.openChallenge("merchant", token, T), s.openChallenge("client", token, until), s.openChallenge("client", token.slice(0, -2) + "AA", T), s.openChallenge("client", "A".repeat(43), T)]) assert.equal(nothing, undefined);
+
+    const claims = await Promise.all([1, 2, 3].map(() => s.claimChallenge("client", token, until, T)));
+    assert.deepEqual(claims.sort(), [false, false, true]);
+    const starts = await Promise.all([1, 2].map(() => s.startSession("client", token, { n: 0, secret: "CANARY" }, T + HOUR)));
+    assert.equal(starts.filter(Boolean).length, 1);
+    const id = starts.find(Boolean)!;
+    assert.deepEqual(await s.readSession("client", id, T), { n: 0, secret: "CANARY" });
+    assert.equal(await s.readSession("merchant", id, T), undefined, "a client's id is nothing to the merchant's door");
+    assert.equal(await s.readSession("client", token, T), undefined, "the challenge is not a session");
+    assert.equal(await s.readSession("client", id, T + HOUR), undefined, "it ends on time");
+
+    await Promise.all([1, 2, 3, 4].map(() => s.changeSession<{ n: number }>("client", id, T, (v) => ({ ...v, n: v.n + 1 }))));
+    assert.equal((await s.readSession<{ n: number }>("client", id, T))!.n, 4, "no change is lost");
+    const stored = JSON.stringify(await raw("select * from private_sessions"));
+    assert.doesNotMatch(stored, secrets);
+    for (const known of [id, token]) assert.ok(!stored.includes(known), "a copy of the database can't be used to sign in");
+
+    await s.endSession("merchant", id);
+    assert.ok(await s.readSession("client", id, T), "the other door can't end it");
+    await s.endSession("client", token);
+    assert.equal(await s.readSession("client", id, T), undefined, "the old cookie ends it too");
+    assert.equal(await s.changeSession("client", id, T, (v) => v), undefined);
+    assert.equal(await s.claimChallenge("client", token, until, T), false, "nor can the signature be used again");
+    assert.deepEqual((await raw("select id, sealed from private_sessions where state = 'ended'")).map((r) => [r.id, r.sealed]), [[null, null]]);
+
+    const early = s.sealChallenge("merchant", {}, until);
+    await s.claimChallenge("merchant", early, until, T);
+    await s.endSession("merchant", early);
+    assert.equal(await s.startSession("merchant", early, {}, T + HOUR), undefined, "signing out cancels a sign-in still being checked");
+    await s.expire(T + 2 * HOUR);
+    assert.deepEqual(await raw("select * from private_sessions"), []);
   });
 
   await t.test("an invoice has one open attempt, and a new one only after a refund or failure", async () => {

@@ -12,7 +12,7 @@ CP-00.3 · 21 December 2026 · **Live checkout remains disabled.** This is the r
 | `1` | Missing or anything except `0` | Authenticated reads, reconciliation and withdrawals only. |
 | `1` | `0` | Deposits can also pass this check. Keep disabled pending pilot review. |
 
-Private invoices also need `NOTARA_DATA_KEY`, 32 random bytes in base64 (`openssl rand -base64 32`). Without it they answer 503. Keep a copy outside the host, because losing it loses every private invoice. `CRON_SECRET` protects the cleanup job, which keeps working when `NOTARA_CONFIDENTIAL` is off.
+Everything private, sign-in included, also needs `NOTARA_DATA_KEY`, 32 random bytes in base64 (`openssl rand -base64 32`). Without it private requests answer 503. Keep a copy outside the host, because losing it loses every private invoice. `CRON_SECRET` protects the cleanup job, which keeps working when `NOTARA_CONFIDENTIAL` is off.
 
 1. For a deposit incident set `NOTARA_PAUSE_DEPOSITS=1`. After rollout, test that new instructions cannot be issued or redisplayed. Future handlers must check `deposit` at quote creation and immediately before returning a usable address. An issued address cannot be recalled. Inventory pending attempts and continue watching late deposits.
 2. Keep the master switch on for an active service with outstanding funds. Verify history, reconciliation and safe merchant exits independently. If an exit itself is suspect, isolate that action and escalate to the owner. A global shutdown requires a separate recovery route. Never resubmit an uncertain transfer.

@@ -39,7 +39,7 @@ export function signatureMatches(hash: Buffer, publicKey: string, signature: Uin
 }
 
 /** Checks everything that needs no network: format, recipient, message, nonce and the ed25519 signature. */
-export function checkSignature(token: string, o: VerifyOptions): { accountId: string; publicKey: string } {
+export function checkSignature(token: string, o: VerifyOptions): { accountId: string; publicKey: string; nonce: Uint8Array } {
   const t = parseAuthToken(token);
   if (t.recipient !== o.expectedRecipient) throw new Error(`Recipient mismatch: expected '${o.expectedRecipient}'`);
   if (t.message !== o.expectedMessage) throw new Error("The signed text doesn't match");
@@ -49,11 +49,11 @@ export function checkSignature(token: string, o: VerifyOptions): { accountId: st
 
   const hash = signedText({ message: t.message, nonce, recipient: t.recipient, callbackUrl: t.callbackUrl });
   if (!signatureMatches(hash, t.publicKey, Buffer.from(t.signature, "base64"))) throw new Error("The signature doesn't check out");
-  return { accountId: t.accountId, publicKey: t.publicKey };
+  return { accountId: t.accountId, publicKey: t.publicKey, nonce };
 }
 
 /** Full check: the signature, and that the key is a full-access key of the account on `network` right now. */
-export async function verifySigned(token: string, o: VerifyOptions, network: Network): Promise<{ accountId: string; publicKey: string }> {
+export async function verifySigned(token: string, o: VerifyOptions, network: Network): Promise<{ accountId: string; publicKey: string; nonce: Uint8Array }> {
   const r = checkSignature(token, o);
   let permission: unknown;
   try {
