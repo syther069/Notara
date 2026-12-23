@@ -257,10 +257,21 @@ impl QuoteCheck {
             deadline,
         };
         need(self.now < attempt.pay_by(), Refusal::TooShort)?;
+        let amount_in = quote.get("amountIn").and_then(Value::as_str);
+        let units = amount_in
+            .and_then(base_units)
+            .ok_or(Refusal::UnsafeAmount)?;
+        // The exact call the client's wallet is asked to make: USDT.transfer(address, amount) on chain 56.
+        let to = deposit_address[2..].to_ascii_lowercase();
         Ok(json!({
-            "chainId": 56,
-            "token": BSC_USDT_CONTRACT,
-            "amountIn": quote.get("amountIn"),
+            "transaction": {
+                "from": payer,
+                "to": BSC_USDT_CONTRACT,
+                "value": "0x0",
+                "data": format!("0xa9059cbb{to:0>64}{units:064x}"),
+                "chainId": "0x38",
+            },
+            "amountIn": amount_in,
             "minAmountIn": quote.get("minAmountIn"),
             "refundFee": quote.get("refundFee"),
             "payBy": attempt.pay_by(),

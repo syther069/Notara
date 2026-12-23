@@ -123,8 +123,8 @@ export async function dryQuote(input: DryRoute, opts: CallOptions & { managerKey
 export interface Instructions {
   attempt: { depositAddress: string; depositMemo: null; merchant: string; payer: string; amountOut: string; deadline: number };
   standing: Standing;
-  chainId: number;
-  token: string;
+  /** The USDT transfer the client's wallet is asked to make. */
+  transaction: { from: string; to: string; value: string; data: string; chainId: string };
   amountIn: string;
   minAmountIn: string;
   refundFee: string | null;

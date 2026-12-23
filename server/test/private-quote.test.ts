@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { erc20TransferData } from "../../web/src/lib/evm.ts";
 import { quoteHash, verifyQuoteSignature, type QuoteResponse } from "@defuse-protocol/one-click-sdk-typescript";
 import { KeyPair, baseEncode } from "near-api-js";
 import { sign } from "near-sign-verify";
@@ -162,7 +163,8 @@ test("paying opens one real quote, saves it first and shows exactly what was sav
   assert.deepEqual(w.sent.map((s) => [s.body.dry, s.key]), [[false, opts.partnerKey]]);
   const deadline = Date.parse(w.sent[0].body.deadline);
   assert.deepEqual({ ...p, warnings: p.warnings.length }, {
-    chainId: 56, token: BSC_USDT.contractAddress, depositAddress: reply.quote.depositAddress, amountIn: "10109643000000000000", minAmountIn: "10109643000000000000",
+    resumed: false, transaction: { from: payer, to: BSC_USDT.contractAddress, value: "0x0", data: erc20TransferData(reply.quote.depositAddress, "10109643000000000000"), chainId: "0x38" },
+    depositAddress: reply.quote.depositAddress, amountIn: "10109643000000000000", minAmountIn: "10109643000000000000",
     amountOut: "10000000", refundFee: null, payBy: new Date(deadline - 5 * 60_000).toISOString(), warnings: 2,
   });
   assert.equal(verifyQuoteSignature(reply, opts.managerKey), true, "the whole signed quote is kept, for a dispute");
@@ -173,7 +175,7 @@ test("paying opens one real quote, saves it first and shows exactly what was sav
   assert.doesNotMatch(JSON.stringify(await w.attempts()), new RegExp(`${reply.quote.depositAddress}|${w.merchant}|10109643`, "i"));
   // A reload asks nobody and shows the same thing.
   w.asked.length = 0;
-  assert.deepEqual(await w.pay(), p);
+  assert.deepEqual(await w.pay(), { ...p, resumed: true });
   assert.deepEqual([w.sent.length, w.asked.length, (await w.attempts()).length], [1, 0, 1]);
   await assert.rejects(w.quote(), { code: "already_open" });
   await assert.rejects(w.pay("0x1111111111111111111111111111111111111111"), { code: "not_allowed" });
@@ -182,7 +184,8 @@ test("paying opens one real quote, saves it first and shows exactly what was sav
 test("two requests at once open one attempt and show the same address", async (t) => {
   const w = await world(t);
   const [a, b] = await Promise.all([w.pay(), w.pay()]);
-  assert.deepEqual(a, b);
+  assert.deepEqual({ ...a, resumed: 0 }, { ...b, resumed: 0 });
+  assert.deepEqual([a.resumed, b.resumed].sort(), [false, true], "the one who came second is told");
   assert.equal((await w.attempts()).length, 1);
 });
 

@@ -6,6 +6,7 @@ import { api, ApiError, type PrivateInvoice } from "@/lib/api";
 import { connectedEvmAccount, evmAccount, evmSignText, hasEvmWallet, onEvmAccountChange } from "@/lib/evm";
 import { asSentence } from "@/lib/format";
 import { PrivacyNote, PrivateInvoiceDetails } from "@/components/app/PrivateInvoices";
+import { PrivatePay } from "@/components/app/PrivatePay";
 import { Button, Card, Notice, Shimmer } from "@/components/app/ui";
 
 export function PrivateInvoicePage() {
@@ -39,6 +40,8 @@ function Locked({ id }: { id: string }) {
     setError(null);
     await api.clientEnd().catch(() => setError("Notara's server didn't confirm the sign-out. Check your connection, then close this tab."));
   }, []);
+
+  const started = useCallback(() => setInvoice((i) => i && { ...i, state: "awaiting" }), []);
 
   useEffect(() => {
     // After a reload the wallet may still be signed in. This never opens a wallet window.
@@ -98,7 +101,7 @@ function Locked({ id }: { id: string }) {
       {invoice ? (
         <>
           <Card><PrivateInvoiceDetails invoice={invoice} /></Card>
-          <Notice tone="warning" title="Paying isn't available yet">You can read this invoice, but don't send money for it to any address.</Notice>
+          <PrivatePay invoice={invoice} onStarted={started} onSignedOut={lock} />
           <PrivacyNote />
           <Button variant="secondary" onClick={lock} className="self-start">Lock this page</Button>
         </>

@@ -45,20 +45,21 @@ export async function quotePrivateInvoice(i: PrivateInvoice, payer: string, opts
 /**
  * Where and how much the signed-in client pays. The first call opens one real deposit address and saves it. Every
  * answer comes from what was saved, so a reload or a second click shows the same address and never opens another.
- * shortcut: nothing asks the provider yet whether money arrived, so a client who paid still sees the address on a
- * reload and could pay twice. Fix that before anyone pays for real.
+ * `resumed` says it was opened earlier, so the client may already have paid.
+ * shortcut: nothing asks the provider yet whether money arrived, so after a reload only a warning stops a client who
+ * already paid from paying twice. Fix that before anyone pays for real.
  */
 export async function payPrivateInvoice(i: PrivateInvoice, payer: string, opts: Options = {}) {
   const open = await savedInstructions(i, payer);
-  if (open) return open;
+  if (open) return { ...open, resumed: true };
   const { route, bound, warnings } = await approve(i, payer);
   needPayments();
   const { pay, reply } = await liveQuote(route, { ...opts, bound }).catch(priced);
-  await openAttempt({ invoiceId: i.id, depositAddress: pay.attempt.depositAddress, quote: { pay, warnings, reply }, standing: pay.standing, quoteUntil: Date.now() + PROVIDER_DATA_MS });
+  const opened = await openAttempt({ invoiceId: i.id, depositAddress: pay.attempt.depositAddress, quote: { pay, warnings, reply }, standing: pay.standing, quoteUntil: Date.now() + PROVIDER_DATA_MS });
   // Not saved and nothing else is open: this address belongs to an older payment.
   const saved = await savedInstructions(i, payer);
   if (!saved) throw new OneClickError("bad_deposit");
-  return saved;
+  return { ...saved, resumed: !opened };
 }
 
 const needPayments = () => {
@@ -73,8 +74,8 @@ async function savedInstructions(i: PrivateInvoice, payer: string) {
   const answer = decide({ op: "resume", now, payer, attempt: quote?.pay.attempt ?? null, standing: saved.standing });
   if (!answer.ok) throw new QuoteError(answer.code);
   needPayments();
-  const { pay: { chainId, token, amountIn, minAmountIn, refundFee, payBy, attempt }, warnings } = quote!;
-  return { chainId, token, depositAddress: attempt.depositAddress, amountIn, minAmountIn, amountOut: attempt.amountOut, refundFee, payBy: new Date(payBy).toISOString(), warnings };
+  const { pay: { transaction, amountIn, minAmountIn, refundFee, payBy, attempt }, warnings } = quote!;
+  return { transaction, depositAddress: attempt.depositAddress, amountIn, minAmountIn, amountOut: attempt.amountOut, refundFee, payBy: new Date(payBy).toISOString(), warnings };
 }
 
 /** Whether this client may pay this invoice now, and by which route. */

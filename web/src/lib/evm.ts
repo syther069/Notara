@@ -1,7 +1,7 @@
 // One-click pay from a browser EVM wallet (MetaMask, Rabby, Coinbase...) via window.ethereum (EIP-1193).
 // No library: we only switch network and send one transfer to the 1Click deposit address.
 
-const eth = () =>
+export const eth = () =>
   (window as any).ethereum as
     | { request(a: { method: string; params?: unknown[] }): Promise<any>; on?(event: string, f: (x: any) => void): void; removeListener?(event: string, f: (x: any) => void): void }
     | undefined;

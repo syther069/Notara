@@ -221,6 +221,10 @@ export const api = {
   clientChallenge: (address: string, id: string) => post<{ message: string }>("/api/confidential/client/challenge", { address, id }),
   clientOpen: (signature: string) => post<object>("/api/confidential/client", { signature }),
   clientInvoice: (address: string, id: string) => post<PrivateInvoice>("/api/confidential/invoices/read", { address, id }),
+  /** A price only. Asking opens nothing and commits to nothing. */
+  clientPrice: (address: string, id: string) => post<PrivatePrice>("/api/confidential/invoices/quote", { address, id }),
+  /** Opens the invoice's one real deposit address, or returns the open one. Call it only when the client asks to pay. */
+  clientPay: (address: string, id: string) => post<PrivatePayment & { resumed: boolean }>("/api/confidential/invoices/pay", { address, id }),
   clientEnd: () => post<object>("/api/confidential/client/end", {}),
   health: () => req<{ ok: boolean; deployed: boolean; agentMode: string; signerPublicKey: string | null }>("/v1/health"),
   check: (b: { network: string; recipient: string; amountDecimal: string; asset?: string }) => post<CheckResponse>("/v1/check", b),
@@ -279,6 +283,21 @@ export interface PrivateInvoice {
   createdAt: string;
   state: "unpaid" | "awaiting" | "incomplete" | "processing" | "unclear" | "review" | "settled" | "refunded" | "failed";
   terms: { merchant: string; payer: string; amount: string; description: string; dueDate?: string; expires: string };
+}
+
+/** BSC USDT amounts in 18-decimal units, USDC amounts in 6. */
+export interface PrivatePrice {
+  amountIn: string;
+  minAmountIn: string;
+  amountOut: string;
+  warnings: string[];
+}
+export interface PrivatePayment extends PrivatePrice {
+  /** The USDT transfer to sign, built by the server's rules. */
+  transaction: { from: string; to: string; value: string; data: string; chainId: string };
+  depositAddress: string;
+  refundFee: string | null;
+  payBy: string;
 }
 
 export interface WithdrawalPreview {

@@ -39,7 +39,7 @@ export function PrivateInvoiceDetails({ invoice: i }: { invoice: PrivateInvoice 
 /** Who can see it. Shown to both sides, before anyone relies on it. */
 export const PrivacyNote = () => (
   <Notice title="Who can see this">
-    You, the other person and Notara's server, which has to check the payment. It isn't end-to-end encrypted. It's never listed publicly. Notara deletes it 30 days after it expires, or a year after it's paid.
+    You, the other person and Notara's server, which has to check the payment. When it's paid, NEAR Intents sees who pays whom and how much, but not what it's for. It isn't end-to-end encrypted. It's never listed publicly. Notara deletes it 30 days after it expires, or a year after it's paid.
   </Notice>
 );
 
@@ -95,7 +95,7 @@ export function PrivateInvoices({ account, onSignedOut }: { account: string; onS
       <Card className="mt-5 flex max-w-[560px] flex-col gap-4">
         <div>
           <h2 className="text-[17px] font-bold tracking-[-0.02em]">New private invoice</h2>
-          <p className="mt-1 text-[14px] leading-relaxed text-muted">Only the wallet you name can open it. Your client can read it now, but paying it isn't available yet.</p>
+          <p className="mt-1 text-[14px] leading-relaxed text-muted">Only the wallet you name can open it. Do the withdrawal test on this page first, or your client can't get a price. Their page says whether paying is open.</p>
         </div>
         {made ? (
           <>

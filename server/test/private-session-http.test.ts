@@ -249,12 +249,12 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   assert.deepEqual([quotes[2].body.dry, (await rows("select id from private_attempts")).length], [false, 0]);
   // One that was saved: the client sees it, whatever else they send. The merchant and the lists never do.
   const saved = { depositAddress: "0x" + "d".repeat(40), depositMemo: null, merchant: "alice.near", payer: address, amountOut: "12500000", deadline: Date.now() + 1_800_000 };
-  const instructions = { attempt: saved, chainId: 56, token: "0x55d398326f99059ff775485246999027b3197955", amountIn: "12600000000000000000", minAmountIn: "12500000000000000000", refundFee: null, payBy: saved.deadline - 300_000 };
+  const instructions = { attempt: saved, transaction: { to: "saved" }, amountIn: "12600000000000000000", minAmountIn: "12500000000000000000", refundFee: null, payBy: saved.deadline - 300_000 };
   const { openAttempt } = await import("../private-store.ts");
   const attemptId = await openAttempt({ invoiceId: fresh, depositAddress: saved.depositAddress, quote: { pay: instructions, warnings: ["careful"], reply: { secret: "CANARY-reply" } }, standing: { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null }, quoteUntil: Date.now() + 1000_000 });
   const shown = await pay({ depositAddress: trap, amountIn: "1" });
   assert.equal(shown.status, 200);
-  assert.deepEqual(shown.json, { chainId: 56, token: instructions.token, depositAddress: saved.depositAddress, amountIn: instructions.amountIn, minAmountIn: instructions.minAmountIn, amountOut: "12500000", refundFee: null, payBy: new Date(instructions.payBy).toISOString(), warnings: ["careful"] });
+  assert.deepEqual(shown.json, { resumed: true, transaction: { to: "saved" }, depositAddress: saved.depositAddress, amountIn: instructions.amountIn, minAmountIn: instructions.minAmountIn, amountOut: "12500000", refundFee: null, payBy: new Date(instructions.payBy).toISOString(), warnings: ["careful"] });
   assert.equal(shown.headers["cache-control"], "no-store");
   for (const r of [await read(fresh), await ask("/invoices/list", { account: "alice.near" }, { cookie }), await ask("/invoices/read", { address, id: fresh }, { cookie: buyer })]) {
     assert.equal(r.status, 200);
@@ -280,6 +280,11 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   for (const path of ["/api/invoices", "/api/invoices?merchant=alice.near", "/api/invoices.csv", "/api/invoices.csv?merchant=alice.near", "/api/merchants/alice.near"]) {
     const res = await real(`http://127.0.0.1:${port}${path}`);
     assert.doesNotMatch(await res.text(), /CANARY|cp_/, path);
+  }
+  // A private invoice can't be opened or paid through any of the public routes.
+  for (const [method, path] of [["GET", `invoices/${fresh}`], ["POST", `invoices/${fresh}/quote`], ["POST", `invoices/${fresh}/pay`], ["GET", `invoices/${fresh}/near-tx`], ["GET", `sends/${fresh}`], ["POST", `sends/${fresh}/claim`]]) {
+    const res = await real(`http://127.0.0.1:${port}/api/${path}`, { method, ...(method === "POST" && { headers: { "content-type": "application/json" }, body: "{}" }) });
+    assert.deepEqual([res.status, await res.json()], [404, { error: "Not found" }], path);
   }
   const { listInvoices: publicInvoices } = await import("../invoices.ts");
   assert.deepEqual(await publicInvoices(), []);
