@@ -1,6 +1,6 @@
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -14,8 +14,7 @@ import { createInvoice } from "../private-store.ts";
 // Throwaway keys and an empty database. No network.
 delete process.env.DATABASE_URL;
 process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
-const dir = (process.env.NOTARA_DATA_DIR = mkdtempSync(join(tmpdir(), "notara-client-")));
-after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+process.env.NOTARA_DATA_DIR = mkdtempSync(join(tmpdir(), "notara-client-"));
 
 const T0 = Date.parse("2026-12-24T12:00:00.000Z");
 const HOUR = 3_600_000;

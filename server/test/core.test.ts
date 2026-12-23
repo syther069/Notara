@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { ROOT } from "../../passport/src/config.ts";
 import { coreReady, decide } from "../core.ts";
 
@@ -29,7 +30,7 @@ test("a missing, broken or incompatible build turns confidential payments off an
   };
   const probe = `
     process.env.VERCEL = "1";
-    const { app } = await import(${JSON.stringify(join(ROOT, "server/index.ts"))});
+    const { app } = await import(${JSON.stringify(pathToFileURL(join(ROOT, "server/index.ts")).href)});
     const { createServer } = await import("node:http");
     const s = createServer(app).listen(0, "127.0.0.1", async () => {
       const at = (path, init) => fetch("http://127.0.0.1:" + s.address().port + path, init).then((r) => r.status);

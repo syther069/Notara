@@ -1,6 +1,6 @@
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { KeyPair, baseEncode } from "near-api-js";
@@ -11,8 +11,7 @@ import { encodeNonce, loginMessage, privateSessions, signedData, type Chain } fr
 // Everything here is synthetic: throwaway keys, a fake provider, a fake chain and an empty database. No network.
 delete process.env.DATABASE_URL;
 process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
-const dir = (process.env.NOTARA_DATA_DIR = mkdtempSync(join(tmpdir(), "notara-session-")));
-after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+process.env.NOTARA_DATA_DIR = mkdtempSync(join(tmpdir(), "notara-session-"));
 const T0 = Date.parse("2026-12-22T12:00:00.000Z");
 const HOUR = 3_600_000;
 

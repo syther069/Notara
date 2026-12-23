@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request, type IncomingHttpHeaders } from "node:http";
 import type { AddressInfo } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -18,7 +18,7 @@ process.env.VERCEL = "1"; // index.ts must not start its own listener
 delete process.env.NOTARA_CONFIDENTIAL;
 delete process.env.DATABASE_URL;
 delete process.env.NOTARA_DATA_KEY;
-const dir = (process.env.NOTARA_DATA_DIR = mkdtempSync(join(tmpdir(), "notara-http-")));
+process.env.NOTARA_DATA_DIR = mkdtempSync(join(tmpdir(), "notara-http-"));
 const { app } = await import("../index.ts");
 const host = createServer(app);
 const port = await new Promise<number>((r) => host.listen(0, "127.0.0.1", () => r((host.address() as AddressInfo).port)));
@@ -36,7 +36,7 @@ const ask = (path: string, body: unknown, headers: Record<string, string> = {}, 
   });
 
 test("private session over HTTP: off by default, then sign in, read and sign out without exposing a token", async (t) => {
-  t.after(() => (host.close(), rmSync(dir, { recursive: true, force: true, maxRetries: 3 })));
+  t.after(() => host.close());
   for (const path of ["/challenge", "", "/balance", "/withdrawal", "/withdrawal/test", "/end"]) assert.equal((await post(path, { account: "alice.near" })).status, 404);
 
   process.env.NOTARA_CONFIDENTIAL = "1";
