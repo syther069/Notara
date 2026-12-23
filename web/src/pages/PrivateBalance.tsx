@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useWallet } from "@/lib/wallet";
 import { asSentence, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
+import { assertHarmless } from "@/lib/signing";
 import { ConnectPanel, PageHead } from "@/components/shell/AppShell";
 import { PrivateInvoices } from "@/components/app/PrivateInvoices";
-import { PrivateWithdrawal, RecoveryNote } from "@/components/app/PrivateWithdrawal";
+import { PrivateWithdrawal, RecoveryNote, SignText } from "@/components/app/PrivateWithdrawal";
 import { Button, Card, Notice, Shimmer } from "@/components/app/ui";
 
 type View = { is: "loading" } | { is: "off" } | { is: "out" } | { is: "in"; units: string } | { is: "unregistered"; publicKey: string } | { is: "registered" };
@@ -24,6 +25,8 @@ function Panel({ account }: { account: string }) {
   const [view, setView] = useState<View>({ is: "loading" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What the wallet is being asked to sign right now. */
+  const [signing, setSigning] = useState<string | null>(null);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -52,16 +55,22 @@ function Panel({ account }: { account: string }) {
     } catch (e: any) {
       if (alive.current) setError(asSentence(String(e?.message ?? e)));
     } finally {
-      if (alive.current) setBusy(false);
+      if (alive.current) {
+        setBusy(false);
+        setSigning(null);
+      }
     }
   }, []);
   useEffect(() => void run(read), [run, read]);
 
   const signIn = () =>
     run(async () => {
-      const signed = await signPrivate((signer) => {
+      const signed = await signPrivate(async (signer) => {
         if (signer !== account) throw new Error(`Your wallet is now on ${signer}. Reconnect it, then sign in again`);
-        return api.privateChallenge(signer);
+        const r = await api.privateChallenge(signer);
+        assertHarmless("sign-in", account, r);
+        if (alive.current) setSigning(r.message);
+        return r;
       });
       try {
         await api.privateOpen({ publicKey: signed.publicKey, signature: signed.signature });
@@ -90,6 +99,7 @@ function Panel({ account }: { account: string }) {
         {view.is === "in" && (
           <>
             <p className="break-all text-[32px] font-extrabold tracking-[-0.03em]">{unitsToDecimal(view.units, USDC_MAINNET)} USDC</p>
+            <p className="text-[14px] leading-relaxed text-muted">This is only the private USDC you hold on NEAR Intents. NEAR and other tokens in your wallet are separate and aren't counted here.</p>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="secondary" busy={busy} onClick={() => run(read)}>Refresh</Button>
               <Button size="sm" variant="secondary" disabled={busy} onClick={signOut}>Sign out</Button>
@@ -99,7 +109,8 @@ function Panel({ account }: { account: string }) {
         {(view.is === "out" || view.is === "registered") && (
           <>
             {view.is === "registered" && <Notice tone="success" title="Key registered">Now sign in with the same wallet.</Notice>}
-            <p className="text-[14px] leading-relaxed text-muted">Your wallet will ask you to sign a message for intents.near with an empty list of intents. It proves the account is yours and can't move money.</p>
+            <p className="text-[14px] leading-relaxed text-muted">Your wallet will ask you to sign a message for intents.near with an empty list of intents. It proves the account is yours and can't move money. Some wallets don't show the text, so this page checks it first and shows it here.</p>
+            {signing && <SignText text={signing} />}
             <Button busy={busy} onClick={signIn}>{busy ? "Waiting…" : "Sign in with wallet"}</Button>
           </>
         )}

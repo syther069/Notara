@@ -4,6 +4,7 @@ import { quoteHash } from "@defuse-protocol/one-click-sdk-typescript";
 import { KeyPair, baseEncode } from "near-api-js";
 import { BSC_USDT, NEAR_USDC } from "../oneclick.ts";
 import { checkWithdrawalIntent, previewWithdrawal, type Payment } from "../withdrawal.ts";
+import { assertHarmless } from "../../web/src/lib/signing.ts";
 
 // Synthetic accounts, a throwaway provider key and a fake provider. No network.
 const now = Date.parse("2026-12-22T12:00:00.000Z");
@@ -82,6 +83,7 @@ function preview(input: object, change: (reply: any) => void = () => {}) {
 test("the preview asks for a dry private-to-BSC quote that refunds to the merchant's own private balance", async () => {
   const { run, sent } = preview({});
   const p = await run;
+  assert.doesNotThrow(() => assertHarmless("withdrawal-test", payment.account, p.request)); // the page runs this before the wallet opens
   assert.equal(sent.length, 1);
   const { deadline, ...route } = sent[0];
   assert.ok(Date.parse(deadline) > Date.now());

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { api, type WithdrawalPreview } from "@/lib/api";
 import { useWallet } from "@/lib/wallet";
 import { asSentence, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
+import { assertHarmless } from "@/lib/signing";
 import { Button, Card, FloatInput, Notice, Row } from "@/components/app/ui";
 
 /** BSC USDT has 18 decimals. Cut (never rounded up) to 6 for reading. */
@@ -50,6 +51,7 @@ export function PrivateWithdrawal({ account }: { account: string }) {
     run(async () => {
       const s = await signPrivate(async (signer) => {
         if (signer !== account) throw new Error(`Your wallet is now on ${signer}, not ${account}. Nothing was signed`);
+        assertHarmless("withdrawal-test", account, p.request);
         return p.request;
       });
       await api.privateWithdrawalTest({ account, publicKey: s.publicKey, signature: s.signature });
@@ -87,8 +89,9 @@ export function PrivateWithdrawal({ account }: { account: string }) {
           ) : (
             <>
               <p className="text-[14px] leading-relaxed text-muted">
-                You can test your wallet now. It will show a transfer for intents.far back to your own account. In a real withdrawal it shows a one-time deposit address instead of your BSC address, so check the address on this page first.
+                You can test your wallet now. It signs a transfer for intents.far back to your own account. A real withdrawal names a one-time deposit address instead of your BSC address, so check the address on this page first.
               </p>
+              <SignText text={preview.request.message} />
               <Button busy={busy} onClick={() => test(preview)} className="self-start">{busy ? "Waiting…" : "Test signing, send nothing"}</Button>
             </>
           )}
@@ -96,6 +99,16 @@ export function PrivateWithdrawal({ account }: { account: string }) {
       )}
       {error && <Notice tone="danger">{error}</Notice>}
     </Card>
+  );
+}
+
+/** The exact text a wallet is asked to sign. */
+export function SignText({ text }: { text: string }) {
+  return (
+    <div role="status" className="w-full">
+      <p className="text-[13px] font-semibold">Your wallet signs exactly this</p>
+      <p className="mt-1 break-all rounded-xl border border-border bg-surface-secondary px-4 py-3 font-mono text-[13px]">{text}</p>
+    </div>
   );
 }
 
