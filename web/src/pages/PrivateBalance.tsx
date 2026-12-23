@@ -36,8 +36,10 @@ function Panel({ account }: { account: string }) {
       if (b.account === account) show({ is: "in", units: b.available });
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) return show({ is: "off" });
-      show({ is: "out" });
-      if (!(e instanceof ApiError && e.code === "signed_out")) throw e;
+      if (e instanceof ApiError && e.code === "signed_out") return show({ is: "out" });
+      // An outage doesn't end the session, so a balance already on screen stays, with the error under it.
+      if (alive.current) setView((v) => (v.is === "in" ? v : { is: "out" }));
+      throw e;
     }
   }, [account]);
 

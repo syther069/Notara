@@ -7,7 +7,7 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 | Item | Current state |
 |---|---|
 | Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access` in draft PR #3. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
-| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then a clean CodeRabbit review of PR #3 on its final commit. Do not tag `alpha.2` before that merge. |
+| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. Do not tag `alpha.2` before that merge. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -70,7 +70,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 - The SDK's HTTP client keeps one global token and sets no timeout, so only its types and verifier are used. Each request carries its own partner key in `X-API-Key`, which the current docs recommend. `Authorization` is left for the merchant session in CP-01.2. The earlier dry checks may have used `Authorization`, so confirm this header live.
 - Live and unauthenticated, `/v0/tokens` matched both route tokens by exact ID, chain, contract and decimals. **No live quote was requested.** Fixtures follow the published schema and are synthetic. The exact echoed fields, and `minAmountOut` equal to the requested amount for exact output, remain assumptions until the live check. A difference fails closed.
 - To finish the step, with an authorized partner key and controlled accounts run `npx tsx scripts/check-oneclick.ts --quotes` with `ONECLICK_JWT`, `MERCHANT` and `PAYER` set. It refuses to run in CI and prints amounts and reason codes only.
-- Merged by the owner on 22 December 2026 as [PR #2](https://github.com/syther069/Notara/pull/2), merge commit `9309fc53d97dc87ce6177ae0cfc62d7a7fa05a55`. The merge came before CI finished. [CI on main](https://github.com/syther069/Notara/actions/runs/51112018616) then passed. CodeRabbit did **not** review it: it skips automatic reviews on repositories with fewer than 10 stars and must be started by hand on each PR. This code still needs that review, so include `server/oneclick.ts` in the CP-01 PR's review request.
+- Merged by the owner on 22 December 2026 as [PR #2](https://github.com/syther069/Notara/pull/2), merge commit `9309fc53d97dc87ce6177ae0cfc62d7a7fa05a55`. The merge came before CI finished. [CI on main](https://github.com/syther069/Notara/actions/runs/51112018616) then passed. CodeRabbit did **not** review it: it skips automatic reviews on repositories with fewer than 10 stars and must be started by hand on each PR. It was reviewed by hand in PR #3 instead, see [CP-01 · Review fixes](#cp-01--review-fixes).
 
 ## CP-01.2 · Merchant sign-in and private balance
 
@@ -112,6 +112,9 @@ CodeRabbit reviewed `ea28d2f` on PR #3 and all its findings were valid. The fixe
 - The wallet test now passes only if the key that signed in also signed the exact text the server issued, once.
 - A withdrawal fee sent as a number is refused.
 - The visibility check confirms the quoted route, reports outages and unknown addresses as `INCONCLUSIVE` with a failing exit code, and lists the names of the fields a stranger can see.
+- On 23 December 2026 the owner dropped the CodeRabbit requirement because it needs a paid plan. The implementing engineer then reviewed the whole of CP-01 by hand, including `server/oneclick.ts`. **No independent reviewer has checked the fixes.**
+- That review found one problem, now fixed: a provider outage during Refresh showed the merchant as signed out while the session was still valid. 756 malformed provider replies, payloads and inputs were all refused with a fixed error.
+- Left as they are, and to be handled before a public launch: sign-in and withdrawal previews have no rate limit, and each preview uses the partner key's quota. Sessions stay in one process until CP-03. A second open tab keeps showing the last balance until it is refreshed.
 - The wallet changes were checked in a browser with a stub wallet. This repo has no automated web tests, so nothing in CI covers them.
 
 ## CP-01 · Exit checks
