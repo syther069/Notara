@@ -12,6 +12,8 @@ CP-00.3 · 21 December 2026 · **Live checkout remains disabled.** This is the r
 | `1` | Missing or anything except `0` | Authenticated reads, reconciliation and withdrawals only. |
 | `1` | `0` | Deposits can also pass this check. Keep disabled pending pilot review. |
 
+Everything private, sign-in included, also needs `NOTARA_DATA_KEY`, 32 random bytes in base64 (`openssl rand -base64 32`). Without it private requests answer 503. Keep a copy outside the host, because losing it loses every private invoice. `CRON_SECRET` protects the cleanup job, which keeps working when `NOTARA_CONFIDENTIAL` is off.
+
 1. For a deposit incident set `NOTARA_PAUSE_DEPOSITS=1`. After rollout, test that new instructions cannot be issued or redisplayed. Future handlers must check `deposit` at quote creation and immediately before returning a usable address. An issued address cannot be recalled. Inventory pending attempts and continue watching late deposits.
 2. Keep the master switch on for an active service with outstanding funds. Verify history, reconciliation and safe merchant exits independently. If an exit itself is suspect, isolate that action and escalate to the owner. A global shutdown requires a separate recovery route. Never resubmit an uncertain transfer.
 3. Record detection time, affected actions and a private reference. Escalate suspected API incidents to the security owner immediately. Section 4.5 requires provider notice within 24 hours, cooperation and prior written consent for public statements or regulatory notices unless law requires otherwise. Have the responsible owner handle notices and legal deadlines. Restore deposits only after reconciliation, reviewed remediation, repeat checks and owner sign-off.
@@ -22,6 +24,7 @@ CP-00.3 · 21 December 2026 · **Live checkout remains disabled.** This is the r
 |---|---|
 | Pull requests and local automation | Synthetic invoices, in-memory PostgreSQL, isolated SQLite and ephemeral Sandbox validator and subaccounts. No partner key, customer data, public transactions, production database or wallet session. |
 | Manual provider checks | Only after authorization and eligibility review. Use dedicated operator-controlled BSC payer and refund accounts and a separate merchant-controlled NEAR account. Use a third isolated test wallet for access denials. Start with dry requests and confirm there is no deposit address. Never use a stranger's address or a shared session. |
+| First real payment (CP-04.4) | One payment of 1–2 USDC from a controlled BSC wallet to a controlled merchant account, run locally with production off. Blocked until the CP-01 exit checks pass. The same approval record, owner permission and wallet confirmation apply as for the pilot. |
 | Controlled pilot | Blocked until CP-07 requirements are met. Record participants, control and recovery proofs, permitted jurisdictions, chain, assets, fee and spend caps, support contact and expiry in a restricted approval record. Require specific owner permission and a fresh wallet confirmation for each funded action. No automatic retry. |
 
 ## Data map for implementation and review

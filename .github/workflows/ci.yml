@@ -24,6 +24,8 @@ jobs:
       - run: npm ci
       - run: npm --prefix web ci
       - run: npm run typecheck
+      - name: Build the payment core with the pinned Rust version
+        run: npm run build:core
       - run: npm test
       - run: npm run web:build
       - name: Build isolated Vercel output with a synthetic server secret

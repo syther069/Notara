@@ -1,7 +1,10 @@
 // One-click pay from a browser EVM wallet (MetaMask, Rabby, Coinbase...) via window.ethereum (EIP-1193).
 // No library: we only switch network and send one transfer to the 1Click deposit address.
 
-const eth = () => (window as any).ethereum as { request(a: { method: string; params?: unknown[] }): Promise<any> } | undefined;
+const eth = () =>
+  (window as any).ethereum as
+    | { request(a: { method: string; params?: unknown[] }): Promise<any>; on?(event: string, f: (x: any) => void): void; removeListener?(event: string, f: (x: any) => void): void }
+    | undefined;
 
 export const hasEvmWallet = () => !!eth();
 
@@ -11,6 +14,23 @@ export async function evmAccount(): Promise<string> {
   if (!w) throw new Error("No browser wallet found. Install MetaMask or Rabby, or send from any wallet using the address below.");
   const [addr] = await w.request({ method: "eth_requestAccounts" });
   return addr;
+}
+
+/** The address already shared with this site, without asking for one. */
+export const connectedEvmAccount = async (): Promise<string | undefined> => (await eth()?.request({ method: "eth_accounts" }))?.[0];
+
+/** Signs plain text (EIP-191). The wallet shows it, and it can't move money. */
+export function evmSignText(text: string, address: string): Promise<string> {
+  const hex = [...new TextEncoder().encode(text)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return eth()!.request({ method: "personal_sign", params: [`0x${hex}`, address] });
+}
+
+/** Calls `f` with the wallet's account when it changes, or undefined when it disconnects. Also fires on the first connect. Returns how to stop. */
+export function onEvmAccountChange(f: (address: string | undefined) => void): () => void {
+  const w = eth();
+  const changed = (accounts?: string[]) => f(accounts?.[0]);
+  w?.on?.("accountsChanged", changed);
+  return () => w?.removeListener?.("accountsChanged", changed);
 }
 
 const pad = (hex: string) => hex.replace(/^0x/, "").toLowerCase().padStart(64, "0");

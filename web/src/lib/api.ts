@@ -177,7 +177,8 @@ export interface Invoice {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** `code` is set where the page has something specific to do about the error. */
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
@@ -197,13 +198,30 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     // Visitors see this text: plain words, no terminal commands (developer setup lives in the local-only details).
     throw new ApiError(res.status, res.status >= 500 || res.status === 404 ? "Notara's server didn't respond" : text.slice(0, 200));
   }
-  if (!res.ok) throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new ApiError(res.status, body.error ?? `Request failed (${res.status})`, body.code);
   return body as T;
 }
 
 const post = <T>(path: string, body: unknown) => req<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 export const api = {
+  /** A merchant's private NEAR Intents session. The session itself is an HttpOnly cookie this code never sees. */
+  privateChallenge: (account: string) => post<{ message: string; nonce: string; recipient: string }>("/api/confidential/session/challenge", { account }),
+  privateOpen: (b: { publicKey: string; signature: string }) => post<{ account: string }>("/api/confidential/session", b),
+  privateBalance: (account: string) => post<{ account: string; asset: string; available: string }>("/api/confidential/session/balance", { account }),
+  /** Real dry-run terms and a simulated payload. Nothing is submitted. */
+  privateWithdrawal: (b: { account: string; destination: string; amount: string }) => post<WithdrawalPreview>("/api/confidential/session/withdrawal", b),
+  privateWithdrawalTest: (b: { account: string; publicKey: string; signature: string }) => post<{ ok: true }>("/api/confidential/session/withdrawal/test", b),
+  privateEnd: () => post<object>("/api/confidential/session/end", {}),
+  privateInvoices: (account: string) => post<{ invoices: PrivateInvoice[] }>("/api/confidential/invoices/list", { account }),
+  /** The exact text the merchant's wallet signs. `expires` goes back with the signature. */
+  privateInvoiceTerms: (b: PrivateInvoiceEntry) => post<{ message: string; expires: string }>("/api/confidential/invoices/terms", b),
+  createPrivateInvoice: (b: PrivateInvoiceEntry & { expires: string; token: string }) => post<{ id: string }>("/api/confidential/invoices/create", b),
+  /** A client opens the one invoice made for their wallet. */
+  clientChallenge: (address: string, id: string) => post<{ message: string }>("/api/confidential/client/challenge", { address, id }),
+  clientOpen: (signature: string) => post<object>("/api/confidential/client", { signature }),
+  clientInvoice: (address: string, id: string) => post<PrivateInvoice>("/api/confidential/invoices/read", { address, id }),
+  clientEnd: () => post<object>("/api/confidential/client/end", {}),
   health: () => req<{ ok: boolean; deployed: boolean; agentMode: string; signerPublicKey: string | null }>("/v1/health"),
   check: (b: { network: string; recipient: string; amountDecimal: string; asset?: string }) => post<CheckResponse>("/v1/check", b),
   deployment: () => req<Deployment>("/api/deployment"),
@@ -247,6 +265,28 @@ export const api = {
   createInvoice: (b: { description: string; amountDecimal: string; asset: string; merchant?: string; signedToken?: string; dueDate?: string; items?: LineItemInput[] }) => post<Invoice>("/api/invoices", b),
   payInvoice: (id: string) => post<{ invoice: Invoice; check?: CheckResponse; log: string[] }>(`/api/invoices/${encodeURIComponent(id)}/pay`, {}),
 };
+
+export interface PrivateInvoiceEntry {
+  account: string;
+  payer: string;
+  amount: string;
+  description: string;
+  dueDate?: string;
+}
+export interface PrivateInvoice {
+  id: string;
+  role: "merchant" | "payer";
+  createdAt: string;
+  state: "unpaid" | "awaiting" | "incomplete" | "processing" | "unclear" | "review" | "settled" | "refunded" | "failed";
+  terms: { merchant: string; payer: string; amount: string; description: string; dueDate?: string; expires: string };
+}
+
+export interface WithdrawalPreview {
+  simulated: true;
+  /** USDC amounts in 6-decimal units, BSC USDT amounts in 18. */
+  shown: { account: string; destination: string; amount: string; expectedOut: string; minOut: string; withdrawFee: string | null; deadline: string; enough: boolean };
+  request: { message: string; nonce: string; recipient: string };
+}
 
 export interface MyVault {
   owner: string;

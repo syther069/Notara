@@ -93,8 +93,8 @@ test("rejects forged, tampered and unreadable replies", () => {
   const cheaper = signed(credit);
   cheaper.quote = { ...cheaper.quote, amountIn: "10009547524752475248" };
   refuses(cheaper, "bad_signature");
-  refuses({ ...signed(credit), signature: "ed25519:nonsense" }, "bad_signature");
-  for (const reply of [undefined, null, "text", [], {}, { quote: {} }, { ...signed(credit), signature: 1 }, { ...signed(credit), quoteRequest: null }]) refuses(reply, "malformed");
+  for (const signature of ["ed25519:nonsense", 1, undefined]) refuses({ ...signed(credit), signature }, "bad_signature");
+  for (const reply of [undefined, null, "text", [], {}, { quote: {} }, { ...signed(credit), quoteRequest: null }]) refuses(reply, "malformed");
 });
 
 test("rejects stale, future and expired quotes", () => {
@@ -112,7 +112,7 @@ test("rejects amounts that are inexact, inconsistent or not safe integers", () =
   const input = cases[1].route;
   refuses(signed(input, { quote: { amountIn: "10000000000000000001" } }), "unsafe_amount", input);
   const flexible = { ...credit, swapType: QuoteRequest.swapType.FLEX_INPUT };
-  refuses(signed(flexible), "route_mismatch", flexible);
+  refuses(signed(flexible), "route_not_allowed", flexible);
 });
 
 const secret = "synthetic-partner-key";
@@ -137,6 +137,14 @@ test("all seven groups pass with a matching provider, always dry and with per-re
     assert.equal(s.key, cases[i].anonymous ? null : `${secret}-${i}`);
     assert.equal(s.auth, null);
   });
+});
+
+test("a deposit quote above the client's agreed maximum is refused", async () => {
+  const fetch = (async () => Response.json(signed(credit))) as unknown as typeof globalThis.fetch;
+  const bound = { kind: "deposit", merchant: credit.recipient, payer: credit.refundTo, maxInput: "10109643000000000000" } as const;
+  const opts = { fetch, managerKey, partnerKey: secret };
+  assert.equal((await dryQuote(credit, { ...opts, bound })).amountIn, bound.maxInput);
+  await assert.rejects(dryQuote(credit, { ...opts, bound: { ...bound, maxInput: "10109642999999999999" } }), { code: "too_expensive" });
 });
 
 test("a caller cannot turn off dry mode or slip in extra fields", async () => {
@@ -177,6 +185,9 @@ test("a confidential quote without a partner key, or with an expired deadline, i
   const never = (async () => assert.fail("sent a request")) as unknown as typeof fetch;
   await assert.rejects(dryQuote(credit, { fetch: never }), { code: "unauthorized" });
   await assert.rejects(dryQuote({ ...credit, deadline: "2020-01-01T00:00:00Z" }, { fetch: never, partnerKey: secret }), { code: "stale" });
+  const bound = { kind: "deposit", merchant: credit.recipient, payer: credit.refundTo, maxInput: "10109643000000000000" } as const;
+  for (const change of [{ amount: "200000001" }, { recipient: "other.near" }, { confidentiality: QuoteRequest.confidentiality.PUBLIC }])
+    await assert.rejects(dryQuote({ ...credit, ...change }, { fetch: never, partnerKey: secret, bound }), { code: "route_not_allowed" });
   await assert.rejects(dryQuote({ ...credit, amount: "1.5" }, { fetch: never, partnerKey: secret }), { code: "unsafe_amount" });
 });
 

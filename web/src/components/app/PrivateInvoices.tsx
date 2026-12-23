@@ -1,0 +1,155 @@
+// A merchant's private invoices: make one, copy its locked link, look at it again. Nothing here is saved in the browser.
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { api, ApiError, type PrivateInvoice } from "@/lib/api";
+import { useWallet } from "@/lib/wallet";
+import { asSentence, shortHash, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
+import { isoDay, todayIso } from "@/lib/invoice";
+import { Button, Card, Chip, CopyChip, FloatInput, FormField, Notice, Row, Sheet, Shimmer, TextInput, type Tone } from "@/components/app/ui";
+
+/** The id goes after "#", which browsers keep to themselves, so it reaches no server log and no link preview. */
+const linkTo = (id: string) => `${location.origin}/private-invoice#${id}`;
+const usdc = (i: PrivateInvoice) => `${unitsToDecimal(i.terms.amount, USDC_MAINNET)} USDC`;
+const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
+
+function StateChip({ invoice: i }: { invoice: PrivateInvoice }) {
+  const [tone, text, hint]: [Tone, string, string] =
+    i.state === "settled" ? ["success", "Paid", "The payment arrived."]
+    : i.state !== "unpaid" ? ["warning", "In progress", "A payment was started and isn't finished."]
+    : Date.parse(i.terms.expires) <= Date.now() ? ["neutral", "Expired", "It can't be paid any more."]
+    : ["neutral", "Not paid", "No payment has been started."];
+  return <Chip tone={tone} hint={hint}>{text}</Chip>;
+}
+
+/** Everything the merchant signed. The same for both sides. */
+export function PrivateInvoiceDetails({ invoice: i }: { invoice: PrivateInvoice }) {
+  const { terms: t } = i;
+  return (
+    <div>
+      <Row label="Status"><StateChip invoice={i} /></Row>
+      <Row label="For">{t.description}</Row>
+      <Row label="Amount">{usdc(i)}</Row>
+      <Row label="From"><span className="break-all">{t.merchant}</span></Row>
+      <Row label="Only for"><span className="break-all font-mono text-[13px]">{t.payer}</span></Row>
+      {t.dueDate && <Row label="Due">{day(`${t.dueDate}T12:00:00`)}</Row>}
+      <Row label="Payable until">{day(t.expires)}</Row>
+    </div>
+  );
+}
+
+/** Who can see it. Shown to both sides, before anyone relies on it. */
+export const PrivacyNote = () => (
+  <Notice title="Who can see this">
+    You, the other person and Notara's server, which has to check the payment. It isn't end-to-end encrypted. It's never listed publicly. Notara deletes it 30 days after it expires, or a year after it's paid.
+  </Notice>
+);
+
+const BLANK = { payer: "", amount: "", description: "", dueDate: "" };
+
+export function PrivateInvoices({ account, onSignedOut }: { account: string; onSignedOut: () => void }) {
+  const { signLink } = useWallet();
+  const [form, setForm] = useState(BLANK);
+  const [list, setList] = useState<PrivateInvoice[] | null>(null);
+  const [made, setMade] = useState<string | null>(null);
+  const [open, setOpen] = useState<PrivateInvoice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = useCallback(async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+    } catch (e: any) {
+      if (e instanceof ApiError && e.code === "signed_out") return onSignedOut();
+      setError(asSentence(String(e?.message ?? e)));
+    }
+  }, [onSignedOut]);
+  const load = useCallback(async () => setList((await api.privateInvoices(account)).invoices), [account]);
+  useEffect(() => void run(load), [run, load]);
+  const close = useCallback(() => setOpen(null), []);
+
+  const set = (k: keyof typeof BLANK) => (e: { target: EventTarget }) => {
+    const { value } = e.target as HTMLInputElement; // read now: React may run the update later
+    setForm((f) => ({ ...f, [k]: value }));
+  };
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    await run(async () => {
+      const entry = { account, payer: form.payer.trim(), amount: form.amount.trim(), description: form.description.trim(), dueDate: form.dueDate || undefined };
+      let expires = "";
+      const { token } = await signLink(async (signer) => {
+        if (signer !== account) throw new Error(`Your wallet is now on ${signer}, not ${account}. Nothing was signed`);
+        const terms = await api.privateInvoiceTerms(entry);
+        expires = terms.expires;
+        return terms.message;
+      });
+      setMade((await api.createPrivateInvoice({ ...entry, expires, token })).id);
+      setForm(BLANK);
+      await load();
+    });
+    setBusy(false);
+  };
+
+  return (
+    <>
+      <Card className="mt-5 flex max-w-[560px] flex-col gap-4">
+        <div>
+          <h2 className="text-[17px] font-bold tracking-[-0.02em]">New private invoice</h2>
+          <p className="mt-1 text-[14px] leading-relaxed text-muted">Only the wallet you name can open it. Your client can read it now, but paying it isn't available yet.</p>
+        </div>
+        {made ? (
+          <>
+            <Notice tone="success" title="Your private invoice is ready">The link shows nothing until your client signs in with the wallet you named.</Notice>
+            <div className="break-all rounded-xl border border-border bg-surface-secondary px-4 py-3 font-mono text-[13px]">{linkTo(made)}</div>
+            <div className="flex flex-wrap gap-2">
+              <CopyChip text={linkTo(made)} label="Copy link" />
+              <Button size="sm" variant="secondary" onClick={() => setMade(null)}>Make another</Button>
+            </div>
+          </>
+        ) : (
+          <form onSubmit={create} className="flex flex-col gap-3">
+            <FloatInput label="Client's BNB Smart Chain wallet (0x…)" value={form.payer} onChange={set("payer")} disabled={busy} autoComplete="off" spellCheck={false} required />
+            <FloatInput label="Amount in USDC" note="200 USDC at most." value={form.amount} onChange={set("amount")} disabled={busy} inputMode="decimal" autoComplete="off" required />
+            <FloatInput label="What is this for?" value={form.description} onChange={set("description")} disabled={busy} maxLength={200} autoComplete="off" required />
+            <FormField label={<>Due date <span className="font-normal text-muted">(optional)</span></>} note="It can be paid for 30 days after this day, or after today if you leave it empty.">
+              <TextInput type="date" value={form.dueDate} onChange={set("dueDate")} disabled={busy} min={todayIso()} max={isoDay(new Date(Date.now() + 365 * 86_400_000))} className="max-w-[220px]" />
+            </FormField>
+            <PrivacyNote />
+            <Button type="submit" busy={busy} className="self-start">{busy ? "Waiting for your wallet…" : "Sign and create"}</Button>
+          </form>
+        )}
+        {error && <Notice tone="danger">{error}</Notice>}
+      </Card>
+
+      <Card className="mt-5 max-w-[560px]">
+        <h2 className="text-[17px] font-bold tracking-[-0.02em]">Your private invoices</h2>
+        {!list ? (
+          error ? <Button size="sm" variant="secondary" className="mt-3" onClick={() => run(load)}>Try again</Button> : <Shimmer className="mt-3 h-11 w-full rounded-xl" />
+        ) : list.length === 0 ? (
+          <p className="mt-1 text-[14px] text-muted">None yet.</p>
+        ) : (
+          <ul className="mt-2">
+            {list.map((i) => (
+              <li key={i.id} className="border-b border-border/70 last:border-0">
+                <button type="button" onClick={() => setOpen(i)} className="flex w-full items-center justify-between gap-4 rounded-lg px-1 py-3 text-left text-[14px] hover:bg-default">
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">{i.terms.description}</span>
+                    <span className="block font-mono text-[12px] text-muted">{shortHash(i.terms.payer)}</span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    <span className="tnum font-bold">{usdc(i)}</span>
+                    <StateChip invoice={i} />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {list && list.length >= 100 && <p className="mt-2 text-[13px] text-muted">Showing the newest 100.</p>}
+      </Card>
+      <Sheet open={!!open} onClose={close} title="Private invoice" footer={open && <CopyChip text={linkTo(open.id)} label="Copy link" />}>
+        {open && <PrivateInvoiceDetails invoice={open} />}
+      </Sheet>
+    </>
+  );
+}

@@ -15,6 +15,8 @@ interface Engine {
   q(sql: string, params: unknown[]): Promise<Row[]>;
   /** Number of rows an update/insert changed. */
   run(sql: string, params: unknown[]): Promise<number>;
+  /** Whole rows. The SQL always uses $1-style placeholders. */
+  rows(sql: string, params: unknown[]): Promise<Record<string, any>[]>;
   pg: boolean;
 }
 
@@ -29,6 +31,7 @@ async function postgres(url: string): Promise<Engine> {
     pg: true,
     q: async (s, p) => (await sql.query(s, p)) as Row[],
     run: async (s, p) => ((await sql.query(`${s} returning id`, p)) as unknown[]).length,
+    rows: (s, p) => sql.query(s, p) as Promise<Record<string, any>[]>,
   };
 }
 
@@ -43,6 +46,11 @@ async function sqlite(): Promise<Engine> {
     pg: false,
     q: async (s, p) => (db.prepare(s).all(...(p as any[])) as { doc: string }[]).map((r) => ({ doc: JSON.parse(r.doc) })),
     run: async (s, p) => Number(db.prepare(s).run(...(p as any[])).changes),
+    rows: async (s, p) => {
+      const args: any[] = [];
+      const numbered = s.replace(/\$(\d+)/g, (_, n) => (args.push(p[Number(n) - 1]), "?"));
+      return db.prepare(numbered).all(...args) as Record<string, any>[];
+    },
   };
 }
 
@@ -64,6 +72,9 @@ function migrate(db: any, dir: string) {
     renameSync(path, `${path}.imported`);
   }
 }
+
+/** For tables that need real columns (server/private-store.ts). One statement per call, on either database. */
+export const rows = async (sql: string, params: unknown[] = []) => (await getEngine()).rows(sql, params);
 
 /** A table of JSON documents keyed by id. Field names passed to setOnce/unset come from our code, never from users. */
 export function docs<T>(table: Table) {

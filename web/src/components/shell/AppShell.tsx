@@ -43,6 +43,7 @@ function place(path: string): { crumbs: string[]; guide: keyof typeof GUIDES } {
   if (path.startsWith("/agents")) return { crumbs: ["Agents", "Vault Console"], guide: "vault" };
   if (path.startsWith("/transactions")) return { crumbs: ["Transactions"], guide: "transactions" };
   if (path.startsWith("/profile")) return { crumbs: ["Profile"], guide: "profile" };
+  if (path.startsWith("/private")) return { crumbs: ["Private payments"], guide: "dashboard" };
   return { crumbs: ["Dashboard"], guide: "dashboard" };
 }
 

@@ -6,6 +6,7 @@ data/
 passport/data/
 demo/runs/
 target/
+crates/payment-core/pkg/
 node_modules/
 web/node_modules/
 web/dist/

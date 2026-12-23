@@ -12,6 +12,7 @@
 // which switches them off.
 
 import { spawn, type ChildProcess } from "node:child_process";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
@@ -26,6 +27,12 @@ import { accountFromKey, hasKey } from "../agent/src/keys.ts";
 import { llmConfigured } from "../agent/src/agent.ts";
 import { LOCAL_ONLY, refuseReason, runOnce } from "./guard.ts";
 import { confidentialAccess } from "./confidential.ts";
+import { OneClickError } from "./oneclick.ts";
+import { privateClients } from "./private-client.ts";
+import { createPrivateInvoice, privateInvoiceView, privateTerms, privateTermsMessage, TermsError } from "./private-invoice.ts";
+import { privateSessions, SessionError } from "./private-session.ts";
+import { expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady } from "./private-store.ts";
+import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
 import { fetchTx, receivedInTx } from "./nearpay.ts";
 import {
@@ -499,6 +506,123 @@ function serveStatic(pathname: string, res: ServerResponse): boolean {
   return true;
 }
 
+// ---------------------------------------------------------------- private session
+
+const sessions = privateSessions();
+const SESSION_COOKIE = "notara_private";
+const CLIENT_COOKIE = "notara_client";
+
+const clients = privateClients();
+/** The merchant's and the client's sign-ins are separate cookies, so one browser can hold both. */
+const cookieOf = (req: IncomingMessage, name: string) => req.headers.cookie?.match(new RegExp(`(?:^|;\\s*)${name}=([\\w-]{43,2000})(?:;|$)`))?.[1];
+const isLocal = (req: IncomingMessage) => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? "");
+const setCookie = (req: IncomingMessage, res: ServerResponse, name: string, value: string, maxAge: number) =>
+  res.setHeader("set-cookie", `${name}=${value}; Path=/api/confidential; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isLocal(req) ? "" : "; Secure"}`);
+
+/** Everything under /api/confidential. The switch, the storage key and the request's origin are already checked. */
+async function confidential(req: IncomingMessage, res: ServerResponse, path: string) {
+  try {
+    const b = (await readJson(req)) ?? {};
+    if (path.startsWith("/session")) return await privateSession(req, res, path.slice("/session".length), b);
+    if (path.startsWith("/client")) return await privateClient(req, res, path.slice("/client".length), b);
+    if (path.startsWith("/invoices/")) return await privateInvoices(req, res, path.slice("/invoices".length), b);
+  } catch (e: any) {
+    if (e instanceof HttpError) throw e;
+    // The cookie stays: another tab may have replaced it by now, and an ended id opens nothing.
+    if (e instanceof SessionError) return send(res, e.status, { error: e.message, code: e.code });
+    if (e instanceof TermsError) return send(res, 400, { error: e.message });
+    if (e instanceof WithdrawalError) return send(res, 400, { error: e.message, code: e.code });
+    if (e instanceof OneClickError) return send(res, 502, { error: "NEAR Intents couldn't answer that. Try again in a minute.", code: e.code });
+    // Database errors can quote rows, so only the kind of error is logged.
+    console.error("Private request failed:", e?.code ?? e?.name);
+    return send(res, 500, { error: "Something went wrong with your private payments. Try again in a minute." });
+  }
+  throw new HttpError(404, "Not found");
+}
+
+/** Ids travel in the request body, so they stay out of addresses and access logs. */
+async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: string, b: any) {
+  // Who is asking comes before any lookup, so a stranger learns nothing from the answer or its timing.
+  if (b.address !== undefined) {
+    const { address, invoice } = await clients.signedIn(cookieOf(req, CLIENT_COOKIE), b.address);
+    const found = step === "/read" && b.id === invoice ? await readPrivateInvoice(invoice, { payer: address }) : undefined;
+    if (!found) throw new HttpError(404, "Not found");
+    return send(res, 200, privateInvoiceView(found));
+  }
+  const merchant = await sessions.signedIn(cookieOf(req, SESSION_COOKIE), b.account);
+  if (step === "/list") return send(res, 200, { invoices: (await listPrivateInvoices({ merchant })).map(privateInvoiceView) });
+  if (step === "/terms" || step === "/create") {
+    const terms = privateTerms({ payer: b.payer, amount: b.amount, description: b.description, dueDate: b.dueDate, expires: b.expires }, merchant);
+    if (step === "/terms") return send(res, 200, { message: privateTermsMessage(terms), expires: terms.expires });
+    return send(res, 201, { id: await createPrivateInvoice(terms, b.token) });
+  }
+  const found = step === "/read" && typeof b.id === "string" ? await readPrivateInvoice(b.id, { merchant }) : undefined;
+  if (!found) throw new HttpError(404, "Not found");
+  return send(res, 200, privateInvoiceView(found));
+}
+
+/** A client signs in with the BNB Smart Chain wallet their invoice names. The wrong wallet looks like a wrong link. */
+async function privateClient(req: IncomingMessage, res: ServerResponse, step: string, b: any) {
+  const id = cookieOf(req, CLIENT_COOKIE);
+  if (step === "/challenge" && typeof b.id === "string" && /^cp_[\w-]{43}$/.test(b.id)) {
+    const c = await clients.challenge(b.address, b.id, `${isLocal(req) ? "http" : "https"}://${req.headers.host}`, id);
+    setCookie(req, res, CLIENT_COOKIE, c.id, 300);
+    return send(res, 200, { message: c.message });
+  }
+  if (step === "") {
+    const session = await clients.open(id, b.signature);
+    if (!session) throw new HttpError(404, "Not found");
+    setCookie(req, res, CLIENT_COOKIE, session, 8 * 3600);
+    return send(res, 201, {});
+  }
+  if (step === "/end") {
+    await clients.close(id);
+    setCookie(req, res, CLIENT_COOKIE, "", 0);
+    return send(res, 200, {});
+  }
+  throw new HttpError(404, "Not found");
+}
+
+/** Vercel's scheduler sends this header (https://vercel.com/docs/cron-jobs/manage-cron-jobs). */
+function fromScheduler(req: IncomingMessage): boolean {
+  const digest = (s: string) => createHash("sha256").update(s).digest();
+  const secret = process.env.CRON_SECRET;
+  return !!secret && timingSafeEqual(digest(req.headers.authorization ?? ""), digest(`Bearer ${secret}`));
+}
+
+/** Sign-in, balance, withdrawal rehearsal and sign-out for one merchant's NEAR Intents account. The caller has checked the capability switch. */
+async function privateSession(req: IncomingMessage, res: ServerResponse, step: string, b: any) {
+  const id = cookieOf(req, SESSION_COOKIE);
+  if (step === "/challenge") {
+    const { id: next, ...request } = await sessions.challenge(b.account, id);
+    setCookie(req, res, SESSION_COOKIE, next, 300);
+    return send(res, 200, request);
+  }
+  if (step === "") {
+    const s = await sessions.open(id, { publicKey: b.publicKey, signature: b.signature });
+    setCookie(req, res, SESSION_COOKIE, s.id, 8 * 3600);
+    return send(res, 201, { account: s.account });
+  }
+  if (step === "/balance") return send(res, 200, await sessions.balance(id, b.account));
+  if (step === "/withdrawal") {
+    const { account, available } = await sessions.balance(id, b.account);
+    const preview = await previewWithdrawal({ account, available, destination: b.destination, amount: b.amount }, { partnerKey: process.env.ONECLICK_JWT });
+    await sessions.rehearse(id, account, preview.request);
+    return send(res, 200, preview);
+  }
+  if (step === "/withdrawal/test") {
+    // Only answers whether this merchant's wallet signed the test it was shown. Nothing is sent on.
+    await sessions.checkRehearsal(id, b.account, { publicKey: b.publicKey, signature: b.signature });
+    return send(res, 200, { ok: true });
+  }
+  if (step === "/end") {
+    await sessions.close(id);
+    setCookie(req, res, SESSION_COOKIE, "", 0);
+    return send(res, 200, {});
+  }
+  throw new HttpError(404, "Not found");
+}
+
 // ---------------------------------------------------------------- router
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -508,8 +632,20 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const refused = refuseReason(m, path, req.headers);
   if (refused) throw new HttpError(403, refused);
   if (PUBLIC && LOCAL_ONLY.test(path)) throw new HttpError(404, "Not available on the public site. This runs locally only.");
-  // Reserve this namespace. Future handlers must also check their specific action and actor.
-  if (/^\/api\/confidential(?:\/|$)/.test(path) && !confidentialAccess("read")) throw new HttpError(404, "Not found");
+  // Outside the switch below: data must still be deleted on time when private payments are off.
+  if (m === "GET" && path === "/api/jobs/expire") {
+    if (!fromScheduler(req) || !storeReady()) throw new HttpError(404, "Not found");
+    await expire();
+    return send(res, 200, { ok: true });
+  }
+
+  // Reserve this namespace. Handlers must also check their specific action and actor.
+  if (/^\/api\/confidential(?:\/|$)/.test(path)) {
+    res.setHeader("referrer-policy", "no-referrer");
+    if (!confidentialAccess("read")) throw new HttpError(404, "Not found");
+    if (!storeReady()) throw new HttpError(503, "Private payments aren't set up on this server");
+    if (m === "POST") return confidential(req, res, path.slice("/api/confidential".length));
+  }
 
   if (m === "GET" && path === "/v1/health") {
     let signer: string | null = null;

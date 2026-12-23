@@ -24,8 +24,22 @@ export interface VerifyOptions {
   validateNonce: (nonce: Uint8Array) => boolean;
 }
 
+/** The 32-byte hash a wallet signs for a NEP-413 message. */
+export function signedText(m: { message: string; nonce: Uint8Array; recipient: string; callbackUrl?: string | null }): Buffer {
+  const body = serialize(PAYLOAD, { message: m.message, nonce: Array.from(m.nonce), recipient: m.recipient, callbackUrl: m.callbackUrl ?? null });
+  const tag = Buffer.alloc(4);
+  tag.writeUInt32LE(TAG);
+  return createHash("sha256").update(tag).update(body).digest();
+}
+
+/** True if the "ed25519:…" key signed this hash. Throws on a key that can't be read. */
+export function signatureMatches(hash: Buffer, publicKey: string, signature: Uint8Array): boolean {
+  const key = createPublicKey({ key: Buffer.concat([SPKI_ED25519, Buffer.from(baseDecode(publicKey.slice(8)))]), format: "der", type: "spki" });
+  return edVerify(null, hash, key, signature);
+}
+
 /** Checks everything that needs no network: format, recipient, message, nonce and the ed25519 signature. */
-export function checkSignature(token: string, o: VerifyOptions): { accountId: string; publicKey: string } {
+export function checkSignature(token: string, o: VerifyOptions): { accountId: string; publicKey: string; nonce: Uint8Array } {
   const t = parseAuthToken(token);
   if (t.recipient !== o.expectedRecipient) throw new Error(`Recipient mismatch: expected '${o.expectedRecipient}'`);
   if (t.message !== o.expectedMessage) throw new Error("The signed text doesn't match");
@@ -33,17 +47,13 @@ export function checkSignature(token: string, o: VerifyOptions): { accountId: st
   if (!o.validateNonce(nonce)) throw new Error("The signature is too old, or the signing time is wrong");
   if (!t.publicKey.startsWith("ed25519:")) throw new Error("Only ed25519 keys are supported");
 
-  const body = serialize(PAYLOAD, { message: t.message, nonce: Array.from(nonce), recipient: t.recipient, callbackUrl: t.callbackUrl ?? null });
-  const tag = Buffer.alloc(4);
-  tag.writeUInt32LE(TAG);
-  const hash = createHash("sha256").update(tag).update(body).digest();
-  const key = createPublicKey({ key: Buffer.concat([SPKI_ED25519, Buffer.from(baseDecode(t.publicKey.slice(8)))]), format: "der", type: "spki" });
-  if (!edVerify(null, hash, key, Buffer.from(t.signature, "base64"))) throw new Error("The signature doesn't check out");
-  return { accountId: t.accountId, publicKey: t.publicKey };
+  const hash = signedText({ message: t.message, nonce, recipient: t.recipient, callbackUrl: t.callbackUrl });
+  if (!signatureMatches(hash, t.publicKey, Buffer.from(t.signature, "base64"))) throw new Error("The signature doesn't check out");
+  return { accountId: t.accountId, publicKey: t.publicKey, nonce };
 }
 
 /** Full check: the signature, and that the key is a full-access key of the account on `network` right now. */
-export async function verifySigned(token: string, o: VerifyOptions, network: Network): Promise<{ accountId: string; publicKey: string }> {
+export async function verifySigned(token: string, o: VerifyOptions, network: Network): Promise<{ accountId: string; publicKey: string; nonce: Uint8Array }> {
   const r = checkSignature(token, o);
   let permission: unknown;
   try {

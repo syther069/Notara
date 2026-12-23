@@ -1,0 +1,178 @@
+// The rules for private records, run against SQLite and Postgres by the two test files next to this one.
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import type { TestContext } from "node:test";
+
+export const KEY = Buffer.alloc(32, 7).toString("base64");
+const HOUR = 3_600_000;
+const T = Date.parse("2026-12-24T12:00:00.000Z");
+const merchant = "merchant.example.near", payer = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
+const terms = { description: "CANARY logo design", amount: "10000000" };
+const secrets = /CANARY|merchant\.example|5aAeb6053|0xdeposit|0xtx|10000000/i;
+
+/** `raw` runs SQL straight on the database, to look at and tamper with what is really stored. */
+export async function privateStoreCases(t: TestContext, raw: (sql: string) => Promise<any[]>) {
+  process.env.NOTARA_DATA_KEY = KEY;
+  const s = await import("../private-store.ts");
+  const invoice = (over: object = {}) => s.createInvoice({ merchant, payer, terms, nonce: randomBytes(32), now: T, deleteAt: T + 1000 * HOUR, ...over });
+  const waiting = { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null } as const;
+  let n = 0;
+  const attempt = (invoiceId: string, over: object = {}) =>
+    s.openAttempt({ invoiceId, depositAddress: `0xDeposit${n++}`, quote: { amountIn: "CANARY-quote" }, standing: waiting, now: T, quoteUntil: T + 24 * HOUR, ...over });
+  const paid = (tx: string) => ({ state: "settled", lastAt: T, depositSeen: true, settledBy: tx }) as const;
+
+  await t.test("only the merchant and the named client can find an invoice", async () => {
+    const id = await invoice();
+    assert.match(id, /^cp_[\w-]{43}$/);
+    assert.deepEqual(await s.readInvoice(id, { merchant }), { id, role: "merchant", createdAt: new Date(T).toISOString(), terms, state: "unpaid" });
+    assert.equal((await s.readInvoice(id, { payer: payer.toLowerCase() }))?.role, "payer", "address case doesn't matter");
+    const strangers: any[] = [{ merchant: "other.near" }, { payer: "0x1111111111111111111111111111111111111111" }, { merchant: payer }, { payer: merchant }, { merchant: "" }, {}];
+    for (const who of strangers) assert.equal(await s.readInvoice(id, who), undefined, JSON.stringify(who));
+    for (const bad of ["cp_" + "A".repeat(43), "INV-0001", "", "%", id + " "]) assert.equal(await s.readInvoice(bad, { merchant }), undefined);
+
+    const other = await invoice({ merchant: "other.near" });
+    assert.deepEqual((await s.listInvoices({ merchant: "other.near" })).map((i: any) => i.id), [other]);
+    assert.deepEqual((await s.listInvoices({ payer })).length, 2);
+    assert.deepEqual(await s.listInvoices({ merchant: "nobody.near" }), []);
+  });
+
+  await t.test("sending the same signature twice makes one invoice", async () => {
+    const nonce = Buffer.alloc(32, 9);
+    const ids = await Promise.all([invoice({ nonce }), invoice({ nonce })]);
+    assert.equal(ids[0], ids[1]);
+    assert.notEqual(await invoice({ nonce, merchant: "other-two.near" }), ids[0], "the nonce is the merchant's own");
+  });
+
+  await t.test("a sign-in works once, ends for good and keeps its contents unreadable", async () => {
+    const until = T + 300_000;
+    const token = s.sealChallenge("client", { secret: "CANARY" }, until);
+    assert.match(token, /^[\w-]{43,}$/);
+    assert.equal(s.openChallenge("client", token, T).secret, "CANARY");
+    for (const nothing of [s.openChallenge("merchant", token, T), s.openChallenge("client", token, until), s.openChallenge("client", token.slice(0, -2) + "AA", T), s.openChallenge("client", "A".repeat(43), T)]) assert.equal(nothing, undefined);
+
+    const claims = await Promise.all([1, 2, 3].map(() => s.claimChallenge("client", token, until, T)));
+    assert.deepEqual(claims.sort(), [false, false, true]);
+    const starts = await Promise.all([1, 2].map(() => s.startSession("client", token, { n: 0, secret: "CANARY" }, T + HOUR)));
+    assert.equal(starts.filter(Boolean).length, 1);
+    const id = starts.find(Boolean)!;
+    assert.deepEqual(await s.readSession("client", id, T), { n: 0, secret: "CANARY" });
+    assert.equal(await s.readSession("merchant", id, T), undefined, "a client's id is nothing to the merchant's door");
+    assert.equal(await s.readSession("client", token, T), undefined, "the challenge is not a session");
+    assert.equal(await s.readSession("client", id, T + HOUR), undefined, "it ends on time");
+
+    await Promise.all([1, 2, 3, 4].map(() => s.changeSession<{ n: number }>("client", id, T, (v) => ({ ...v, n: v.n + 1 }))));
+    assert.equal((await s.readSession<{ n: number }>("client", id, T))!.n, 4, "no change is lost");
+    const stored = JSON.stringify(await raw("select * from private_sessions"));
+    assert.doesNotMatch(stored, secrets);
+    for (const known of [id, token]) assert.ok(!stored.includes(known), "a copy of the database can't be used to sign in");
+
+    await s.endSession("merchant", id);
+    assert.ok(await s.readSession("client", id, T), "the other door can't end it");
+    await s.endSession("client", token);
+    assert.equal(await s.readSession("client", id, T), undefined, "the old cookie ends it too");
+    assert.equal(await s.changeSession("client", id, T, (v) => v), undefined);
+    assert.equal(await s.claimChallenge("client", token, until, T), false, "nor can the signature be used again");
+    assert.deepEqual((await raw("select id, sealed from private_sessions where state = 'ended'")).map((r) => [r.id, r.sealed]), [[null, null]]);
+
+    const early = s.sealChallenge("merchant", {}, until);
+    await s.claimChallenge("merchant", early, until, T);
+    await s.endSession("merchant", early);
+    assert.equal(await s.startSession("merchant", early, {}, T + HOUR), undefined, "signing out cancels a sign-in still being checked");
+    await s.expire(T + 2 * HOUR);
+    assert.deepEqual(await raw("select * from private_sessions"), []);
+  });
+
+  await t.test("an invoice has one open attempt, and a new one only after a refund or failure", async () => {
+    const id = await invoice();
+    const both = await Promise.all([attempt(id), attempt(id)]);
+    assert.equal(both.filter(Boolean).length, 1);
+    const first = both.find(Boolean)!;
+    assert.equal(await s.saveStanding(first, 0, { ...waiting, state: "refunded" }), "saved");
+    const second = await attempt(id);
+    assert.ok(second);
+    assert.equal(await s.saveStanding(second!, 0, paid("0xtx-one")), "saved");
+    assert.equal(await attempt(id), undefined, "a paid invoice takes no new attempt");
+    assert.equal(await s.saveStanding(first, 1, { ...waiting, state: "processing" }), "conflict", "an ended attempt can't reopen next to a paid one");
+    assert.equal((await s.readInvoice(id, { merchant }))?.state, "settled");
+    await assert.rejects(attempt("cp_" + "A".repeat(43)), "an attempt needs an invoice");
+  });
+
+  await t.test("one deposit can't pay two invoices", async () => {
+    const [a, b] = [await attempt(await invoice()), await attempt(await invoice())] as string[];
+    const results = await Promise.all([s.saveStanding(a, 0, paid("0xtx-shared")), s.saveStanding(b, 0, paid("0xTX-shared"))]);
+    assert.deepEqual(results.sort(), ["conflict", "saved"]);
+    assert.equal(await attempt(await invoice(), { depositAddress: "0xDepositSame" }).then(Boolean), true);
+    assert.equal(await attempt(await invoice(), { depositAddress: "0xdepositsame" }), undefined, "nor can two attempts share a deposit address");
+    assert.ok(await attempt(await invoice(), { depositAddress: "0xDepositSame", depositMemo: "7" }), "unless the memo differs");
+  });
+
+  await t.test("a decision based on old news is not saved, and a paid attempt stays paid", async () => {
+    const id = (await attempt(await invoice()))!;
+    const both = await Promise.all([s.saveStanding(id, 0, { ...waiting, state: "processing" }), s.saveStanding(id, 0, { ...waiting, state: "unclear" })]);
+    assert.deepEqual(both.sort(), ["conflict", "saved"]);
+    assert.equal(await s.saveStanding(id, 1, paid("0xtx-two")), "saved");
+    assert.equal(await s.saveStanding(id, 1, paid("0xtx-two")), "conflict", "a replay settles nothing");
+    for (const next of [{ ...waiting, state: "failed" }, paid("0xtx-three")] as const) assert.equal(await s.saveStanding(id, 2, next), "conflict");
+    assert.equal(await s.saveStanding(id, 2, { ...paid("0xtx-two"), lastAt: T + 5 }), "saved", "later news about the same payment is fine");
+    const fresh = (await attempt(await invoice()))!;
+    for (const wrong of [{ ...paid("x"), settledBy: null }, { ...waiting, settledBy: "x" }, { ...waiting, state: "paid" }] as any[]) await assert.rejects(s.saveStanding(fresh, 0, wrong), JSON.stringify(wrong));
+    assert.deepEqual((await s.readAttempt(id, T))?.standing, { ...paid("0xtx-two"), lastAt: T + 5 });
+  });
+
+  await t.test("provider data is gone after 24 hours, and expired invoices are deleted unless money is in doubt", async () => {
+    const day = 24 * HOUR;
+    await assert.rejects(attempt(await invoice(), { quoteUntil: T + day + 1 }), "nobody can ask for longer");
+    const make = async (standing: any) => {
+      const inv = await invoice({ deleteAt: T + 48 * HOUR });
+      const id = (await attempt(inv))!;
+      if (standing) assert.equal(await s.saveStanding(id, 0, standing), "saved");
+      return { inv, id };
+    };
+    const quiet = await make(null), done = await make(paid("0xtx-kept")), doubt = await make({ ...waiting, state: "review", depositSeen: true });
+    assert.deepEqual((await s.readAttempt(quiet.id, T + day - 1))?.quote, { amountIn: "CANARY-quote" });
+    assert.equal((await s.readAttempt(quiet.id, T + day))?.quote, null, "refused on time even if cleanup is late");
+    await s.expire(T + day - 1);
+    assert.equal((await raw(`select id from private_attempts where quote is null`)).length, 0);
+    await s.expire(T + day);
+    assert.equal((await raw(`select id from private_attempts where quote is not null`)).length, 0);
+    assert.deepEqual((await s.readAttempt(done.id, T))?.standing, paid("0xtx-kept"), "our own record stays");
+    await s.expire(T + 48 * HOUR);
+    assert.equal(await s.readInvoice(quiet.inv, { merchant }), undefined);
+    assert.equal(await s.readAttempt(quiet.id, T), undefined);
+    assert.equal(await s.readInvoice(done.inv, { merchant }), undefined);
+    assert.equal((await s.readInvoice(doubt.inv, { merchant }))?.state, "review");
+  });
+
+  await t.test("the database holds no readable names, amounts or references, and refuses edited or swapped rows", async () => {
+    const id = await invoice(), other = await invoice({ merchant: "thief.near" });
+    const at = (await attempt(id))!;
+    await s.saveStanding(at, 0, paid("0xtx-secret"));
+    const rows = JSON.stringify([await raw("select * from private_invoices"), await raw("select * from private_attempts")]);
+    assert.ok(rows.length > 1000);
+    assert.doesNotMatch(rows, secrets);
+
+    const both = await invoice({ merchant: "same.near", payer: "same.near" });
+    const [hashes] = await raw(`select merchant, payer from private_invoices where id = '${both}'`);
+    assert.notEqual(hashes.merchant, hashes.payer, "the same name in two roles can't be linked");
+
+    const [mine] = await raw(`select merchant, sealed from private_invoices where id = '${id}'`);
+    const [theirs] = await raw(`select merchant, sealed from private_invoices where id = '${other}'`);
+    await raw(`update private_invoices set merchant = '${theirs.merchant}' where id = '${id}'`);
+    await assert.rejects(s.readInvoice(id, { merchant: "thief.near" }), { message: "Private data can't be read" });
+    await raw(`update private_invoices set merchant = '${mine.merchant}', sealed = '${theirs.sealed}' where id = '${id}'`);
+    await assert.rejects(s.readInvoice(id, { merchant }), { message: "Private data can't be read" });
+    await raw(`update private_invoices set sealed = '${mine.sealed}' where id = '${id}'`);
+    assert.ok(await s.readInvoice(id, { merchant }));
+
+    process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 8).toString("base64");
+    assert.equal(await s.readInvoice(id, { merchant }), undefined, "another key finds nothing");
+    for (const bad of [undefined, "", "short", Buffer.alloc(31).toString("base64"), "x".repeat(44)]) {
+      if (bad === undefined) delete process.env.NOTARA_DATA_KEY;
+      else process.env.NOTARA_DATA_KEY = bad;
+      assert.equal(s.storeReady(), false);
+      for (const use of [() => s.readInvoice(id, { merchant }), () => s.expire(T)]) await assert.rejects(use, { message: "Private storage isn't set up" });
+    }
+    process.env.NOTARA_DATA_KEY = KEY;
+    assert.ok(await s.readInvoice(id, { merchant }));
+  });
+}

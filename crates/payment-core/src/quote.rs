@@ -1,0 +1,320 @@
+//! Whether a provider quote is exactly the one we asked for, on a route we allow.
+
+use crate::units::{base_units, is_evm_address, utc_ms, Asset};
+use crate::{need, Refusal};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+const MAX_AGE_MS: u64 = 120_000;
+const MAX_SKEW_MS: u64 = 30_000;
+/// The product's hard ceiling for one payment, 200 USDC. The risk policy can only be stricter.
+pub const MAX_PAYMENT: u128 = 200_000_000;
+const MAX_SLIPPAGE_BPS: u32 = 100;
+
+macro_rules! names {
+    ($name:ident { $($variant:ident),+ }) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+        #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+        enum $name { $($variant),+ }
+    };
+}
+names!(SwapType {
+    ExactInput,
+    ExactOutput
+});
+names!(From {
+    OriginChain,
+    Intents,
+    ConfidentialIntents
+});
+names!(To {
+    DestinationChain,
+    Intents,
+    ConfidentialIntents
+});
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    Public,
+    Basic,
+    Advanced,
+}
+
+/// Everything that decides where the money goes, under the provider's own field names.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Route {
+    swap_type: SwapType,
+    slippage_tolerance: u32,
+    origin_asset: String,
+    deposit_type: From,
+    destination_asset: String,
+    amount: String,
+    refund_to: String,
+    refund_type: From,
+    recipient: String,
+    recipient_type: To,
+    deadline: String,
+    confidentiality: Mode,
+}
+
+/// What the quote is for. Each purpose allows one route only.
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+enum Bound {
+    /// The client pays USDT on BSC, and the merchant is credited an exact amount of private USDC.
+    Deposit {
+        merchant: String,
+        payer: String,
+        max_input: String,
+    },
+    /// The merchant moves private USDC to their own BSC address.
+    Withdrawal {
+        merchant: String,
+        destination: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Purpose {
+    /// Match the reply only. For dry price comparisons, never for a payment.
+    Compare,
+    Pay,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QuoteCheck {
+    purpose: Purpose,
+    #[serde(default)]
+    bound: Option<Bound>,
+    now: u64,
+    /// The adapter's result of checking the provider's signature. That check needs the provider's SDK.
+    signature_verified: bool,
+    route: Route,
+    reply: Value,
+}
+
+/// The same route rules, before anything is sent to the provider.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RouteCheck {
+    purpose: Purpose,
+    #[serde(default)]
+    bound: Option<Bound>,
+    now: u64,
+    route: Route,
+}
+
+impl RouteCheck {
+    pub fn check(&self) -> Result<(), Refusal> {
+        let (deadline, _) = self.route.check(self.purpose, &self.bound)?;
+        need(deadline > self.now, Refusal::Stale)
+    }
+}
+
+/// Echoed fields that identify the caller and never change the payment.
+const ECHO_INFO: [&str; 6] = [
+    "correlationId",
+    "partnerId",
+    "userAccountId",
+    "sessionId",
+    "connectedWallets",
+    "quoteWaitingTimeMs",
+];
+const QUOTE_FIELDS: [&str; 11] = [
+    "amountIn",
+    "amountInFormatted",
+    "amountInUsd",
+    "minAmountIn",
+    "amountOut",
+    "amountOutFormatted",
+    "amountOutUsd",
+    "minAmountOut",
+    "timeEstimate",
+    "refundFee",
+    "withdrawFee",
+];
+const DEPOSIT_FIELDS: [&str; 5] = [
+    "depositAddress",
+    "depositMemo",
+    "chainDepositAddresses",
+    "deadline",
+    "timeWhenInactive",
+];
+
+/// False for the ways the provider can say "not set", including the documented default.
+fn is_set(key: &str, v: &Value) -> bool {
+    match v {
+        Value::Null | Value::Bool(false) => false,
+        Value::String(s) => !(s.is_empty() || (key == "depositMode" && s == "SIMPLE")),
+        Value::Array(a) => !a.is_empty(),
+        _ => true,
+    }
+}
+
+impl QuoteCheck {
+    pub fn check(&self) -> Result<(), Refusal> {
+        let (deadline, wanted) = self.route.check(self.purpose, &self.bound)?;
+
+        let part = |k: &str| {
+            self.reply
+                .get(k)
+                .and_then(Value::as_object)
+                .ok_or(Refusal::Malformed)
+        };
+        let (echo, quote) = (part("quoteRequest")?, part("quote")?);
+        let timestamp = self
+            .reply
+            .get("timestamp")
+            .and_then(Value::as_str)
+            .ok_or(Refusal::Malformed)?;
+
+        // Only dry quotes for now. CP-04 adds the live quote, whose deposit address needs its own rules.
+        let set = |o: &Map<String, Value>, k: &str| o.get(k).is_some_and(|v| is_set(k, v));
+        need(
+            echo.get("dry") == Some(&Value::Bool(true))
+                && !DEPOSIT_FIELDS.iter().any(|k| set(quote, k)),
+            Refusal::UnexpectedDeposit,
+        )?;
+        need(self.signature_verified, Refusal::BadSignature)?;
+
+        // The signature leaves out the mode and fees, so everything is compared here, whatever was signed.
+        let route = serde_json::to_value(&self.route).map_err(|_| Refusal::BadRequest)?;
+        let route = route.as_object().ok_or(Refusal::BadRequest)?;
+        let same = |k: &str| echo.get(k) == route.get(k);
+        need(
+            route
+                .keys()
+                .filter(|k| !["deadline", "confidentiality"].contains(&k.as_str()))
+                .all(|k| same(k)),
+            Refusal::RouteMismatch,
+        )?;
+        need(same("confidentiality"), Refusal::ModeMismatch)?;
+        need(
+            echo.keys().all(|k| {
+                k == "dry"
+                    || route.contains_key(k)
+                    || ECHO_INFO.contains(&k.as_str())
+                    || !set(echo, k)
+            }),
+            Refusal::UnexpectedField,
+        )?;
+        need(
+            quote
+                .keys()
+                .all(|k| QUOTE_FIELDS.contains(&k.as_str()) || !set(quote, k)),
+            Refusal::UnexpectedField,
+        )?;
+
+        let echoed = echo
+            .get("deadline")
+            .and_then(Value::as_str)
+            .and_then(|d| utc_ms(d, false));
+        need(echoed == Some(deadline), Refusal::RouteMismatch)?;
+        let quoted_at = utc_ms(timestamp, false).ok_or(Refusal::Stale)?;
+        need(
+            deadline > self.now
+                && self.now.saturating_sub(quoted_at) <= MAX_AGE_MS
+                && quoted_at.saturating_sub(self.now) <= MAX_SKEW_MS,
+            Refusal::Stale,
+        )?;
+
+        let amount = |k: &str| {
+            quote
+                .get(k)
+                .and_then(Value::as_str)
+                .and_then(base_units)
+                .ok_or(Refusal::UnsafeAmount)
+        };
+        let (amount_in, min_in) = (amount("amountIn")?, amount("minAmountIn")?);
+        let (amount_out, min_out) = (amount("amountOut")?, amount("minAmountOut")?);
+        let exact = match self.route.swap_type {
+            SwapType::ExactOutput => amount_out == wanted && min_out == wanted,
+            SwapType::ExactInput => amount_in == wanted,
+        };
+        // A dry quote's signature doesn't cover the fees, so at least each must be an amount.
+        let fee_ok = |k: &str| match quote.get(k) {
+            None | Some(Value::Null) => true,
+            Some(Value::String(s)) => s == "0" || base_units(s).is_some(),
+            _ => false,
+        };
+        need(
+            min_in <= amount_in
+                && min_out <= amount_out
+                && exact
+                && fee_ok("refundFee")
+                && fee_ok("withdrawFee"),
+            Refusal::UnsafeAmount,
+        )?;
+        if let Some(Bound::Deposit { max_input, .. }) = &self.bound {
+            let max = base_units(max_input).ok_or(Refusal::BadRequest)?;
+            need(amount_in <= max, Refusal::TooExpensive)?;
+        }
+        Ok(())
+    }
+}
+
+impl Route {
+    /// Returns the deadline and the amount of a route that may be used for this purpose.
+    fn check(&self, purpose: Purpose, bound: &Option<Bound>) -> Result<(u64, u128), Refusal> {
+        let deadline = utc_ms(&self.deadline, false).ok_or(Refusal::BadRequest)?;
+        let amount = base_units(&self.amount).ok_or(Refusal::UnsafeAmount)?;
+        for id in [&self.origin_asset, &self.destination_asset] {
+            Asset::by_id(id).ok_or(Refusal::BadRequest)?;
+        }
+        match (purpose, bound) {
+            (Purpose::Compare, None) => {}
+            (Purpose::Pay, Some(bound)) => self.allowed_for(bound, amount)?,
+            _ => return Err(Refusal::BadRequest),
+        }
+        Ok((deadline, amount))
+    }
+
+    fn allowed_for(&self, bound: &Bound, amount: u128) -> Result<(), Refusal> {
+        let assets = (
+            Asset::by_id(&self.origin_asset),
+            Asset::by_id(&self.destination_asset),
+        );
+        let ok = match bound {
+            Bound::Deposit {
+                merchant, payer, ..
+            } => {
+                self.swap_type == SwapType::ExactOutput
+                    && assets == (Some(Asset::BscUsdt), Some(Asset::NearUsdc))
+                    && self.deposit_type == From::OriginChain
+                    && self.refund_type == From::OriginChain
+                    && self.refund_to == *payer
+                    && is_evm_address(payer)
+                    && self.recipient_type == To::ConfidentialIntents
+                    && self.recipient == *merchant
+                    && amount <= MAX_PAYMENT
+            }
+            Bound::Withdrawal {
+                merchant,
+                destination,
+            } => {
+                self.swap_type == SwapType::ExactInput
+                    && assets == (Some(Asset::NearUsdc), Some(Asset::BscUsdt))
+                    && self.deposit_type == From::ConfidentialIntents
+                    && self.refund_type == From::ConfidentialIntents
+                    && self.refund_to == *merchant
+                    && self.recipient_type == To::DestinationChain
+                    && self.recipient == *destination
+                    && is_evm_address(destination)
+            }
+        };
+        need(
+            ok && self.confidentiality == Mode::Basic
+                && self.slippage_tolerance <= MAX_SLIPPAGE_BPS,
+            Refusal::RouteNotAllowed,
+        )
+    }
+}

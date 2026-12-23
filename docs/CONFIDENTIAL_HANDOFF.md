@@ -6,8 +6,8 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00 merged and verified. Its tag is **not published yet**. CP-01.1 implemented on `cp-01-merchant-access`. |
-| Next action | Publish `notara-payments-v0.1.0-alpha.1` on `e8f1d2a3fae147dd6ecbef1e09c68dd4b6dfcc1b` and check its remote target. Run the authorized live dry quotes for CP-01.1 (command below). Then start CP-01.2. |
+| Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access` in draft PR #3. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
+| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. CP-02 is built on `cp-02-payment-core`, which is stacked on the CP-01 branch. After that merge, move only its own commits onto `main` and open its PR. CP-03 is finished on `cp-03-private-invoices`, stacked on CP-02, and follows the same way. **The visibility check passed on 23 December 2026**, see [the result](#visibility-check--results). Check 2 passed the same day. Checks 3 and 4 passed the same day, except that switching accounts was not tested with a real wallet. See [the results](#dry-quotes-and-wallet-sign-in--results). After the exit checks, CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. Do not tag `alpha.2` before that merge. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -17,17 +17,28 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 
 Read [the plan](CONFIDENTIAL_PAYMENTS.md) and [release register](CONFIDENTIAL_RELEASES.md) before beginning. Each numbered item under a phase is its step ID, e.g. CP-02.3 means step 3 of CP-02. Check the remote tag target and review state before advancing. Do not repeat a completed or ambiguous money movement.
 
+## Plan change · 23 December 2026
+
+The owner asked whether this really builds what the NEAR track wants, then approved a new order. The [plan](CONFIDENTIAL_PAYMENTS.md) holds the details.
+
+- **Finding.** The design fits the track. The product does not yet, because no client can pay privately and nothing private is live or proven with a real wallet or real money. Private invoices use Notara's own sign-in and encryption, not Confidential Intents.
+- **First real payment moves from CP-07 to CP-04.4.** 1–2 USDC, run locally, with a search of the public explorer afterwards. The visibility check covers only an unpaid quote and only `/v0/status`, so it can't replace this.
+- **Receipt sharing (CP-06.3) is required.** It was first to be cut. It is the most original part.
+- **Added.** Request limits in CP-04.1, a withdrawal warning in CP-06.1, and paying from a private balance as a stretch goal in CP-06.4.
+- **Waiting on the owner.** Run the exit checks. Ask the organizer whether a project from before the event can enter, and confirm registration. Decide on PR #3, then the CP-02 and CP-03 PRs.
+- **When merging.** Some commits on these branches have an assistant as their author. History can't be rewritten without a force push. Squash, then remove any co-author line GitHub adds.
+
 ## Phase ledger
 
 Use `[ ]` for pending and `[x]` only after the step's review and build evidence is recorded. A checked step does not imply a merged PR. Keep the status below synchronized with GitHub when resuming.
 
 | Phase | Step 1 | Step 2 | Step 3 | Exit evidence | PR / merged SHA / tag |
 |---|---|---|---|---|---|
-| CP-00 | [x] Baseline | [x] CI | [x] Terms | Matrix and integrated CI passed | [#1](https://github.com/syther069/Notara/pull/1) / `e8f1d2a` / tag pending |
-| CP-01 | [x] Adapter (live quotes pending) | [ ] Wallet | [ ] Exit path | Pending | — |
-| CP-02 | [ ] Types | [ ] Rules | [ ] WASM | Pending | — |
-| CP-03 | [ ] Private tables | [ ] Auth | [ ] Views | Pending | — |
-| CP-04 | [ ] Policy | [ ] Quote | [ ] BSC | Pending | — |
+| CP-00 | [x] Baseline | [x] CI | [x] Terms | Matrix and integrated CI passed | [#1](https://github.com/syther069/Notara/pull/1) / `e8f1d2a` / `notara-payments-v0.1.0-alpha.1` |
+| CP-01 | [x] Adapter (live quotes pending) | [x] Wallet (real sign-in pending) | [x] Exit path (signer and recovery pending) | Open, see exit checks | [#2](https://github.com/syther069/Notara/pull/2) holds step 1 only / `9309fc5` / — |
+| CP-02 | [x] Types | [x] Rules | [x] WASM | Built, no PR yet | — |
+| CP-03 | [x] Private tables | [x] Auth | [x] Views | Done on its branch, no PR yet | — |
+| CP-04 | [ ] Policy | [ ] Quote | [ ] BSC | Pending. Step 4, first real payment, also open | — |
 | CP-05 | [ ] Polling | [ ] Reconcile | [ ] Receipt | Pending | — |
 | CP-06 | [ ] Preview | [ ] Withdraw | [ ] Grants | Pending | — |
 | CP-07 | [ ] Rehearse | [ ] Pilot | [ ] Exposure | Pending | — |
@@ -59,7 +70,8 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 
 - 22 December 2026. The owner reported approval in the working session and directed the merge. GitHub shows no formal review because the owner is also the PR author. [PR #1](https://github.com/syther069/Notara/pull/1) was squash-merged from head `1870a036e5c0ddf26c475b7fbc61e7c981aaf9d1` as `e8f1d2a3fae147dd6ecbef1e09c68dd4b6dfcc1b`. The merged tree is identical to that head.
 - A clean rerun on the head passed the application matrix (107 tests), both audits, rustfmt, Clippy, 39 Rust tests and both contract builds. The Sandbox smoke test could not start in that container (open file limit 20,000, nearcore needs 65,535). It passed in CI on the head and again on the merge commit.
-- [Integrated CI](https://github.com/syther069/Notara/actions/runs/51108230186) passed both jobs on the merge commit and the production deployment completed. The live site was not probed. The tag push was refused by the session's GitHub proxy (HTTP 403), so no remote tag exists.
+- [Integrated CI](https://github.com/syther069/Notara/actions/runs/51108230186) passed both jobs on the merge commit and the production deployment completed. The live site was probed afterwards: public pages, health and assets returned 200, and the confidential and demo routes returned 404.
+- The owner pushed `notara-payments-v0.1.0-alpha.1`. The remote tag is annotated and points to `e8f1d2a3fae147dd6ecbef1e09c68dd4b6dfcc1b`.
 
 ## CP-01.1 · Dry-only quote adapter
 
@@ -69,7 +81,141 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 - The SDK's HTTP client keeps one global token and sets no timeout, so only its types and verifier are used. Each request carries its own partner key in `X-API-Key`, which the current docs recommend. `Authorization` is left for the merchant session in CP-01.2. The earlier dry checks may have used `Authorization`, so confirm this header live.
 - Live and unauthenticated, `/v0/tokens` matched both route tokens by exact ID, chain, contract and decimals. **No live quote was requested.** Fixtures follow the published schema and are synthetic. The exact echoed fields, and `minAmountOut` equal to the requested amount for exact output, remain assumptions until the live check. A difference fails closed.
 - To finish the step, with an authorized partner key and controlled accounts run `npx tsx scripts/check-oneclick.ts --quotes` with `ONECLICK_JWT`, `MERCHANT` and `PAYER` set. It refuses to run in CI and prints amounts and reason codes only.
-- First CP-01.2 test. A session for one merchant must never return or refresh another merchant's balance, including after an account switch or logout.
+- Merged by the owner on 22 December 2026 as [PR #2](https://github.com/syther069/Notara/pull/2), merge commit `9309fc53d97dc87ce6177ae0cfc62d7a7fa05a55`. The merge came before CI finished. [CI on main](https://github.com/syther069/Notara/actions/runs/51112018616) then passed. CodeRabbit did **not** review it: it skips automatic reviews on repositories with fewer than 10 stars and must be started by hand on each PR. It was reviewed by hand in PR #3 instead, see [CP-01 · Review fixes](#cp-01--review-fixes).
+
+## CP-01.2 · Merchant sign-in and private balance
+
+- Base `9309fc53d97dc87ce6177ae0cfc62d7a7fa05a55`. New paths are `server/private-session.ts`, its two test files and `web/src/pages/PrivateBalance.tsx`. Changed paths are `server/index.ts`, `server/nep413.ts`, `server/oneclick.ts`, `web/src/main.tsx`, `web/src/lib/api.ts`, `web/src/lib/wallet.tsx` and `web/src/components/shell/AppShell.tsx`. No migration. Both switches stay unset, so every route returns 404 and the unlinked `/private` page says it is not available.
+- Flow. The server reads the current salt from `intents.near` and issues an empty intent with a versioned timestamp nonce. The wallet signs it. The server checks the signature against exactly the request it issued, checks the key on `intents.near`, then exchanges it with 1Click. This is separate from connecting a wallet and from payment-link signatures, which use the recipient `notara`.
+- Sessions. A challenge works once, in the browser that asked, for five minutes. A session is bound to one account, ends on logout, disconnect, account change or a refused refresh, and lasts at most eight hours. Provider tokens stay in server memory. The browser holds a random id in an HttpOnly, SameSite=Strict cookie. Balances are exact strings.
+- Registration. A named account whose key is unknown to `intents.near` gets an explanation and a separate button. That sends `add_public_key` from the merchant's own wallet, for the same account only. The server never registers anything.
+- **SDK decision, 22 December 2026. The owner asked for research and a decision.** Keep the official 1Click SDK (types and signature check). Do not install the Intents SDK. Reasons, each checked at the source:
+  - The [NEAR track rules](https://www.hackquest.io/hackathons/BNB-Privacy-Hackathon) ask for confidential intents in a core user flow and judge originality, real-world use and production readiness. They name no SDK. Other tracks (Privacy Pools, Hinkal) do.
+  - NEAR documents this path without the SDK. The [sign-in](https://docs.near-intents.org/api-reference/user-auth/authenticate-user-with-signed-data) and [confidential liquidity](https://docs.near-intents.org/integration/market-makers/confidential-liquidity) pages both give the nonce layout for people who build it themselves.
+  - Withdrawals (CP-06) do not need it. [Signed intent execution](https://docs.near-intents.org/integration/distribution-channels/1click-api/quickstart/signed-intent-execution) builds the payload with `/v0/generate-intent` and submits it with `/v0/submit-intent`. That is the required path for confidential balances. Version 0.99.0 of the Intents SDK has no confidential support in its code.
+  - `@defuse-protocol/intents-sdk@0.99.0` adds about 555 packages, a second near-api-js and more than 50 audit advisories (28 high), which fails our audit gate.
+  - A test pins our payload byte for byte to one that SDK built and signed. Revisit if a needed feature exists only in the SDK, or if it ships a small nonce entry point.
+- CP-06 warning. `/v0/generate-intent` returns the text the merchant signs. Never pass it to the wallet unread. Decode it and compare it with what the merchant was shown.
+- Read-only checks on mainnet with a throwaway key. `simulate_intents` on the real contract accepted our signed empty intent, refused a wrong salt with "invalid salt" and refused an unregistered key. `has_public_key` was true for a key-derived account and false for an unknown key. The live salt was `252812b3`, not the `e110f317` printed in the docs. The Intents SDK also reads it live, so never hard-code it. Only a real sign-in proves the provider accepts it.
+- Limit of that check. NEAR states that `simulate_intents` does not check the nonce's start time, while `/v0/auth/authenticate` does. The start time is covered only by the byte comparison with the SDK's output until a real sign-in.
+- Terms read on 22 December 2026. [Sections 2.9 and 7.1](https://docs.near-intents.org/security-compliance/terms-of-service) say access to confidential swaps can require approval and can be withdrawn, and that the provider still sees transactions and may share them with screening services and authorities. Say "hidden from the public", never "anonymous" or "hidden from everyone".
+- **Not proven.** No real wallet has signed in, no key was registered, and `/auth/authenticate`, `/auth/refresh` and `/account/balances` have only been called as fakes built from the published docs. A difference in format fails closed.
+- Known limits. Sessions lived in one process until CP-03.2 moved them to encrypted rows. The provider documents no way to revoke tokens, so logout only forgets them here. Sign-in has no rate limit.
+- To finish the step, the owner runs the app locally with `NOTARA_CONFIDENTIAL=1`, opens `/private` with a controlled mainnet account, signs in, compares the balance, switches account, signs out and signs in again. Registering a key costs a small fee and needs the owner's decision at that moment.
+
+## CP-01.3 · Withdrawal rehearsal and recovery
+
+- Base `eb39cbe`. New paths are `server/withdrawal.ts`, `server/test/withdrawal.test.ts` and `web/src/components/app/PrivateWithdrawal.tsx`. Changed paths are `server/index.ts`, `server/test/private-session-http.test.ts`, `scripts/check-oneclick.ts`, `web/src/lib/api.ts`, `web/src/lib/wallet.tsx` and `web/src/pages/PrivateBalance.tsx`. No dependency or migration. Still behind `NOTARA_CONFIDENTIAL`.
+- What it does. A signed-in merchant enters a BSC address and an amount. The server gets a real dry quote (exact input, basic mode, refund to the same private balance) and shows amount, expected and minimum output, fee, expiry and the public payout warning. Nothing is submitted and no route can submit.
+- `checkWithdrawalIntent` is the rule for the live flow. It accepts one `transfer` of exactly the quoted amount of private USDC to exactly the quoted deposit address, for `intents.far`, signed by the merchant, due before the quote ends. It refuses everything else, including repeated JSON keys. The format comes from the published [confidential deposit rules](https://docs.near-intents.org/integration/agent-api/native-accounts) and is unproven against a real `/v0/generate-intent` reply. A difference fails closed.
+- **The signed text does not contain the BSC destination.** It names a one-time deposit address, and only the provider's signed quote links the two. A wallet can't show this. CP-06 must check the live quote's signature, which covers the recipient and deposit address, before calling this rule.
+- Wallet test. The payload pays the signer back, has a zero contract salt and expires in five minutes. The signature is checked and dropped. `intents.near` refused that salt in simulation. `intents.far` has no public access, so that part is by design and not tested.
+- Recovery. The balance belongs to the NEAR account, so a merchant can sign in at near.com with the same wallet and move it from Confidential to Main, then withdraw through the public `intents.near` contract. This is independent of Notara but **not** of NEAR Intents: `intents.far` has no public RPC, so nobody can move private funds while the provider is down. Tell merchants this before accepting money.
+- **Open privacy risk.** `/v0/status` answers without any key (a made-up address returned 404, not 401). Its schema includes the recipient and amounts, and a payment's deposit address is public on BSC. If confidential payments are not redacted there, a stranger can learn who was paid and how much. The docs do not say. NEAR also states that ordinary 1Click swap data [stays on its Explorer](https://docs.near-intents.org/changelog). The visibility check answers this for an unpaid quote. Repeat it in CP-04.4 and CP-07 after a funded payment.
+- 1Click has settled all swaps on the private shard since 27 October 2026. Private settlement alone is therefore not new. The distinct part of this project is crediting a private merchant balance and controlling who sees the invoice.
+
+## CP-01 · Review fixes
+
+CodeRabbit reviewed `ea28d2f` on PR #3 and all its findings were valid. The fixes are in the commit that adds this section.
+
+- Signing out, or starting a new sign-in, now cancels one the server is still checking. An ended session no longer clears the cookie, because another tab may have replaced it.
+- In the browser, every wallet account change ends the private session, not only the Disconnect button. A failed sign-out is shown and retried. A signature approved after the wallet changed is refused. Sign-in needs local storage, which records that a session exists. A page reload keeps the session.
+- The wallet test now passes only if the key that signed in also signed the exact text the server issued, once.
+- A withdrawal fee sent as a number is refused.
+- The visibility check confirms the quoted route, reports outages as `INCONCLUSIVE` with a failing exit code, and lists the names of the fields a stranger can see. How it treats an unknown address changed later, see [the results](#visibility-check--results).
+- On 23 December 2026 the owner dropped the CodeRabbit requirement because it needs a paid plan. The implementing engineer then reviewed the whole of CP-01 by hand, including `server/oneclick.ts`. **No independent reviewer has checked the fixes.**
+- That review found one problem, now fixed: a provider outage during Refresh showed the merchant as signed out while the session was still valid. 756 malformed provider replies, payloads and inputs were all refused with a fixed error.
+- Left as they are, and to be handled before a public launch: sign-in and withdrawal previews have no rate limit, and each preview uses the partner key's quota. A second open tab keeps showing the last balance until it is refreshed.
+- The wallet changes were checked in a browser with a stub wallet. This repo has no automated web tests, so nothing in CI covers them.
+
+## CP-01 · Exit checks
+
+All need the owner, a controlled mainnet account and a partner key set locally. None moves money. Record yes or no results here, never accounts or addresses. Set `ONECLICK_JWT`, `MERCHANT` and `PAYER` first.
+
+1. `npx tsx scripts/check-oneclick.ts --visibility` opens one real quote and does not pay it. Only `RESULT: PASS` is a pass. On `FAIL` a stranger can see the merchant account or the exact amount, so stop and redesign. On `REVIEW` a stranger gets some answer, so read the listed field names, because an amount in another format would not match. On `INCONCLUSIVE` run it again. If the key is in `.env.local`, run it as `npx tsx --env-file=.env.local scripts/check-oneclick.ts --visibility`.
+2. `npx tsx scripts/check-oneclick.ts --quotes` runs the seven dry groups. Groups 5 and 6 are the direct and return quotes this phase requires.
+3. Run the app with `NOTARA_CONFIDENTIAL=1` and `ONECLICK_JWT` set, open `/private`, sign in, read the balance, sign out, sign in again and compare. Then switch accounts and confirm the first balance is gone. Registering a key is a separate paid transaction and the owner's decision.
+4. On the same page, review a withdrawal and press "Test signing". Then sign in at near.com with the same wallet and confirm it shows the same private balance.
+
+### Visibility check · Results
+
+- **Second run, 23 December 2026, by the owner: `PASS`.** Our key saw the quote before and after. A stranger without a key got 404 in between. This covers an unpaid quote and `/v0/status` only.
+- First run, same day, by the owner. **Not a pass.** The stranger's lookup was refused as `rejected`, which covers several HTTP errors. Our key then saw the whole quote, including merchant, payer, amounts and private destination.
+- The old script asked the stranger first. So a refusal could mean "hidden", or that the new quote could not be looked up yet. A made-up address also gives 404 without a key. The provider's status, confidential swap and authentication pages do not say that strangers are refused.
+- The owner approved a change to what counts as a pass. Our key now asks before and after the stranger. `PASS` needs both of those to work and the stranger to get 401, 403 or 404 in between. A leak now also gives a failing exit code. Only `scripts/check-oneclick.ts` and `server/test/check-oneclick.test.ts` changed.
+- The run also showed that the live API accepts our partner key in `X-API-Key` and echoes the confidential route we asked for, which CP-01.1 had left open. No signature was checked and no dry group ran, so exit check 2 is still needed.
+- Not covered. Someone with a different partner key may see more than a stranger with no key. A paid quote may show more, so CP-04.4 and CP-07 repeat this.
+- Windows. On Windows 11 with Node 24.15, five private payment tests and `scripts/check-bundle.mjs` failed before this change too. The causes were deleting an open SQLite file, importing a Windows path, and `process.exit()` during a `fetch`. Only the tests and that script were fixed.
+- Evidence from a clean copy on that machine. Type check, 175 tests, both audits, web and Vercel builds, the package check, rustfmt, Clippy, the Rust tests and both contract builds pass. **Not run:** the Sandbox smoke test, which needs Linux with Node. No Rust or contract file changed. CI runs it once there is a PR.
+
+### Dry quotes and wallet sign-in · Results
+
+- **Check 2, 23 December 2026, by the owner: pass.** Every dry quote group passed, 22 lines in all, including the direct confidential credit and the withdrawal to BSC.
+- **Check 3: passed except for one part, 23 December 2026, by the owner.** After the key was registered, the owner signed in, saw a private balance of 0 USDC, signed out, signed in again and saw the same. **Not tested with a real wallet:** switching accounts, because the owner has only one. A server test covers it: a session asked for another account's balance is refused and ended. A balance above zero has not been seen.
+- **Check 4: passed, 23 December 2026, by the owner.** The owner's real wallet signed the practice withdrawal and Notara accepted the signature. Nothing was sent. With a balance of 0, the page warned that a real withdrawal would be refused. near.com showed the same private balance, 0 USDC. Both were zero, so CP-04.4 must compare them again with real money.
+- How it started. The app ran locally with deposits off and a separate local database. A real wallet signed the empty sign-in message. Notara then said the key is not registered on `intents.near` and sent nothing. A read-only mainnet lookup agreed, and showed the key is a full-access key of that account.
+- The owner then approved and sent the registration from their own wallet. A read-only lookup confirmed that it is the only registered key. It cost about 0.0004 NEAR.
+- Found and fixed. The wallet's approval screen did not visibly show the message text. `web/src/lib/signing.ts` now compares the text with the harmless one the page promised, before the wallet opens. A sign-in must have an empty list of intents. The withdrawal test may only pay the same account. Both pages show the exact text.
+- Found and fixed. The owner expected the page to show the NEAR in their wallet. The page now says that the balance is only private USDC on NEAR Intents.
+- For CP-06. A real withdrawal signs a different text, so it needs its own rule there. Don't loosen these two.
+- Evidence, from a clean copy of `809f6a7` on Windows. Type check, 178 tests, both audits, the web and Vercel builds, the package check with 292 vectors, rustfmt, Clippy and the Rust tests pass. Both screens were tried in a browser with a stand-in wallet, at desktop and phone width. A changed text never reached the wallet. The contract builds were not repeated, because no Rust or contract file changed. **Not run:** the Sandbox smoke test, and the new screens with a real wallet.
+
+## CP-02 · Rust payment core
+
+- Branch `cp-02-payment-core`, stacked on CP-01 at `af6c678` by owner decision on 23 December 2026, because the CP-01 exit checks are still open. Open its PR only after PR #3 is merged. A bad visibility result would change what the product promises, not these amount and route rules.
+- `crates/payment-core` is one function, `decide(json) -> json`, with version 1 of the request format. It has no I/O and no clock. Dependencies are `serde`, `serde_json` and `sha3`, all already in the lockfile. Every refusal is a fixed code. Unknown fields, values and versions are refused.
+- Operations. `route` checks a route before anything is sent. `quote` matches a provider reply, and for `purpose: "pay"` also requires the one allowed deposit or withdrawal route, 200 USDC at most for a deposit and the client's maximum input. `withdrawalInput` reads what a merchant typed. `withdrawalIntent` checks the text to sign. `settle` applies one piece of evidence to an attempt. `receipt` returns the fields a viewer may see.
+- `signatureVerified` comes from the adapter, because that check needs the provider's SDK. The adapter must pass the real result.
+- Settlement. An invoice is paid once, only on complete matching evidence with one deposit from the bound payer before the deadline. Missing evidence holds the attempt. Contradictions go to a person and never settle by themselves. The server must save each decision in one transaction, and CP-05 still needs a unique constraint on the deposit reference across invoices.
+- `vectors.json` holds 256 shared cases. Expected answers for the `quote:` and `intent:` cases came from the TypeScript rules, except `intent: a fraction of a millisecond too late`. The rest were written by hand. The same file runs through native Rust, the WASM build and the packaged function.
+- One intended difference from the old TypeScript rules. Extra spaces in the text to sign are accepted, because the Rust types refuse repeated keys directly. Deadlines must be UTC with a `Z`.
+- Not included. Live quotes with a deposit address are refused until CP-04.
+- Evidence. 11 native tests, including all 720 orders of a normal payment and every state reachable from a set of 66 events. Each of 85 broken rules made a test fail. Both contract builds are byte for byte the same with and without the new workspace member.
+- WASM (CP-02.3). `scripts/build-core.mjs` builds `crates/payment-core/pkg` with Rust 1.95.0 and `wasm-bindgen` 0.2.130, Node target. Tools are pinned by checksum. The output is not committed. `npm test`, CI and the Vercel build all run it first. On Vercel it also installs Rust when the machine has none. It never does that on a personal computer.
+- `server/core.ts` is the only caller and has no fallback. The TypeScript copies of the quote, amount, address and signing rules are gone from `server/oneclick.ts` and `server/withdrawal.ts`.
+- `confidentialAccess` is false without a working build. A build must accept one known input and refuse another before it is trusted. This also turns off withdrawals in Notara, so merchants would use near.com until it is fixed.
+- The function package carries the WASM and its loader. `scripts/check-bundle.mjs` copies the package out of the repository, runs all shared cases against it, then starts it with and without the WASM file. That probe caught a real fault, a name clash in the bundle that would have stopped the whole server. The build script's banner now uses a name that can't clash.
+- Cost. 423 KB of WASM, 129 KB compressed, on top of a 1.2 MB server bundle. It loads in about 3 ms, and only when `NOTARA_CONFIDENTIAL=1`. Cold start of the packaged function measured the same with and without it, about 100 ms.
+- Limits. The build depends on `static.rust-lang.org`, `crates.io` and GitHub being up. If one is down the deployment fails and the previous one stays live.
+
+## CP-03 · Private invoices
+
+- Branch `cp-03-private-invoices`, stacked on CP-02 at `9f4641f` by owner decision on 23 December 2026, because this step doesn't depend on the provider.
+- CP-03.1 paths. New are `server/private-store.ts` and its tests. Changed are `server/db.ts` (one helper for tables with real columns), `server/index.ts` and `server/private-session.ts`. No dependency added.
+- **Two tables**, `private_invoices` and `private_attempts`, are created on first use and only when `NOTARA_DATA_KEY` is set. Merging or deploying this without the key changes no database. CP-03.2 adds `private_sessions`. Share grants come in CP-06. A receipt needs no table, because it is the settled attempt seen through the core's `receipt` rule.
+- **Encryption choice, approved by the owner on 23 December 2026.** Encryption at rest with a server key, which the plan allows as the fallback. The server must read the amount, the parties and the destination to check a payment, and enrolling device keys for both sides would add a recovery risk to every payment. **Notara can read private invoices. Say so in the product and never call this end-to-end encrypted.**
+- Values use AES-256-GCM bound to their row and column. Merchant, client, deposit address and deposit transaction are searchable only as keyed hashes. Someone with a copy of the database but not the key sees times, states and how many invoices each unnamed party has.
+- **Losing `NOTARA_DATA_KEY` loses every private invoice for good.** The owner must keep a copy outside Vercel before launch. There is no key rotation yet.
+- Money rules are database constraints. An invoice has at most one open or paid attempt. A deposit address belongs to one attempt. A deposit transaction pays one invoice. A decision is saved only if nothing changed since it was read, and a paid attempt stays paid.
+- Routes are `POST /api/confidential/invoices/list` for a signed-in merchant, and `/read` for that merchant or the signed-in client. Sign-in comes before any lookup. Another merchant's id, an unknown id and a malformed id get the same answer. Ids go in the body, never in an address. Every answer is `no-store` and `no-referrer`.
+- Cleanup is `GET /api/jobs/expire` with Vercel's `CRON_SECRET`. It removes provider data after 24 hours and invoices at their own deletion date, except while a payment on them is unresolved. Reads refuse provider data after 24 hours even if cleanup is late. **It is not scheduled yet**, because nothing stores provider data before CP-04. A daily run would leave encrypted leftovers for up to 48 hours, so choose the schedule there, and check the Vercel plan allows it.
+- **Retention, approved by the owner on 23 December 2026.** 30 days after an unpaid invoice expires, one year after a paid one. Creation sets the first as `deleteAt`. Nothing moves the date on payment yet, so CP-05 must do that in the same write that settles the invoice.
+- Evidence for CP-03.1. The same cases pass on SQLite and in-memory Postgres in CI. By hand they also passed on a PostgreSQL 16 server with 20 connections, where each of 240 races had one winner. Not tested on Neon itself.
+
+### CP-03.2 · Sign-in and signed terms
+
+- New paths are `server/private-client.ts`, `server/private-invoice.ts`, `crates/payment-core/src/invoice.rs` and two test files. Changed are `server/private-store.ts`, `server/private-session.ts`, `server/index.ts`, `server/nep413.ts` (also returns the nonce), the core's `lib.rs`, `quote.rs` and `vectors.json`, and `scripts/check-bundle.mjs`. No dependency added and no web code changed.
+- **Everything under `/api/confidential` now needs `NOTARA_DATA_KEY`**, the merchant's private balance included. Without it the answer is 503. To try `/private` locally on this branch, set that key too.
+- Sessions are rows in `private_sessions`, encrypted, for the merchant and the client alike. The browser's ids are stored only as keyed hashes, so a copied database can't be used to sign in. NEAR Intents tokens are now stored too, encrypted, for eight hours at most.
+- A request to sign is not stored. It goes to the browser as an encrypted cookie for five minutes, so asking can't fill the database. The first valid signature uses it up. Sign-out, a new sign-in or an account switch ends the session, or a sign-in still being checked, in one row update.
+- Client sign-in. `POST /api/confidential/client/challenge` with `address` and `id`, then `/client` with `signature`, then `/client/end`. The wallet signs a standard Sign-In with Ethereum text (EIP-4361) for chain 56, naming this site and one invoice. The session opens that invoice only. A wallet the invoice isn't for gets "Not found", the same as for an unknown invoice, and nothing is stored.
+- **Change from the plan.** It asked for a maintained SIWE verifier. Those parse a text the browser sends. Here the server writes the text and gets back only a signature, so checking it needs only the installed `@noble/curves`. A test pins the text and signature to viem 2.58.15.
+- Signed terms. `privateTerms` checks what the merchant entered and `privateTermsMessage` writes the text to sign, version 1. It binds merchant, client, amount, description, due date, expiry, network, mode and both assets. `verifyPrivateTerms` accepts it for ten minutes and returns the nonce. The invoice id comes from that nonce, so sending a signature twice makes one invoice. The client, amount, 200 USDC ceiling and expiry are checked by the new core operation `invoice`. An invoice can be paid until 30 days after its due date, or after it was made if it has none.
+- Evidence. 292 shared vectors. Every guard was removed in turn. Tests caught 41 of 43 in TypeScript, and the other two are covered by a second check. They caught 8 of 8 in Rust. On a PostgreSQL 16 server, 300 sign-ins raced against sign-out and no session outlived it.
+- **Not proven.** No real MetaMask or Rabby has signed the text. Sign-in has not run on Neon or on Vercel. Contract wallets (EIP-1271) can't sign in. Sign-in still has no rate limit, so add one at the host before launch.
+
+### CP-03.3 · Create, locked link and details
+
+- New paths are `web/src/components/app/PrivateInvoices.tsx` and `web/src/pages/PrivateInvoice.tsx`. Changed are `server/index.ts`, `server/private-invoice.ts`, two test files, and in `web/src` the `api.ts`, `evm.ts`, `main.tsx`, `PrivateBalance.tsx`, `AppShell.tsx` and `PublicShell.tsx` files.
+- `POST /api/confidential/invoices/terms` returns the text to sign and its expiry. `/create` takes the same details with that expiry and the signature, and returns the id. Both need the merchant's session, and the merchant is always the signed-in account. The signature is stored encrypted with the terms and never returned.
+- The merchant makes, lists and reopens private invoices on `/private`, now titled "Private payments" and still not in the menu.
+- The client's link is `/private-invoice#<id>`. Browsers don't send the part after `#`, so the id reaches no address log, referrer or link preview. The page shows nothing about the invoice until the right wallet signs. It clears itself and ends the session when that wallet changes account. Nothing is written to browser storage or the page title.
+- Both screens say that Notara's server can read the invoice and that paying isn't available yet. **CP-04 must remove that second notice** and add that NEAR Intents sees the payment.
+- Kept out of public invoices, the merchant page, CSV, vault, notifications and the browser's activity list, because none of them read the private tables. A test checks the public routes. Old payment routes don't accept a `cp_` id.
+- Evidence. HTTP tests cover creation, changed terms, a double click and what is returned. The whole flow also ran by hand in Chromium at 1280 and 390 px against the real server, with throwaway keys making real signatures, a stand-in for both wallets and a fake provider. A stranger, a wrong wallet, a wallet switched in the middle of signing in, an account switch and a locked page all showed nothing, and none of about 1,100 requests carried the id in its address. This repo has no automated web tests, so CI doesn't cover the screens.
+- **Exit check.** Met with synthetic wallets on SQLite and Postgres, wrong key included. Not yet done with real wallets, on Neon or on a deployed preview.
+- Limits. An invoice can't be edited or cancelled. The merchant sees their newest 100. One browser opens one client invoice at a time.
+- First CP-04 test. A quote needs the signed-in client, that invoice's stored terms and an unexpired invoice, and nothing from the request may change the amount, merchant or refund address.
 
 ## Evidence carried forward
 
@@ -94,10 +240,10 @@ Every dry case must assert dry mode, matching policy, valid SDK signature and ab
 | Current code accepts any successful checkout and returns checkout data through public invoice views. | CP-03 isolates records. CP-05 requires attempt-specific evidence. Test paid-state monotonicity and concurrent writers. |
 | A signed link proves control of the signing account. It does not establish a legitimate business or control of a different payout address. | CP-01 proves account control. CP-03 binds the destination. Require separate verification for any changed identity. |
 | Existing policy blocks above 200 USDC. Mainnet shared reports have been unavailable. | Use a small invoice and show honest WARN reasons. No weakening of the agent vault or merchant policy in this release. |
-| A merchant may receive a quote for an account they cannot use. | CP-01 requires recovery and withdrawal feasibility before deposits. CP-07 requires a real exit before public enablement. |
-| A private payout may still be correlated through public status data or an immediate withdrawal. | CP-07 checks discoverability and documents it. Disclose limitations in the demo. |
+| A merchant may receive a quote for an account they cannot use. | CP-01 requires recovery and withdrawal feasibility before deposits. CP-04.4 and CP-07 require a real exit before public enablement. |
+| A private payout may still be correlated through public status data or an immediate withdrawal. | CP-04.4 checks discoverability with a real payment and CP-07 repeats it. Disclose limitations in the demo. |
 | Named NEAR wallet support, retention vs dispute evidence, signing permissions and available status fields need verification. | CP-00 and CP-01 document decisions. If evidence cannot uniquely identify a credit, keep manual review and disable automatic finality. |
-| Browser encryption adds enrollment and recovery friction. | CP-03 must record the selected privacy model and test key loss. Cut optional sharing before sacrificing payment recovery. |
+| Browser encryption adds enrollment and recovery friction. | CP-03 must record the selected privacy model and test key loss. Receipt sharing is required since 23 December 2026, but never at the cost of payment recovery. |
 | Timing and competition eligibility remain external risks. | Confirm new-work eligibility early, recheck the brief at CP-08 and document prior work. Keep the pre-event project intact. |
 
 ## Session checkpoint template

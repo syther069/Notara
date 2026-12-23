@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/vault", "contracts/registry"]
+members = ["contracts/vault", "contracts/registry", "crates/payment-core"]
 
 [workspace.dependencies]
 near-sdk = "5.30.0"

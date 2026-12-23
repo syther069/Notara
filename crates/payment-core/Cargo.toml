@@ -1,0 +1,20 @@
+[package]
+name = "notara-payment-core"
+version = "0.1.0"
+edition = "2021"
+description = "Notara confidential payment rules: amounts, quotes, withdrawals, settlement and receipt fields. No I/O, no clock, no secrets."
+license = "MIT"
+repository = "https://github.com/syther069/Notara"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha3 = { version = "0.10", default-features = false }
+
+# Only for the server's WASM build. scripts/build-core.mjs uses the matching command line tool.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"

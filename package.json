@@ -21,6 +21,8 @@
     "owner": "tsx scripts/owner.ts",
     "agent": "tsx agent/src/run.ts",
     "demo": "tsx agent/src/demo.ts",
+    "build:core": "node scripts/build-core.mjs",
+    "pretest": "npm run build:core",
     "test": "tsx --test passport/test/*.test.ts agent/test/*.test.ts server/test/*.test.ts web/src/lib/*.test.ts",
     "typecheck": "tsc --noEmit",
     "test:contracts": "cargo test",
