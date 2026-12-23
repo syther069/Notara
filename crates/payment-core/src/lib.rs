@@ -1,0 +1,107 @@
+//! Notara's rules for confidential payments, as one deterministic function: JSON in, JSON out.
+//!
+//! The server does everything else: network calls, the provider's signature check, sessions, storage and wallets.
+//! Nothing here reads a clock, so the caller passes the time. Amounts are decimal strings and `u128`, never floats.
+//! An answer carries a fixed code, never a value from the request, so it is safe to log. Two exceptions carry data
+//! on purpose: a receipt view and the units of an amount the merchant typed.
+
+mod quote;
+mod receipt;
+mod settlement;
+mod units;
+mod withdrawal;
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+/// Version of the request and answer format. Any other version is refused.
+pub const VERSION: u64 = 1;
+
+/// Why a request was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    BadRequest,
+    UnsupportedVersion,
+    Malformed,
+    BadSignature,
+    RouteMismatch,
+    RouteNotAllowed,
+    ModeMismatch,
+    UnexpectedField,
+    UnexpectedDeposit,
+    Stale,
+    UnsafeAmount,
+    TooExpensive,
+    IntentMismatch,
+    BadDestination,
+    BadAmount,
+    NotAllowed,
+}
+
+impl Refusal {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::BadRequest => "bad_request",
+            Self::UnsupportedVersion => "unsupported_version",
+            Self::Malformed => "malformed",
+            Self::BadSignature => "bad_signature",
+            Self::RouteMismatch => "route_mismatch",
+            Self::RouteNotAllowed => "route_not_allowed",
+            Self::ModeMismatch => "mode_mismatch",
+            Self::UnexpectedField => "unexpected_field",
+            Self::UnexpectedDeposit => "unexpected_deposit",
+            Self::Stale => "stale",
+            Self::UnsafeAmount => "unsafe_amount",
+            Self::TooExpensive => "too_expensive",
+            Self::IntentMismatch => "intent_mismatch",
+            Self::BadDestination => "bad_destination",
+            Self::BadAmount => "bad_amount",
+            Self::NotAllowed => "not_allowed",
+        }
+    }
+}
+
+/// Fails with `why` unless `ok`.
+pub(crate) fn need(ok: bool, why: Refusal) -> Result<(), Refusal> {
+    if ok {
+        Ok(())
+    } else {
+        Err(why)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+enum Request {
+    Quote(quote::QuoteCheck),
+    WithdrawalInput(withdrawal::Input),
+    WithdrawalIntent(withdrawal::IntentCheck),
+    Settle(settlement::Step),
+    Receipt(receipt::View),
+}
+
+fn answer(request: &str) -> Result<Value, Refusal> {
+    let mut body: Value = serde_json::from_str(request).map_err(|_| Refusal::BadRequest)?;
+    let version = body.as_object_mut().and_then(|o| o.remove("v"));
+    need(
+        version.and_then(|v| v.as_u64()) == Some(VERSION),
+        Refusal::UnsupportedVersion,
+    )?;
+    match serde_json::from_value(body).map_err(|_| Refusal::BadRequest)? {
+        Request::Quote(r) => r.check().map(|()| Value::Null),
+        Request::WithdrawalInput(r) => r.check().map(|units| json!(units.to_string())),
+        Request::WithdrawalIntent(r) => r.check().map(|()| Value::Null),
+        Request::Settle(r) => r.next().map(|d| json!(d)),
+        Request::Receipt(r) => r.fields().map(|f| json!(f)),
+    }
+}
+
+/// Answers one request. Always returns valid JSON: `{"v":1,"ok":true,"result":…}` or `{"v":1,"ok":false,"code":"…"}`.
+pub fn decide(request: &str) -> String {
+    match answer(request) {
+        Ok(Value::Null) => json!({ "v": VERSION, "ok": true }),
+        Ok(result) => json!({ "v": VERSION, "ok": true, "result": result }),
+        Err(why) => json!({ "v": VERSION, "ok": false, "code": why.code() }),
+    }
+    .to_string()
+}

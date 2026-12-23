@@ -7,7 +7,7 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 | Item | Current state |
 |---|---|
 | Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access` in draft PR #3. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
-| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. Do not tag `alpha.2` before that merge. |
+| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. In parallel, CP-02.3 continues on `cp-02-payment-core`, which is stacked on the CP-01 branch. Do not tag `alpha.2` before that merge. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -25,7 +25,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 |---|---|---|---|---|---|
 | CP-00 | [x] Baseline | [x] CI | [x] Terms | Matrix and integrated CI passed | [#1](https://github.com/syther069/Notara/pull/1) / `e8f1d2a` / `notara-payments-v0.1.0-alpha.1` |
 | CP-01 | [x] Adapter (live quotes pending) | [x] Wallet (real sign-in pending) | [x] Exit path (signer and recovery pending) | Open, see exit checks | [#2](https://github.com/syther069/Notara/pull/2) holds step 1 only / `9309fc5` / — |
-| CP-02 | [ ] Types | [ ] Rules | [ ] WASM | Pending | — |
+| CP-02 | [x] Types | [x] Rules | [ ] WASM | In progress, no PR yet | — |
 | CP-03 | [ ] Private tables | [ ] Auth | [ ] Views | Pending | — |
 | CP-04 | [ ] Policy | [ ] Quote | [ ] BSC | Pending | — |
 | CP-05 | [ ] Polling | [ ] Reconcile | [ ] Receipt | Pending | — |
@@ -126,7 +126,20 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 3. Run the app with `NOTARA_CONFIDENTIAL=1` and `ONECLICK_JWT` set, open `/private`, sign in, read the balance, sign out, sign in again and compare. Then switch accounts and confirm the first balance is gone. Registering a key is a separate paid transaction and the owner's decision.
 4. On the same page, review a withdrawal and press "Test signing". Then sign in at near.com with the same wallet and confirm it shows the same private balance.
 
-- First CP-02 test. The Rust core must give the same answer as `checkWithdrawalIntent` and `checkDryQuote` on the vectors in their test files.
+
+## CP-02 · Rust payment core
+
+- Branch `cp-02-payment-core`, stacked on CP-01 at `af6c678` by owner decision on 23 December 2026, because the CP-01 exit checks are still open. Open its PR only after PR #3 is merged. A bad visibility result would change what the product promises, not these amount and route rules.
+- **Nothing in the app calls the crate yet.** The TypeScript rules still decide until CP-02.3 replaces them.
+- `crates/payment-core` is one function, `decide(json) -> json`, with version 1 of the request format. It has no I/O and no clock. Dependencies are `serde`, `serde_json` and `sha3`, all already in the lockfile. Every refusal is a fixed code. Unknown fields, values and versions are refused.
+- Operations. `quote` matches a provider reply, and for `purpose: "pay"` also requires the one allowed deposit or withdrawal route, 200 USDC at most for a deposit and the client's maximum input. `withdrawalInput` reads what a merchant typed. `withdrawalIntent` checks the text to sign. `settle` applies one piece of evidence to an attempt. `receipt` returns the fields a viewer may see.
+- `signatureVerified` comes from the adapter, because that check needs the provider's SDK. The adapter must pass the real result.
+- Settlement. An invoice is paid once, only on complete matching evidence with one deposit from the bound payer before the deadline. Missing evidence holds the attempt. Contradictions go to a person and never settle by themselves. The server must save each decision in one transaction, and CP-05 still needs a unique constraint on the deposit reference across invoices.
+- `vectors.json` holds 223 shared cases. Expected answers for the `quote:` and `intent:` cases came from the TypeScript rules, except `intent: a fraction of a millisecond too late`. The rest were written by hand. CP-02.3 runs the same file through the WASM build and the packaged function.
+- One intended difference from TypeScript. Extra spaces in the text to sign are accepted, because the Rust types refuse repeated keys directly. Deadlines must be UTC with a `Z`.
+- Not included. Live quotes with a deposit address are refused until CP-04.
+- Evidence. 11 native tests, including all 720 orders of a normal payment and every state reachable from a set of 66 events. Each of 85 broken rules made a test fail. Both contract builds are byte for byte the same with and without the new workspace member.
+- First CP-02.3 test. A missing or wrong WASM file must turn confidential actions off while `/v1/health` and public links still work.
 
 ## Evidence carried forward
 

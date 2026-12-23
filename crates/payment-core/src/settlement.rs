@@ -1,0 +1,585 @@
+//! What one more piece of evidence does to a payment attempt.
+//!
+//! The rules that matter most: an invoice is paid at most once, never without complete matching evidence, and a paid
+//! invoice stays paid. Anything contradictory goes to a person. The server must save the answer in one transaction.
+
+use crate::units::{base_units, is_evm_address, Asset};
+use crate::{need, Refusal};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum State {
+    /// No deposit seen.
+    Awaiting,
+    /// Less than the required amount arrived.
+    Incomplete,
+    Processing,
+    /// The last answer proves nothing. A later clear answer can still resolve it.
+    Unclear,
+    /// Evidence contradicts itself. Only a person can resolve it.
+    Review,
+    Settled,
+    Refunded,
+    Failed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Reason {
+    Updated,
+    /// Old or repeated news.
+    Unchanged,
+    NoAnswer,
+    MissingEvidence,
+    EvidenceMismatch,
+    LateDeposit,
+    DuplicateDeposit,
+    Conflict,
+}
+
+/// The attempt as quoted. Its route is always BSC USDT to private NEAR USDC, basic mode.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Attempt {
+    deposit_address: String,
+    #[serde(default)]
+    deposit_memo: Option<String>,
+    merchant: String,
+    payer: String,
+    amount_out: String,
+    deadline: u64,
+}
+
+/// Where the attempt stands, as last saved.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Standing {
+    pub state: State,
+    /// When the newest evidence was read.
+    pub last_at: u64,
+    pub deposit_seen: bool,
+    /// The deposit transaction that paid this invoice.
+    pub settled_by: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Deposit {
+    tx: String,
+    sender: String,
+    at: u64,
+}
+
+/// What the provider and the chain say. A field nobody could read stays empty, and empty never counts as a match.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+struct Details {
+    deposit_address: Option<String>,
+    deposit_memo: Option<String>,
+    origin_asset: Option<String>,
+    destination_asset: Option<String>,
+    recipient: Option<String>,
+    recipient_type: Option<String>,
+    confidentiality: Option<String>,
+    amount_out: Option<String>,
+    deposits: Option<Vec<Deposit>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Evidence {
+    at: u64,
+    /// The provider's own word. An unknown one, or "UNAVAILABLE" for no answer, proves nothing.
+    status: String,
+    #[serde(default)]
+    details: Details,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Step {
+    now: u64,
+    attempt: Attempt,
+    standing: Standing,
+    evidence: Evidence,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Decision {
+    pub standing: Standing,
+    /// True exactly once: on the step that pays the invoice.
+    pub settle: bool,
+    /// Whether deposit instructions may be shown now.
+    pub can_pay: bool,
+    /// A person must look at this.
+    pub escalate: bool,
+    pub reason: Reason,
+}
+
+impl Attempt {
+    /// Compares every field that is present. Returns whether all of them were.
+    fn matches(&self, d: &Details) -> Result<bool, Reason> {
+        let mut complete = true;
+        for (got, want) in [
+            (&d.deposit_address, self.deposit_address.as_str()),
+            (&d.origin_asset, Asset::BscUsdt.id()),
+            (&d.destination_asset, Asset::NearUsdc.id()),
+            (&d.recipient, self.merchant.as_str()),
+            (&d.recipient_type, "CONFIDENTIAL_INTENTS"),
+            (&d.confidentiality, "basic"),
+            (&d.amount_out, self.amount_out.as_str()),
+        ] {
+            match got {
+                Some(got) if got != want => return Err(Reason::EvidenceMismatch),
+                Some(_) => {}
+                None => complete = false,
+            }
+        }
+        match (&d.deposit_memo, &self.deposit_memo) {
+            (Some(got), want) if Some(got) != want.as_ref() => {
+                return Err(Reason::EvidenceMismatch)
+            }
+            (None, Some(_)) => complete = false,
+            _ => {}
+        }
+        let deposits = d.deposits.as_deref().unwrap_or_default();
+        for deposit in deposits {
+            if !deposit.sender.eq_ignore_ascii_case(&self.payer) {
+                return Err(Reason::EvidenceMismatch);
+            }
+            if deposit.at > self.deadline {
+                return Err(Reason::LateDeposit);
+            }
+        }
+        match deposits {
+            [] => Ok(false),
+            [one] => Ok(complete && !one.tx.is_empty()),
+            _ => Err(Reason::DuplicateDeposit),
+        }
+    }
+}
+
+impl Step {
+    pub fn next(self) -> Result<Decision, Refusal> {
+        let Step {
+            now,
+            attempt,
+            standing,
+            evidence,
+        } = self;
+        need(
+            evidence.at <= now
+                && standing.last_at <= now
+                && base_units(&attempt.amount_out).is_some()
+                && is_evm_address(&attempt.payer)
+                && !attempt.merchant.is_empty()
+                && !attempt.deposit_address.is_empty()
+                && (standing.state == State::Settled) == standing.settled_by.is_some(),
+            Refusal::BadRequest,
+        )?;
+        let newer = evidence.at > standing.last_at;
+        let (state, reason) = judge(&attempt, &standing, &evidence, newer);
+        let settle = state == State::Settled && standing.state != State::Settled;
+        let settled_by = if settle {
+            evidence
+                .details
+                .deposits
+                .and_then(|d| d.into_iter().next())
+                .map(|d| d.tx)
+        } else {
+            standing.settled_by
+        };
+        let moved = !matches!(evidence.status.as_str(), "PENDING_DEPOSIT" | "UNAVAILABLE")
+            && is_known(&evidence.status);
+        let next = Standing {
+            state,
+            last_at: standing.last_at.max(evidence.at),
+            deposit_seen: standing.deposit_seen || moved,
+            settled_by,
+        };
+        Ok(Decision {
+            settle,
+            can_pay: state == State::Awaiting && !next.deposit_seen && now < attempt.deadline,
+            escalate: state == State::Review
+                || matches!(
+                    reason,
+                    Reason::EvidenceMismatch
+                        | Reason::LateDeposit
+                        | Reason::DuplicateDeposit
+                        | Reason::Conflict
+                ),
+            reason,
+            standing: next,
+        })
+    }
+}
+
+fn is_known(status: &str) -> bool {
+    [
+        "PENDING_DEPOSIT",
+        "KNOWN_DEPOSIT_TX",
+        "PROCESSING",
+        "INCOMPLETE_DEPOSIT",
+        "SUCCESS",
+        "REFUNDED",
+        "FAILED",
+    ]
+    .contains(&status)
+}
+
+fn judge(a: &Attempt, s: &Standing, e: &Evidence, newer: bool) -> (State, Reason) {
+    use State::*;
+    let status = e.status.as_str();
+    let matched = a.matches(&e.details);
+
+    match s.state {
+        // Paid stays paid. A second deposit or a contradiction is for a person, never a second credit.
+        Settled => {
+            let other_tx = e
+                .details
+                .deposits
+                .iter()
+                .flatten()
+                .any(|d| Some(&d.tx) != s.settled_by.as_ref());
+            return match matched {
+                _ if other_tx => (Settled, Reason::DuplicateDeposit),
+                Err(why) => (Settled, why),
+                Ok(_) if status == "REFUNDED" || status == "FAILED" => (Settled, Reason::Conflict),
+                Ok(_) => (Settled, Reason::Unchanged),
+            };
+        }
+        Review => return (Review, Reason::Unchanged),
+        Refunded | Failed => {
+            let same = (s.state == Refunded) == (status == "REFUNDED")
+                && (s.state == Failed) == (status == "FAILED");
+            return match status {
+                _ if !is_known(status) => (s.state, Reason::NoAnswer),
+                _ if same => (s.state, Reason::Unchanged),
+                // Final answers count whenever they arrive. Progress reports only if they are news.
+                "SUCCESS" | "REFUNDED" | "FAILED" => (Review, Reason::Conflict),
+                _ if newer => (Review, Reason::Conflict),
+                _ => (s.state, Reason::Unchanged),
+            };
+        }
+        Awaiting | Incomplete | Processing | Unclear => {}
+    }
+
+    let complete = match matched {
+        Ok(complete) => complete,
+        Err(why) => return (Review, why),
+    };
+    match status {
+        "SUCCESS" if complete => return (Settled, Reason::Updated),
+        "SUCCESS" => return (Unclear, Reason::MissingEvidence),
+        // These allow a new attempt, so they must at least name this one.
+        "REFUNDED" | "FAILED" if e.details.deposit_address.is_none() => {
+            return (Unclear, Reason::MissingEvidence)
+        }
+        "REFUNDED" => return (Refunded, Reason::Updated),
+        "FAILED" => return (Failed, Reason::Updated),
+        _ => {}
+    }
+    if !newer {
+        return (s.state, Reason::Unchanged);
+    }
+    match status {
+        "PENDING_DEPOSIT" if s.deposit_seen => (Unclear, Reason::Conflict),
+        "PENDING_DEPOSIT" => (Awaiting, Reason::Updated),
+        "KNOWN_DEPOSIT_TX" | "PROCESSING" => (Processing, Reason::Updated),
+        "INCOMPLETE_DEPOSIT" => (Incomplete, Reason::Updated),
+        _ => (Unclear, Reason::NoAnswer),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::{HashMap, HashSet};
+
+    const T: u64 = 1_798_113_600_000;
+
+    fn attempt() -> Attempt {
+        Attempt {
+            deposit_address: "0xdeposit".into(),
+            deposit_memo: None,
+            merchant: "merchant.example.near".into(),
+            payer: "0x1111111111111111111111111111111111111111".into(),
+            amount_out: "10000000".into(),
+            deadline: T + 1_000,
+        }
+    }
+    fn full(tx: &str) -> Details {
+        let a = attempt();
+        Details {
+            deposit_address: Some(a.deposit_address),
+            deposit_memo: None,
+            origin_asset: Some(Asset::BscUsdt.id().into()),
+            destination_asset: Some(Asset::NearUsdc.id().into()),
+            recipient: Some(a.merchant),
+            recipient_type: Some("CONFIDENTIAL_INTENTS".into()),
+            confidentiality: Some("basic".into()),
+            amount_out: Some(a.amount_out),
+            deposits: Some(vec![Deposit {
+                tx: tx.into(),
+                sender: a.payer,
+                at: T + 10,
+            }]),
+        }
+    }
+    fn start() -> Standing {
+        Standing {
+            state: State::Awaiting,
+            last_at: 0,
+            deposit_seen: false,
+            settled_by: None,
+        }
+    }
+    fn evidence(at: u64, status: &str, details: Details) -> Evidence {
+        Evidence {
+            at: T + at,
+            status: status.into(),
+            details,
+        }
+    }
+    fn step(standing: &Standing, evidence: &Evidence) -> Decision {
+        Step {
+            now: T + 500,
+            attempt: attempt(),
+            standing: standing.clone(),
+            evidence: evidence.clone(),
+        }
+        .next()
+        .unwrap()
+    }
+    fn change(edit: impl Fn(&mut Details)) -> Details {
+        let mut d = full("tx1");
+        edit(&mut d);
+        d
+    }
+
+    #[test]
+    fn pays_once_on_complete_evidence() {
+        let ok = evidence(5, "SUCCESS", full("tx1"));
+        let paid = step(&start(), &ok);
+        assert!(paid.settle && !paid.escalate && !paid.can_pay);
+        assert_eq!(paid.standing.settled_by.as_deref(), Some("tx1"));
+        let again = step(&paid.standing, &ok);
+        assert!(!again.settle && !again.escalate);
+        let second = step(&paid.standing, &evidence(6, "SUCCESS", full("tx2")));
+        assert!(!second.settle && second.escalate);
+        assert_eq!(second.standing.settled_by.as_deref(), Some("tx1"));
+    }
+
+    #[test]
+    fn every_missing_field_holds_and_every_wrong_field_goes_to_a_person() {
+        type Edit = fn(&mut Details);
+        let missing: [Edit; 9] = [
+            |d| d.deposit_address = None,
+            |d| d.origin_asset = None,
+            |d| d.destination_asset = None,
+            |d| d.recipient = None,
+            |d| d.recipient_type = None,
+            |d| d.confidentiality = None,
+            |d| d.amount_out = None,
+            |d| d.deposits = None,
+            |d| d.deposits = Some(vec![]),
+        ];
+        for (i, edit) in missing.into_iter().enumerate() {
+            let r = step(&start(), &evidence(5, "SUCCESS", change(edit)));
+            assert_eq!(
+                (r.standing.state, r.settle, r.reason),
+                (State::Unclear, false, Reason::MissingEvidence),
+                "{i}"
+            );
+        }
+        let wrong: [(Edit, Reason); 12] = [
+            (
+                |d| d.deposit_address = Some("0xother".into()),
+                Reason::EvidenceMismatch,
+            ),
+            (
+                |d| d.deposit_memo = Some("x".into()),
+                Reason::EvidenceMismatch,
+            ),
+            (
+                |d| d.origin_asset = Some(Asset::NearUsdc.id().into()),
+                Reason::EvidenceMismatch,
+            ),
+            (
+                |d| d.destination_asset = Some("nep141:x".into()),
+                Reason::EvidenceMismatch,
+            ),
+            (
+                |d| d.recipient = Some("other.near".into()),
+                Reason::EvidenceMismatch,
+            ),
+            (
+                |d| d.recipient_type = Some("DESTINATION_CHAIN".into()),
+                Reason::EvidenceMismatch,
+            ),
+            (
+                |d| d.confidentiality = Some("public".into()),
+                Reason::EvidenceMismatch,
+            ),
+            (
+                |d| d.amount_out = Some("9999999".into()),
+                Reason::EvidenceMismatch,
+            ),
+            (
+                |d| d.amount_out = Some("10000001".into()),
+                Reason::EvidenceMismatch,
+            ),
+            (
+                |d| {
+                    d.deposits.as_mut().unwrap()[0].sender =
+                        "0x2222222222222222222222222222222222222222".into()
+                },
+                Reason::EvidenceMismatch,
+            ),
+            (
+                |d| d.deposits.as_mut().unwrap()[0].at = T + 1_001,
+                Reason::LateDeposit,
+            ),
+            (
+                |d| {
+                    let one = d.deposits.as_ref().unwrap()[0].clone();
+                    d.deposits.as_mut().unwrap().push(one)
+                },
+                Reason::DuplicateDeposit,
+            ),
+        ];
+        for (i, (edit, why)) in wrong.into_iter().enumerate() {
+            let r = step(&start(), &evidence(5, "SUCCESS", change(edit)));
+            assert_eq!(
+                (r.standing.state, r.settle, r.escalate, r.reason),
+                (State::Review, false, true, why),
+                "{i}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_expired_attempt_shows_no_instructions_but_still_accepts_an_earlier_deposit() {
+        let mut s = Step {
+            now: T + 999,
+            attempt: attempt(),
+            standing: start(),
+            evidence: evidence(1, "PENDING_DEPOSIT", Details::default()),
+        };
+        assert!(s.clone().next().unwrap().can_pay);
+        s.now = T + 1_000;
+        assert!(!s.clone().next().unwrap().can_pay);
+        s.now = T + 9_000;
+        s.evidence = evidence(8_000, "SUCCESS", full("tx1"));
+        assert!(s.next().unwrap().settle);
+    }
+
+    #[test]
+    fn normal_news_ends_paid_in_any_order() {
+        let news = [
+            evidence(1, "PENDING_DEPOSIT", Details::default()),
+            evidence(2, "KNOWN_DEPOSIT_TX", Details::default()),
+            evidence(3, "UNAVAILABLE", Details::default()),
+            evidence(4, "PROCESSING", Details::default()),
+            evidence(5, "SUCCESS", full("tx1")),
+            evidence(6, "UNAVAILABLE", Details::default()),
+        ];
+        fn orders(rest: Vec<usize>, done: Vec<usize>, out: &mut Vec<Vec<usize>>) {
+            if rest.is_empty() {
+                out.push(done);
+                return;
+            }
+            for i in 0..rest.len() {
+                let (mut rest, mut done) = (rest.clone(), done.clone());
+                done.push(rest.remove(i));
+                orders(rest, done, out);
+            }
+        }
+        let mut all = Vec::new();
+        orders((0..news.len()).collect(), vec![], &mut all);
+        assert_eq!(all.len(), 720);
+        for order in all {
+            let (mut s, mut paid) = (start(), 0);
+            for &i in &order {
+                let d = step(&s, &news[i]);
+                assert!(!d.escalate, "{order:?}");
+                paid += d.settle as u32;
+                s = d.standing;
+            }
+            assert_eq!((s.state, paid), (State::Settled, 1), "{order:?}");
+        }
+    }
+
+    /// Walks every state the rules can reach from any mix, order and repetition of these events.
+    #[test]
+    fn no_sequence_of_events_can_pay_twice_or_undo_a_payment() {
+        let partial = || Details {
+            deposit_address: Some(attempt().deposit_address),
+            ..Details::default()
+        };
+        let mut events = Vec::new();
+        for at in [1, 2, 3] {
+            for status in [
+                "PENDING_DEPOSIT",
+                "KNOWN_DEPOSIT_TX",
+                "PROCESSING",
+                "INCOMPLETE_DEPOSIT",
+                "SUCCESS",
+                "REFUNDED",
+                "FAILED",
+                "UNAVAILABLE",
+                "success",
+            ] {
+                events.push(evidence(at, status, Details::default()));
+                events.push(evidence(at, status, partial()));
+            }
+            events.push(evidence(at, "SUCCESS", full("tx1")));
+            events.push(evidence(at, "SUCCESS", full("tx2")));
+            events.push(evidence(
+                at,
+                "SUCCESS",
+                change(|d| d.amount_out = Some("1".into())),
+            ));
+            events.push(evidence(at, "REFUNDED", full("tx1")));
+        }
+        let (mut seen, mut todo) = (HashSet::from([start()]), vec![start()]);
+        let mut reached: HashMap<State, u32> = HashMap::new();
+        while let Some(s) = todo.pop() {
+            *reached.entry(s.state).or_default() += 1;
+            for e in &events {
+                let d = step(&s, e);
+                let n = &d.standing;
+                assert!(n.last_at >= s.last_at && n.deposit_seen >= s.deposit_seen);
+                assert!(!d.can_pay || !n.deposit_seen, "{s:?} {e:?}");
+                if d.settle {
+                    assert!(e.status == "SUCCESS" && s.settled_by.is_none());
+                    assert_eq!(attempt().matches(&e.details), Ok(true));
+                    assert!(![State::Refunded, State::Failed, State::Review].contains(&s.state));
+                }
+                if s.state == State::Settled {
+                    assert_eq!(
+                        (n.state, &n.settled_by, d.settle),
+                        (s.state, &s.settled_by, false)
+                    );
+                }
+                if s.state == State::Review {
+                    assert!(n.state == State::Review && d.escalate);
+                }
+                assert_eq!(n.state == State::Settled, n.settled_by.is_some());
+                // The same news twice changes nothing more.
+                let twice = step(n, e);
+                assert_eq!(
+                    (&twice.standing.state, twice.settle),
+                    (&n.state, false),
+                    "{s:?} {e:?}"
+                );
+                if seen.insert(n.clone()) {
+                    todo.push(n.clone());
+                }
+            }
+        }
+        assert_eq!(reached.len(), 8, "every state is reachable: {reached:?}");
+    }
+}
