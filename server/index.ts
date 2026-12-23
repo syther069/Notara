@@ -27,8 +27,8 @@ import { llmConfigured } from "../agent/src/agent.ts";
 import { LOCAL_ONLY, refuseReason, runOnce } from "./guard.ts";
 import { confidentialAccess } from "./confidential.ts";
 import { OneClickError } from "./oneclick.ts";
-import { privateSessions, SessionError, signedData } from "./private-session.ts";
-import { previewWithdrawal, PRIVATE_VERIFIER, WithdrawalError } from "./withdrawal.ts";
+import { privateSessions, SessionError } from "./private-session.ts";
+import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
 import { fetchTx, receivedInTx } from "./nearpay.ts";
 import {
@@ -529,12 +529,13 @@ async function privateSession(req: IncomingMessage, res: ServerResponse, step: s
     if (step === "/balance") return send(res, 200, await sessions.balance(id, b.account));
     if (step === "/withdrawal") {
       const { account, available } = await sessions.balance(id, b.account);
-      return send(res, 200, await previewWithdrawal({ account, available, destination: b.destination, amount: b.amount }, { partnerKey: process.env.ONECLICK_JWT }));
+      const preview = await previewWithdrawal({ account, available, destination: b.destination, amount: b.amount }, { partnerKey: process.env.ONECLICK_JWT });
+      sessions.rehearse(id, account, preview.request);
+      return send(res, 200, preview);
     }
     if (step === "/withdrawal/test") {
-      // Only answers whether the wallet can sign this format. The signature is dropped here and never sent on.
-      await sessions.balance(id, b.account);
-      signedData({ message: String(b.message), nonce: String(b.nonce), recipient: PRIVATE_VERIFIER }, { publicKey: b.publicKey, signature: b.signature });
+      // Only answers whether this merchant's wallet signed the test it was shown. Nothing is sent on.
+      sessions.checkRehearsal(id, b.account, { publicKey: b.publicKey, signature: b.signature });
       return send(res, 200, { ok: true });
     }
     if (step === "/end") {
@@ -543,10 +544,8 @@ async function privateSession(req: IncomingMessage, res: ServerResponse, step: s
       return send(res, 200, {});
     }
   } catch (e) {
-    if (e instanceof SessionError) {
-      if (e.code === "signed_out") cookie("", 0);
-      return send(res, e.status, { error: e.message, code: e.code });
-    }
+    // The cookie stays: another tab may have replaced it by now, and an ended id opens nothing.
+    if (e instanceof SessionError) return send(res, e.status, { error: e.message, code: e.code });
     if (e instanceof WithdrawalError) return send(res, 400, { error: e.message, code: e.code });
     if (e instanceof OneClickError) return send(res, 502, { error: "NEAR Intents couldn't answer that. Try again in a minute.", code: e.code });
     throw e;

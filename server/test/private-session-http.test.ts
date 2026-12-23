@@ -78,17 +78,17 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   // The rehearsal needs the session, refuses bad input in plain words and only says whether a signature is good.
   const bad = await post("/withdrawal", { account: "alice.near", destination: "0x1", amount: "1" }, { cookie });
   assert.deepEqual([bad.status, bad.json.code], [400, "bad_destination"]);
-  const text = { message: "{}", nonce: Buffer.alloc(32, 1).toString("base64") };
-  const signature = Buffer.from(key.sign(signedText({ message: text.message, nonce: Buffer.alloc(32, 1), recipient: "intents.far" })).signature).toString("base64");
-  const answer = { account: "alice.near", ...text, publicKey: key.getPublicKey().toString(), signature };
-  assert.deepEqual((await post("/withdrawal/test", answer, { cookie })).json, { ok: true });
-  assert.equal((await post("/withdrawal/test", { ...answer, message: "{ }" }, { cookie })).json.code, "bad_signature");
+  const answer = { account: "alice.near", ...second.answer };
+  const unasked = await post("/withdrawal/test", answer, { cookie });
+  assert.deepEqual([unasked.status, unasked.json.code], [400, "challenge_expired"], "no test was issued");
   for (const path of ["/withdrawal", "/withdrawal/test"]) assert.equal((await post(path, answer)).status, 401);
 
   assert.equal((await post("/balance", { account: "alice.near" }, { cookie, origin: "https://evil.example" })).status, 403);
   assert.equal((await post("/balance", { account: "alice.near" })).status, 401);
-  assert.equal((await post("/end", {}, { cookie })).status, 200);
+  const ended = await post("/end", {}, { cookie });
+  assert.equal(ended.status, 200);
+  assert.match(ended.cookie, /Max-Age=0/);
   const after = await post("/balance", { account: "alice.near" }, { cookie });
   assert.deepEqual([after.status, after.json.code], [401, "signed_out"]);
-  assert.match(after.cookie, /Max-Age=0/);
+  assert.equal(after.cookie, "", "a late refusal must not clear a newer sign-in's cookie");
 });

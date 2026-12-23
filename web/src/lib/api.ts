@@ -211,7 +211,7 @@ export const api = {
   privateBalance: (account: string) => post<{ account: string; asset: string; available: string }>("/api/confidential/session/balance", { account }),
   /** Real dry-run terms and a simulated payload. Nothing is submitted. */
   privateWithdrawal: (b: { account: string; destination: string; amount: string }) => post<WithdrawalPreview>("/api/confidential/session/withdrawal", b),
-  privateWithdrawalTest: (b: { account: string; message: string; nonce: string; publicKey: string; signature: string }) => post<{ ok: true }>("/api/confidential/session/withdrawal/test", b),
+  privateWithdrawalTest: (b: { account: string; publicKey: string; signature: string }) => post<{ ok: true }>("/api/confidential/session/withdrawal/test", b),
   privateEnd: () => post<object>("/api/confidential/session/end", {}),
   health: () => req<{ ok: boolean; deployed: boolean; agentMode: string; signerPublicKey: string | null }>("/v1/health"),
   check: (b: { network: string; recipient: string; amountDecimal: string; asset?: string }) => post<CheckResponse>("/v1/check", b),

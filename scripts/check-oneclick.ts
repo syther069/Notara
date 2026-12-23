@@ -36,17 +36,37 @@ if (process.argv.includes("--visibility")) {
   const { partnerKey, merchant, payer } = settings();
   const { route } = dryCases({ merchant, payer, deadline: new Date(Date.now() + 10 * 60_000).toISOString() }).find((c) => c.name === "5 basic merchant credit")!;
   const live = (await call("/quote", { method: "POST", body: JSON.stringify({ ...route, dry: false }) }, { partnerKey })) as any;
-  if (!live?.quote?.depositAddress) throw new Error("No usable quote came back");
+  const { deadline: _, ...terms } = route;
+  if (!live?.quote?.depositAddress || !Object.entries({ ...terms, dry: false }).every(([k, v]) => live.quoteRequest?.[k] === v)) throw new Error("INCONCLUSIVE: the provider didn't quote the confidential route we asked for");
   const path = `/status?${new URLSearchParams({ depositAddress: live.quote.depositAddress, ...(live.quote.depositMemo ? { depositMemo: live.quote.depositMemo } : {}) })}`;
-  for (const [who, opts] of [["a stranger with no key", {}], ["any partner key", { partnerKey }]] as const) {
-    const reply = (await call(path, {}, opts).catch((e) => e)) as any;
-    if (reply instanceof Error) {
-      console.log(`${who}: refused (${(reply as { code?: string }).code ?? "unknown"})`);
+  const amounts = ["amountIn", "amountInFormatted", "minAmountIn", "amountOut", "amountOutFormatted", "minAmountOut"].map((k) => String(live.quote[k])).concat(route.amount);
+  const secrets: Record<string, (v: string) => boolean> = {
+    "merchant account": (v) => v.includes(merchant),
+    "payer address": (v) => v.toLowerCase().includes(payer.toLowerCase()),
+    "exact amount": (v) => amounts.includes(v),
+    "private destination": (v) => v.includes("CONFIDENTIAL_INTENTS"),
+  };
+  const leaves = (v: unknown, at: string): [string, string][] =>
+    v === null || v === undefined || v === "" ? [] : typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => leaves(x, at ? `${at}.${k}` : k)) : [[at, String(v)]];
+  for (const [who, opts] of [["a stranger with no key", {}], ["our partner key", { partnerKey }]] as const) {
+    let reply: any;
+    try {
+      reply = await call(path, {}, opts);
+      if (typeof reply?.status !== "string") throw new Error();
+    } catch (e) {
+      const code = (e as { code?: string }).code ?? "malformed";
+      // Only a refused credential shows that access is closed. An outage or an unknown address shows nothing.
+      if (code !== "unauthorized") process.exitCode = 1;
+      console.log(code === "unauthorized" ? `${who}: access refused` : `${who}: INCONCLUSIVE (${code}), run this again`);
       continue;
     }
-    const text = JSON.stringify(reply);
-    const sees = { status: !!reply?.status, "merchant account": text.includes(merchant), "payer address": text.toLowerCase().includes(payer.toLowerCase()), "exact amount": text.includes(`"${route.amount}"`), "private destination": text.includes("CONFIDENTIAL_INTENTS") };
-    console.log(`${who} can see: ${Object.entries(sees).map(([k, v]) => `${k} ${v ? "YES" : "no"}`).join(", ")}`);
+    const found = leaves(reply, "");
+    for (const [name, matches] of Object.entries(secrets)) {
+      const where = found.filter(([, v]) => matches(v)).map(([k]) => k);
+      console.log(`${who}, ${name}: ${where.length ? `YES in ${where.join(", ")}` : "not found"}`);
+    }
+    // Names only. A name here that suggests an account or amount needs a look, even if nothing above matched.
+    console.log(`${who}, fields with a value: ${found.map(([k]) => k).join(", ")}`);
   }
   console.log("Do not pay this quote. Repeat this check after a funded test, because visible fields can change once a payment arrives.");
 }

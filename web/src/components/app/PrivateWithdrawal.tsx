@@ -52,7 +52,7 @@ export function PrivateWithdrawal({ account }: { account: string }) {
         if (signer !== account) throw new Error(`Your wallet is now on ${signer}, not ${account}. Nothing was signed`);
         return p.request;
       });
-      await api.privateWithdrawalTest({ account, message: p.request.message, nonce: p.request.nonce, publicKey: s.publicKey, signature: s.signature });
+      await api.privateWithdrawalTest({ account, publicKey: s.publicKey, signature: s.signature });
       setSigned(true);
     });
 

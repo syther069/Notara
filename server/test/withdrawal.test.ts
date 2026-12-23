@@ -108,7 +108,7 @@ test("a quote for another destination, amount, asset or mode is refused, even if
     [{ destinationAsset: "nep141:other" }, "route_mismatch"], [{ refundTo: "other.near" }, "route_mismatch"], [{ confidentiality: "public" }, "mode_mismatch"], [{ appFees: [{ recipient: "x", fee: 1 }] }, "unexpected_field"],
   ];
   for (const [change, code] of changes) await assert.rejects(preview({}, (r) => Object.assign(r.quoteRequest, change)).run, { code });
-  await assert.rejects(preview({}, (r) => (r.quote.withdrawFee = "-1")).run, { code: "unsafe_amount" });
+  for (const fee of ["-1", 1]) await assert.rejects(preview({}, (r) => (r.quote.withdrawFee = fee)).run, { code: "unsafe_amount" });
 });
 
 test("bad addresses and amounts never reach the provider, and a short balance is reported", async () => {

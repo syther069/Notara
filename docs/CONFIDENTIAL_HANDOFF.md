@@ -6,8 +6,8 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access`, without a PR yet. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
-| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the CP-01 PR and its CodeRabbit review. Do not tag `alpha.2` before that merge. |
+| Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access` in draft PR #3. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
+| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then a clean CodeRabbit review of PR #3 on its final commit. Do not tag `alpha.2` before that merge. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -103,11 +103,22 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 - **Open privacy risk.** `/v0/status` answers without any key (a made-up address returned 404, not 401). Its schema includes the recipient and amounts, and a payment's deposit address is public on BSC. If confidential payments are not redacted there, a stranger can learn who was paid and how much. The docs do not say. NEAR also states that ordinary 1Click swap data [stays on its Explorer](https://docs.near-intents.org/changelog). The visibility check answers this for an unpaid quote. Repeat it in CP-07 after a funded payment.
 - 1Click has settled all swaps on the private shard since 27 October 2026. Private settlement alone is therefore not new. The distinct part of this project is crediting a private merchant balance and controlling who sees the invoice.
 
+## CP-01 · Review fixes
+
+CodeRabbit reviewed `ea28d2f` on PR #3 and all its findings were valid. The fixes are in the commit that adds this section.
+
+- Signing out, or starting a new sign-in, now cancels one the server is still checking. An ended session no longer clears the cookie, because another tab may have replaced it.
+- In the browser, every wallet account change ends the private session, not only the Disconnect button. A failed sign-out is shown and retried. A signature approved after the wallet changed is refused. Sign-in needs local storage, which records that a session exists. A page reload keeps the session.
+- The wallet test now passes only if the key that signed in also signed the exact text the server issued, once.
+- A withdrawal fee sent as a number is refused.
+- The visibility check confirms the quoted route, reports outages and unknown addresses as `INCONCLUSIVE` with a failing exit code, and lists the names of the fields a stranger can see.
+- The wallet changes were checked in a browser with a stub wallet. This repo has no automated web tests, so nothing in CI covers them.
+
 ## CP-01 · Exit checks
 
 All need the owner, a controlled mainnet account and a partner key set locally. None moves money. Record yes or no results here, never accounts or addresses. Set `ONECLICK_JWT`, `MERCHANT` and `PAYER` first.
 
-1. `npx tsx scripts/check-oneclick.ts --visibility` opens one real quote and does not pay it. If a stranger can see the merchant account or the exact amount, stop and redesign before CP-02.
+1. `npx tsx scripts/check-oneclick.ts --visibility` opens one real quote and does not pay it. If a stranger can see the merchant account or the exact amount, stop and redesign before CP-02. `INCONCLUSIVE` is not a pass. Read the listed field names too, because an amount in another format would not match.
 2. `npx tsx scripts/check-oneclick.ts --quotes` runs the seven dry groups. Groups 5 and 6 are the direct and return quotes this phase requires.
 3. Run the app with `NOTARA_CONFIDENTIAL=1` and `ONECLICK_JWT` set, open `/private`, sign in, read the balance, sign out, sign in again and compare. Then switch accounts and confirm the first balance is gone. Registering a key is a separate paid transaction and the owner's decision.
 4. On the same page, review a withdrawal and press "Test signing". Then sign in at near.com with the same wallet and confirm it shows the same private balance.

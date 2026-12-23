@@ -112,7 +112,7 @@ export async function previewWithdrawal(
   );
   // A dry quote's signature doesn't cover the fee, so at least make sure it is an amount.
   const withdrawFee = q.withdrawFee ?? null;
-  if (withdrawFee !== null && !/^\d{1,39}$/.test(withdrawFee)) throw new OneClickError("unsafe_amount");
+  if (withdrawFee !== null && !(typeof withdrawFee === "string" && /^\d{1,39}$/.test(withdrawFee))) throw new OneClickError("unsafe_amount");
 
   // Shaped like the provider's payload, but it pays the signer back and carries a salt no contract uses.
   const now = Date.now();

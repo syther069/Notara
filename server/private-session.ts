@@ -21,8 +21,8 @@ const MAX_CHALLENGES = 5_000;
 
 const PROBLEMS = {
   bad_account: [400, "Use a NEAR mainnet account"],
-  bad_signature: [400, "The wallet signature doesn't match this sign-in request"],
-  challenge_expired: [400, "This sign-in request has expired or was already used. Start again."],
+  bad_signature: [400, "The wallet signature doesn't match this request"],
+  challenge_expired: [400, "This signing request has expired or was already used. Start again."],
   key_not_registered: [409, "This wallet key isn't registered with NEAR Intents yet"],
   key_not_owned: [403, "This wallet key isn't a full-access key of that NEAR account"],
   signed_out: [401, "Sign in to see your private balance"],
@@ -98,6 +98,11 @@ export function signedData(c: LoginRequest, answer: { publicKey: unknown; signat
 
 interface Session {
   account: string;
+  /** The key that signed in, and the challenge it answered. */
+  publicKey: string;
+  from: string;
+  /** The withdrawal test this merchant was last shown. */
+  rehearsal?: LoginRequest;
   access: string;
   accessUntil: number;
   refresh: string;
@@ -116,6 +121,8 @@ export function privateSessions(deps: { fetch?: typeof fetch; chain?: Chain; now
   const now = deps.now ?? Date.now;
   const challenges = new Map<string, LoginRequest & { account: string; until: number }>();
   const sessions = new Map<string, Session>();
+  /** Sign-ins still waiting for the chain or the provider. */
+  const opening = new Set<string>();
 
   const sweep = () => {
     for (const map of [challenges, sessions]) for (const [id, v] of map) if (v.until <= now()) map.delete(id);
@@ -127,6 +134,19 @@ export function privateSessions(deps: { fetch?: typeof fetch; chain?: Chain; now
   const end = (id: string): never => {
     sessions.delete(id);
     throw new SessionError("signed_out");
+  };
+
+  /** Ends whatever this browser's cookie stands for, including a sign-in in progress or one whose new cookie hasn't arrived. */
+  const drop = (id: string) => {
+    challenges.delete(id);
+    opening.delete(id);
+    sessions.delete(id);
+    for (const [k, s] of sessions) if (s.from === id) sessions.delete(k);
+  };
+  const mine = (id: string | undefined, account: unknown): Session => {
+    const s = id ? sessions.get(id) : undefined;
+    if (!id || !s) throw new SessionError("signed_out");
+    return s.until <= now() || s.account !== account ? end(id) : s;
   };
 
   /** Concurrent reads share one refresh. The provider doesn't rotate the refresh token. */
@@ -145,7 +165,7 @@ export function privateSessions(deps: { fetch?: typeof fetch; chain?: Chain; now
   return {
     /** Starts a sign-in for this browser and ends the session it had. Returns the id for its cookie. */
     async challenge(account: unknown, previous?: string): Promise<LoginRequest & { id: string }> {
-      if (previous) sessions.delete(previous);
+      if (previous) drop(previous);
       if (!isAccount(account)) throw new SessionError("bad_account");
       const salt = await fromChain(chain.salt());
       sweep();
@@ -160,26 +180,32 @@ export function privateSessions(deps: { fetch?: typeof fetch; chain?: Chain; now
     async open(id: string | undefined, answer: { publicKey: unknown; signature: unknown }): Promise<{ id: string; account: string }> {
       const c = id ? challenges.get(id) : undefined;
       if (id) challenges.delete(id);
-      if (!c || c.until <= now()) throw new SessionError("challenge_expired");
+      if (!id || !c || c.until <= now()) throw new SessionError("challenge_expired");
       const signed = signedData({ message: c.message, nonce: c.nonce, recipient: c.recipient }, answer);
-      if (!(await fromChain(chain.registered(c.account, signed.public_key))))
-        throw new SessionError((await fromChain(chain.ownsKey(c.account, signed.public_key))) ? "key_not_registered" : "key_not_owned");
-      const r = (await post("/auth/authenticate", { signedData: signed })) as any;
-      if (!isToken(r?.accessToken) || !isToken(r.refreshToken) || !isSeconds(r.expiresIn) || !isSeconds(r.refreshExpiresIn)) throw new OneClickError("malformed");
-      const session = newId();
-      const t = now();
-      sessions.set(session, {
-        account: c.account, access: r.accessToken, accessUntil: t + r.expiresIn * 1000 - EARLY_MS,
-        refresh: r.refreshToken, until: t + Math.min(SESSION_MS, r.refreshExpiresIn * 1000),
-      });
-      return { id: session, account: c.account };
+      opening.add(id);
+      try {
+        if (!(await fromChain(chain.registered(c.account, signed.public_key))))
+          throw new SessionError((await fromChain(chain.ownsKey(c.account, signed.public_key))) ? "key_not_registered" : "key_not_owned");
+        const r = (await post("/auth/authenticate", { signedData: signed })) as any;
+        if (!isToken(r?.accessToken) || !isToken(r.refreshToken) || !isSeconds(r.expiresIn) || !isSeconds(r.refreshExpiresIn)) throw new OneClickError("malformed");
+        // The merchant may have signed out or started again while we waited.
+        if (!opening.has(id)) throw new SessionError("signed_out");
+        const session = newId();
+        const t = now();
+        sessions.set(session, {
+          account: c.account, publicKey: signed.public_key, from: id, access: r.accessToken, accessUntil: t + r.expiresIn * 1000 - EARLY_MS,
+          refresh: r.refreshToken, until: t + Math.min(SESSION_MS, r.refreshExpiresIn * 1000),
+        });
+        return { id: session, account: c.account };
+      } finally {
+        opening.delete(id);
+      }
     },
 
     /** The signed-in merchant's private USDC in base units. `account` is who the browser thinks is connected. */
     async balance(id: string | undefined, account: unknown): Promise<{ account: string; asset: string; available: string }> {
-      const s = id ? sessions.get(id) : undefined;
-      if (!id || !s) throw new SessionError("signed_out");
-      if (s.until <= now() || s.account !== account) return end(id);
+      const s = mine(id, account);
+      if (!id) throw new SessionError("signed_out");
       const read = () => get(`/account/balances?tokenIds=${encodeURIComponent(NEAR_USDC.assetId)}`, s.access);
       if (s.accessUntil <= now()) await refresh(id, s);
       const denied = (e: unknown) => e instanceof OneClickError && e.code === "unauthorized";
@@ -197,9 +223,23 @@ export function privateSessions(deps: { fetch?: typeof fetch; chain?: Chain; now
       return { account: s.account, asset: NEAR_USDC.assetId, available };
     },
 
+    /** Remembers the withdrawal test this merchant is being shown. A newer one replaces it. */
+    rehearse(id: string | undefined, account: unknown, request: LoginRequest): void {
+      mine(id, account).rehearsal = request;
+    },
+
+    /** Passes only if the key that signed in also signed the exact test shown here. One attempt. The signature isn't kept. */
+    checkRehearsal(id: string | undefined, account: unknown, answer: { publicKey: unknown; signature: unknown }): void {
+      const s = mine(id, account);
+      const shown = s.rehearsal;
+      s.rehearsal = undefined;
+      if (!shown) throw new SessionError("challenge_expired");
+      if (signedData(shown, answer).public_key !== s.publicKey) throw new SessionError("bad_signature");
+    },
+
     /** Forgets the tokens here. The provider documents no way to revoke them, so they lapse there on their own. */
     close(id: string | undefined): void {
-      if (id) sessions.delete(id), challenges.delete(id);
+      if (id) drop(id);
     },
   };
 }

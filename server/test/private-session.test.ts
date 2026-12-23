@@ -96,6 +96,39 @@ test("after logout nothing is readable, even for a request already in flight, an
   assert.equal((await w.sessions.balance(second, "alice.near")).available, "10000000");
 });
 
+test("signing out or starting again cancels a sign-in that is still being checked", async () => {
+  const w = world();
+  for (const interrupt of [(id: string) => w.sessions.close(id), (id: string) => w.sessions.challenge("bob.near", id)]) {
+    const c = await w.sessions.challenge("alice.near");
+    w.before = async (path) => { if (path === "/auth/authenticate") await interrupt(c.id); };
+    await assert.rejects(w.sessions.open(c.id, walletSigns(c)), { code: "signed_out" });
+    w.before = async () => {};
+  }
+  // The sign-in finished, but the browser signed out before it received the new cookie.
+  const c = await w.sessions.challenge("alice.near");
+  const { id } = await w.sessions.open(c.id, walletSigns(c));
+  w.sessions.close(c.id);
+  await assert.rejects(w.sessions.balance(id, "alice.near"), { code: "signed_out" });
+});
+
+test("a withdrawal rehearsal counts only for the merchant, key and text it was issued to, once", async () => {
+  const w = world();
+  const key = KeyPair.fromRandom("ed25519");
+  const c = await w.sessions.challenge("alice.near");
+  const { id } = await w.sessions.open(c.id, walletSigns(c, key));
+  const shown = { message: "{}", nonce: Buffer.alloc(32, 1).toString("base64"), recipient: "intents.far" };
+  const good = walletSigns(shown, key);
+  assert.throws(() => w.sessions.checkRehearsal(id, "alice.near", good), { code: "challenge_expired" });
+  for (const bad of [walletSigns(shown), walletSigns({ ...shown, message: "{ }" }, key), walletSigns({ ...shown, recipient: "intents.near" }, key)]) {
+    w.sessions.rehearse(id, "alice.near", shown);
+    assert.throws(() => w.sessions.checkRehearsal(id, "alice.near", bad), { code: "bad_signature" });
+  }
+  w.sessions.rehearse(id, "alice.near", shown);
+  w.sessions.checkRehearsal(id, "alice.near", good);
+  assert.throws(() => w.sessions.checkRehearsal(id, "alice.near", good), { code: "challenge_expired" });
+  assert.throws(() => w.sessions.checkRehearsal(id, "bob.near", good), { code: "signed_out" });
+});
+
 test("starting a new sign-in ends the session it replaces", async () => {
   const w = world();
   const alice = await signIn(w, "alice.near");

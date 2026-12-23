@@ -93,12 +93,39 @@ export const useWallet = () => useContext(Ctx);
 
 export function WalletProvider({ children }: { children: ReactNode }) {
   const connectorRef = useRef<NearConnector | null>(null);
-  const [accountId, setAccountId] = useState<string | null>(null);
+  const [accountId, showAccount] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [network, setNetwork] = useState<Net>(savedNetwork);
   const [manifest, setManifest] = useState<(WalletInfo & { testnet: boolean; sends: boolean })[]>([]);
+
+  /** Signs out of the private balance, if this browser signed in to it. A failure keeps the marker, so the next change retries. */
+  const ending = useRef<Promise<void> | null>(null);
+  const endPrivate = useCallback(() => {
+    if (!ending.current && readLocal(PRIVATE_KEY, false))
+      ending.current = api
+        .privateEnd()
+        .catch((e) => {
+          if (e?.status !== 404) throw e; // 404: the feature is off, so there is no session
+        })
+        .then(() => removeLocal(PRIVATE_KEY))
+        .catch(() => setError("Your private balance may still be signed in, because Notara's server didn't confirm the sign-out. Check your connection, then disconnect again."))
+        .finally(() => (ending.current = null));
+    return ending.current;
+  }, []);
+  // Every account change goes through here, so no private session or pending signature outlives the wallet it came from.
+  const who = useRef<string | null>(null);
+  const changes = useRef(0);
+  const setAccountId = useCallback((id: string | null) => {
+    if (who.current !== id) {
+      changes.current++;
+      void endPrivate();
+    }
+    who.current = id;
+    showAccount(id);
+  }, [endPrivate]);
+
   const switchTo = useCallback(async (c: NearConnector, n: "mainnet" | "testnet") => {
     const switched = await ensureNetwork(c, n);
     if (switched) {
@@ -110,7 +137,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       } catch {}
     }
     return switched;
-  }, []);
+  }, [setAccountId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -148,8 +175,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
               localStorage.setItem("notara-network", own);
             } catch {}
           }
-          setAccountId(restored);
-        }
+          // A reload is not an account change, so the private session survives it.
+          who.current = restored;
+          showAccount(restored);
+        } else if (!cancelled) void endPrivate();
       } catch (e: any) {
         if (!cancelled) setError(`Wallets couldn't load: ${e?.message ?? e}. Reload the page to try again.`);
       } finally {
@@ -196,11 +225,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [network, switchTo]);
 
   const disconnect = useCallback(async () => {
-    // Disconnecting also signs out of the private balance, if this browser ever signed in to it.
-    if (readLocal(PRIVATE_KEY, false)) void api.privateEnd().then(() => removeLocal(PRIVATE_KEY)).catch(() => {});
+    setError(null);
+    const ended = endPrivate();
     await connectorRef.current?.disconnect().catch(() => {});
     setAccountId(null);
-  }, []);
+    await ended;
+  }, [endPrivate, setAccountId]);
 
   /** The connected wallet on that network, if it can sign messages, and its account. */
   const messageSigner = useCallback(async (net: Net) => {
@@ -230,11 +260,15 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
   const signPrivate = useCallback<WalletState["signPrivate"]>(async (request) => {
     const { wallet, account } = await messageSigner("mainnet");
+    await ending.current; // a sign-out still on its way would end the new session too
+    const before = changes.current;
+    // Without this marker a later disconnect couldn't tell there is a session to end.
+    if (!writeLocal(PRIVATE_KEY, true)) throw new Error("Your browser is blocking storage for this site, which signing out safely needs. Allow it and try again.");
     const r = await request(account);
     const nonce = Uint8Array.from(atob(r.nonce), (c) => c.charCodeAt(0));
     const out = await walletAnswer(wallet.signMessage({ message: r.message, recipient: r.recipient, nonce, network: "mainnet", signerId: account }), false);
     if (out.accountId && out.accountId !== account) throw new Error(`Your wallet signed as ${out.accountId}, not ${account}. Switch the account in your wallet and try again.`);
-    writeLocal(PRIVATE_KEY, true);
+    if (changes.current !== before) throw new Error("Your wallet was disconnected or changed while signing. Nothing was sent. Try again.");
     return { accountId: account, publicKey: out.publicKey, signature: out.signature };
   }, [messageSigner]);
 
