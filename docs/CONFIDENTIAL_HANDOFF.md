@@ -7,7 +7,7 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 | Item | Current state |
 |---|---|
 | Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access` in draft PR #3. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
-| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. CP-02 is built on `cp-02-payment-core`, which is stacked on the CP-01 branch. After that merge, move only its own commits onto `main` and open its PR. CP-03 is finished on `cp-03-private-invoices`, stacked on CP-02, and follows the same way. **Do not start CP-04 before the visibility check passes.** On 23 December 2026 the check could not run at first because the provider's public token list returned HTTP 500. The list worked again at 09:51 UTC, so the check can be rerun. Do not tag `alpha.2` before that merge. |
+| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. CP-02 is built on `cp-02-payment-core`, which is stacked on the CP-01 branch. After that merge, move only its own commits onto `main` and open its PR. CP-03 is finished on `cp-03-private-invoices`, stacked on CP-02, and follows the same way. **Do not start CP-04 before the visibility check passes.** It ran on 23 December 2026 and was `INCONCLUSIVE`, so it was improved and must be run again. See [the result](#visibility-check--first-run). Do not tag `alpha.2` before that merge. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -111,7 +111,7 @@ CodeRabbit reviewed `ea28d2f` on PR #3 and all its findings were valid. The fixe
 - In the browser, every wallet account change ends the private session, not only the Disconnect button. A failed sign-out is shown and retried. A signature approved after the wallet changed is refused. Sign-in needs local storage, which records that a session exists. A page reload keeps the session.
 - The wallet test now passes only if the key that signed in also signed the exact text the server issued, once.
 - A withdrawal fee sent as a number is refused.
-- The visibility check confirms the quoted route, reports outages and unknown addresses as `INCONCLUSIVE` with a failing exit code, and lists the names of the fields a stranger can see.
+- The visibility check confirms the quoted route, reports outages as `INCONCLUSIVE` with a failing exit code, and lists the names of the fields a stranger can see. How it treats an unknown address changed later, see [the first run](#visibility-check--first-run).
 - On 23 December 2026 the owner dropped the CodeRabbit requirement because it needs a paid plan. The implementing engineer then reviewed the whole of CP-01 by hand, including `server/oneclick.ts`. **No independent reviewer has checked the fixes.**
 - That review found one problem, now fixed: a provider outage during Refresh showed the merchant as signed out while the session was still valid. 756 malformed provider replies, payloads and inputs were all refused with a fixed error.
 - Left as they are, and to be handled before a public launch: sign-in and withdrawal previews have no rate limit, and each preview uses the partner key's quota. A second open tab keeps showing the last balance until it is refreshed.
@@ -121,11 +121,18 @@ CodeRabbit reviewed `ea28d2f` on PR #3 and all its findings were valid. The fixe
 
 All need the owner, a controlled mainnet account and a partner key set locally. None moves money. Record yes or no results here, never accounts or addresses. Set `ONECLICK_JWT`, `MERCHANT` and `PAYER` first.
 
-1. `npx tsx scripts/check-oneclick.ts --visibility` opens one real quote and does not pay it. If a stranger can see the merchant account or the exact amount, stop and redesign before CP-02. `INCONCLUSIVE` is not a pass. Read the listed field names too, because an amount in another format would not match.
+1. `npx tsx scripts/check-oneclick.ts --visibility` opens one real quote and does not pay it. Only `RESULT: PASS` is a pass. On `FAIL` a stranger can see the merchant account or the exact amount, so stop and redesign. On `REVIEW` a stranger gets some answer, so read the listed field names, because an amount in another format would not match. On `INCONCLUSIVE` run it again. If the key is in `.env.local`, run it as `npx tsx --env-file=.env.local scripts/check-oneclick.ts --visibility`.
 2. `npx tsx scripts/check-oneclick.ts --quotes` runs the seven dry groups. Groups 5 and 6 are the direct and return quotes this phase requires.
 3. Run the app with `NOTARA_CONFIDENTIAL=1` and `ONECLICK_JWT` set, open `/private`, sign in, read the balance, sign out, sign in again and compare. Then switch accounts and confirm the first balance is gone. Registering a key is a separate paid transaction and the owner's decision.
 4. On the same page, review a withdrawal and press "Test signing". Then sign in at near.com with the same wallet and confirm it shows the same private balance.
 
+### Visibility check · First run
+
+- 23 December 2026, run by the owner. **Not a pass.** The stranger's lookup was refused as `rejected`, which covers several HTTP errors. Our key then saw the whole quote, including merchant, payer, amounts and private destination.
+- The old script asked the stranger first. So a refusal could mean "hidden", or that the new quote could not be looked up yet. A made-up address also gives 404 without a key. The provider's status, confidential swap and authentication pages do not say that strangers are refused.
+- The owner approved a change to what counts as a pass. Our key now asks before and after the stranger. `PASS` needs both of those to work and the stranger to get 401, 403 or 404 in between. A leak now also gives a failing exit code. Only `scripts/check-oneclick.ts` and `server/test/check-oneclick.test.ts` changed.
+- The run also showed that the live API accepts our partner key in `X-API-Key` and echoes the confidential route we asked for, which CP-01.1 had left open. No signature was checked and no dry group ran, so exit check 2 is still needed.
+- Not covered. Someone with a different partner key may see more than a stranger with no key. A paid quote may show more, so CP-07 repeats this.
 
 ## CP-02 · Rust payment core
 

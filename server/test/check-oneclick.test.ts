@@ -6,21 +6,27 @@ import { BSC_USDT, NEAR_USDC } from "../oneclick.ts";
 // Runs the owner's visibility check against a fake provider. A failed lookup must never read as "private".
 const fake = `
 const live = {};
+const { CASE } = process.env;
+let lookups = 0;
 const status = { status: "PENDING_DEPOSIT" };
 globalThis.fetch = async (url, init) => {
   url = String(url);
   if (url.endsWith("/tokens")) return Response.json(${JSON.stringify([BSC_USDT, NEAR_USDC])});
   if (url.endsWith("/quote")) {
     const quoteRequest = JSON.parse(init.body);
-    if (process.env.CASE === "public") quoteRequest.confidentiality = "public";
+    if (CASE === "public") quoteRequest.confidentiality = "public";
     Object.assign(live, { quoteRequest, quote: { depositAddress: "HIDDEN-ADDRESS", amountIn: quoteRequest.amount, amountInFormatted: "1.5" } });
     return Response.json(live);
   }
-  if (init.headers["x-api-key"]) return Response.json({ ...status, quoteResponse: live });
+  lookups++;
+  const missing = () => new Response("{}", { status: 404 });
+  const full = () => Response.json({ ...status, quoteResponse: live });
+  if (CASE.startsWith("late") && lookups < 3) return missing();
+  if (init.headers["x-api-key"]) return CASE === "never" || (CASE === "vanished" && lookups > 1) ? missing() : full();
   return {
-    redacted: () => Response.json(status), leak: () => Response.json({ ...status, quoteResponse: live }), formatted: () => Response.json({ ...status, swapDetails: { shown: 1.5 } }),
-    refused: () => new Response("{}", { status: 401 }), missing: () => new Response("{}", { status: 404 }), down: () => new Response("", { status: 503 }), odd: () => Response.json({}),
-  }[process.env.CASE]();
+    redacted: () => Response.json(status), leak: full, "late leak": full, formatted: () => Response.json({ ...status, swapDetails: { shown: 1.5 } }),
+    refused: () => new Response("{}", { status: 401 }), missing, "late missing": missing, never: missing, vanished: missing, invalid: () => new Response("{}", { status: 400 }), down: () => new Response("", { status: 503 }), odd: () => Response.json({}),
+  }[CASE]();
 };`;
 const run = (name: string) =>
   new Promise<{ failed: boolean; out: string }>((resolve) =>
@@ -34,13 +40,19 @@ const run = (name: string) =>
 
 test("the visibility check tells exposed, hidden, refused and unknown apart, and prints no private value", async () => {
   const cases: [string, boolean, RegExp][] = [
-    ["redacted", false, /stranger with no key, merchant account: not found/],
-    ["leak", false, /stranger with no key, merchant account: YES in quoteResponse\.quoteRequest\.recipient/],
-    ["formatted", false, /stranger with no key, exact amount: YES in swapDetails\.shown/],
-    ["refused", false, /stranger with no key: access refused/],
-    ["missing", true, /stranger with no key: INCONCLUSIVE \(rejected\)/],
-    ["down", true, /stranger with no key: INCONCLUSIVE \(unavailable\)/],
-    ["odd", true, /stranger with no key: INCONCLUSIVE \(malformed\)/],
+    ["redacted", true, /RESULT: REVIEW/],
+    ["leak", true, /stranger with no key, merchant account: YES in quoteResponse\.quoteRequest\.recipient[^]*RESULT: FAIL.*merchant account, exact amount/],
+    ["formatted", true, /stranger with no key, exact amount: YES in swapDetails\.shown[^]*RESULT: FAIL.*exact amount/],
+    ["refused", false, /stranger with no key: access refused \(HTTP 401\)[^]*RESULT: PASS/],
+    ["missing", false, /stranger with no key: not found \(HTTP 404\)[^]*RESULT: PASS/],
+    // The provider needs a moment before anyone can look a new quote up. Asking a stranger too early proves nothing.
+    ["late missing", false, /RESULT: PASS/],
+    ["late leak", true, /RESULT: FAIL/],
+    ["never", true, /RESULT: INCONCLUSIVE/],
+    ["vanished", true, /RESULT: INCONCLUSIVE/],
+    ["invalid", true, /stranger with no key: no answer \(rejected, HTTP 400\)[^]*RESULT: INCONCLUSIVE/],
+    ["down", true, /stranger with no key: no answer \(unavailable, HTTP 503\)[^]*RESULT: INCONCLUSIVE/],
+    ["odd", true, /stranger with no key: no answer \(malformed, HTTP 200\)[^]*RESULT: INCONCLUSIVE/],
     ["public", true, /INCONCLUSIVE: the provider didn't quote/],
   ];
   await Promise.all(
