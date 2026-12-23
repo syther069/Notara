@@ -1,9 +1,10 @@
 //! Whether a provider quote is exactly the one we asked for, on a route we allow.
 
-use crate::units::{base_units, is_evm_address, utc_ms, Asset};
+use crate::settlement::{Attempt, Standing};
+use crate::units::{base_units, is_evm_address, utc_ms, Asset, BSC_USDT_CONTRACT};
 use crate::{need, Refusal};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 
 const MAX_AGE_MS: u64 = 120_000;
 const MAX_SKEW_MS: u64 = 30_000;
@@ -203,8 +204,73 @@ fn is_set(key: &str, v: &Value) -> bool {
     }
 }
 
+fn set(o: &Map<String, Value>, k: &str) -> bool {
+    o.get(k).is_some_and(|v| is_set(k, v))
+}
+
 impl QuoteCheck {
+    /// A dry quote: a price, and nothing to pay to.
     pub fn check(&self) -> Result<(), Refusal> {
+        self.matches(true).map(|_| ())
+    }
+
+    /// A real quote. Returns the only deposit instructions a client may be shown, and the attempt to save first.
+    pub fn live(&self) -> Result<Value, Refusal> {
+        let (quote, until) = self.matches(false)?;
+        // A live withdrawal needs its own rules.
+        let Some(Bound::Deposit {
+            merchant, payer, ..
+        }) = &self.bound
+        else {
+            return Err(Refusal::RouteNotAllowed);
+        };
+        // Nobody can add a memo to a token transfer, so money sent without it could be lost.
+        need(!set(quote, "depositMemo"), Refusal::UnexpectedMemo)?;
+        need(
+            !set(quote, "chainDepositAddresses"),
+            Refusal::UnexpectedDeposit,
+        )?;
+        let deposit_address = quote
+            .get("depositAddress")
+            .and_then(Value::as_str)
+            .filter(|a| is_evm_address(a) && !a.eq_ignore_ascii_case(payer))
+            .ok_or(Refusal::BadDeposit)?;
+
+        // The provider sets its own times, so the earliest one counts.
+        let time = |k: &str| {
+            quote
+                .get(k)
+                .and_then(Value::as_str)
+                .and_then(|t| utc_ms(t, false))
+                .ok_or(Refusal::TooShort)
+        };
+        let mut deadline = until.min(time("deadline")?);
+        if set(quote, "timeWhenInactive") {
+            deadline = deadline.min(time("timeWhenInactive")?);
+        }
+        let attempt = Attempt {
+            deposit_address: deposit_address.into(),
+            deposit_memo: None,
+            merchant: merchant.clone(),
+            payer: payer.clone(),
+            amount_out: self.route.amount.clone(),
+            deadline,
+        };
+        need(self.now < attempt.pay_by(), Refusal::TooShort)?;
+        Ok(json!({
+            "chainId": 56,
+            "token": BSC_USDT_CONTRACT,
+            "amountIn": quote.get("amountIn"),
+            "minAmountIn": quote.get("minAmountIn"),
+            "refundFee": quote.get("refundFee"),
+            "payBy": attempt.pay_by(),
+            "attempt": attempt,
+            "standing": Standing::start(),
+        }))
+    }
+
+    /// Everything both kinds of quote must pass. Returns the provider's quote and when our request ends.
+    fn matches(&self, dry: bool) -> Result<(&Map<String, Value>, u64), Refusal> {
         let (deadline, wanted) = self.route.check(self.purpose, &self.bound)?;
 
         let part = |k: &str| {
@@ -220,13 +286,18 @@ impl QuoteCheck {
             .and_then(Value::as_str)
             .ok_or(Refusal::Malformed)?;
 
-        // Only dry quotes for now. CP-04 adds the live quote, whose deposit address needs its own rules.
-        let set = |o: &Map<String, Value>, k: &str| o.get(k).is_some_and(|v| is_set(k, v));
-        need(
-            echo.get("dry") == Some(&Value::Bool(true))
-                && !DEPOSIT_FIELDS.iter().any(|k| set(quote, k)),
-            Refusal::UnexpectedDeposit,
-        )?;
+        if dry {
+            need(
+                echo.get("dry") == Some(&Value::Bool(true))
+                    && !DEPOSIT_FIELDS.iter().any(|k| set(quote, k)),
+                Refusal::UnexpectedDeposit,
+            )?;
+        } else {
+            need(
+                echo.get("dry") == Some(&Value::Bool(false)),
+                Refusal::NotLive,
+            )?;
+        }
         need(self.signature_verified, Refusal::BadSignature)?;
 
         // The signature leaves out the mode and fees, so everything is compared here, whatever was signed.
@@ -251,9 +322,11 @@ impl QuoteCheck {
             Refusal::UnexpectedField,
         )?;
         need(
-            quote
-                .keys()
-                .all(|k| QUOTE_FIELDS.contains(&k.as_str()) || !set(quote, k)),
+            quote.keys().all(|k| {
+                QUOTE_FIELDS.contains(&k.as_str())
+                    || DEPOSIT_FIELDS.contains(&k.as_str())
+                    || !set(quote, k)
+            }),
             Refusal::UnexpectedField,
         )?;
 
@@ -301,7 +374,7 @@ impl QuoteCheck {
             let max = base_units(max_input).ok_or(Refusal::BadRequest)?;
             need(amount_in <= max, Refusal::TooExpensive)?;
         }
-        Ok(())
+        Ok((quote, deadline))
     }
 }
 

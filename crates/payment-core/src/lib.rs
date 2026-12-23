@@ -2,8 +2,9 @@
 //!
 //! The server does everything else: network calls, the provider's signature check, sessions, storage and wallets.
 //! Nothing here reads a clock, so the caller passes the time. Amounts are decimal strings and `u128`, never floats.
-//! An answer carries a fixed code, never a value from the request, so it is safe to log. Three exceptions carry
-//! data on purpose: a receipt view, the units of an amount the merchant typed and the route to pay an invoice by.
+//! An answer carries a fixed code, never a value from the request, so it is safe to log. Four exceptions carry
+//! data on purpose: a receipt view, the units of an amount the merchant typed, the route to pay an invoice by and the
+//! deposit instructions of a real quote.
 
 mod invoice;
 mod limit;
@@ -46,6 +47,11 @@ pub enum Refusal {
     NotReady,
     Blocked,
     TooMany,
+    NotLive,
+    BadDeposit,
+    UnexpectedMemo,
+    TooShort,
+    TooLate,
 }
 
 impl Refusal {
@@ -74,6 +80,11 @@ impl Refusal {
             Self::NotReady => "not_ready",
             Self::Blocked => "blocked",
             Self::TooMany => "too_many",
+            Self::NotLive => "not_live",
+            Self::BadDeposit => "bad_deposit",
+            Self::UnexpectedMemo => "unexpected_memo",
+            Self::TooShort => "too_short",
+            Self::TooLate => "too_late",
         }
     }
 }
@@ -95,6 +106,8 @@ enum Request {
     Payable(payable::Ask),
     Route(quote::RouteCheck),
     Quote(quote::QuoteCheck),
+    Live(quote::QuoteCheck),
+    Resume(settlement::Resume),
     WithdrawalInput(withdrawal::Input),
     WithdrawalIntent(withdrawal::IntentCheck),
     Settle(settlement::Step),
@@ -114,6 +127,8 @@ fn answer(request: &str) -> Result<Value, Refusal> {
         Request::Payable(r) => r.route(),
         Request::Route(r) => r.check().map(|()| Value::Null),
         Request::Quote(r) => r.check().map(|()| Value::Null),
+        Request::Live(r) => r.live(),
+        Request::Resume(r) => r.check().map(|()| Value::Null),
         Request::WithdrawalInput(r) => r.check().map(|units| json!(units.to_string())),
         Request::WithdrawalIntent(r) => r.check().map(|()| Value::Null),
         Request::Settle(r) => r.next().map(|d| json!(d)),

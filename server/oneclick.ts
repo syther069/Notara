@@ -1,12 +1,13 @@
-// Dry-run NEAR Intents 1Click quotes for confidential payments. Server only. Kept apart from checkout.ts,
-// which can open real deposit addresses: this module always sends `dry: true` and refuses any reply that
-// carries deposit instructions. The official SDK supplies the types and the signature check. Its HTTP client
-// is not used because it keeps one global token and has no timeout.
+// NEAR Intents 1Click quotes for confidential payments. Server only. Kept apart from checkout.ts, which is for public
+// payments. `dryQuote` gets a price and refuses any reply that carries deposit instructions. Only `liveQuote` opens a
+// real deposit address, and only server/private-quote.ts may call it. The official SDK supplies the types and the
+// signature check. Its HTTP client is not used because it keeps one global token and has no timeout.
 // Which quotes are acceptable is decided in crates/payment-core.
 
 import { QuoteRequest, verifyQuoteSignature, type Quote, type QuoteResponse } from "@defuse-protocol/one-click-sdk-typescript";
 import { USDC_MAINNET } from "../passport/src/assets.ts";
 import { decide } from "./core.ts";
+import type { Standing } from "./private-store.ts";
 
 const API = "https://1click.chaindefuser.com/v0";
 
@@ -25,6 +26,10 @@ const REASONS = {
   stale: "The quote or its deadline is out of date",
   unsafe_amount: "The quote amounts are not safe to use",
   too_expensive: "The quote costs more than the agreed maximum",
+  not_live: "The provider sent a price instead of a real quote",
+  bad_deposit: "The quote has no usable deposit address",
+  unexpected_memo: "The deposit address needs a memo, which a token transfer can't carry",
+  too_short: "The deposit address closes too soon",
   token_mismatch: "The provider's token details do not match this route",
 } as const;
 
@@ -42,7 +47,7 @@ const ROUTE_FIELDS = [
   "swapType", "slippageTolerance", "originAsset", "depositType", "destinationAsset",
   "amount", "refundTo", "refundType", "recipient", "recipientType",
 ] as const;
-/** Everything that decides where money goes. There is no `dry` field to set: every request here is dry. */
+/** Everything that decides where money goes. There is no `dry` field to set: the function called decides that. */
 export type DryRoute = Pick<QuoteRequest, (typeof ROUTE_FIELDS)[number] | "deadline"> & Required<Pick<QuoteRequest, "confidentiality">>;
 
 /** The one payment a quote is for. Without it a quote is a price comparison and must never lead to a payment. */
@@ -52,10 +57,11 @@ export type Bound =
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-function allow(op: "route" | "quote", route: DryRoute, bound: Bound | undefined, rest: object) {
+function allow(op: "route" | "quote" | "live", route: DryRoute, bound: Bound | undefined, rest: object) {
   const answer = decide({ op, purpose: bound ? "pay" : "compare", bound, route, ...rest });
   // The core also refuses values it doesn't know, such as another swap type. That is not an allowed route either.
   if (!answer.ok) throw new OneClickError(Object.hasOwn(REASONS, answer.code) ? (answer.code as keyof typeof REASONS) : "route_not_allowed");
+  return answer.result;
 }
 
 /**
@@ -109,12 +115,39 @@ export async function call(path: string, init: RequestInit, opts: CallOptions): 
 
 /** One dry quote. A failure is final: it never retries in a different mode or falls back to a public route. */
 export async function dryQuote(input: DryRoute, opts: CallOptions & { managerKey?: string; bound?: Bound } = {}): Promise<Quote> {
+  const { route, reply } = await ask(input, true, opts);
+  return checkDryQuote(route, reply, opts);
+}
+
+/** What a client needs to pay one invoice, exactly as the core approved it, and the attempt to save for later. */
+export interface Instructions {
+  attempt: { depositAddress: string; depositMemo: null; merchant: string; payer: string; amountOut: string; deadline: number };
+  standing: Standing;
+  chainId: number;
+  token: string;
+  amountIn: string;
+  minAmountIn: string;
+  refundFee: string | null;
+  payBy: number;
+}
+
+/**
+ * One real quote for one payment: the provider opens a deposit address for it. Money sent there moves, so save the
+ * attempt before anyone sees the address. Keep the whole signed reply too: the provider asks for it in a dispute.
+ */
+export async function liveQuote(input: DryRoute, opts: CallOptions & { managerKey?: string; bound: Bound }): Promise<{ pay: Instructions; reply: unknown }> {
+  const { route, reply } = await ask(input, false, opts);
+  const signatureVerified = verifyQuoteSignature(reply as QuoteResponse, opts.managerKey);
+  return { pay: allow("live", route, opts.bound, { now: Date.now(), signatureVerified, reply: reply ?? null }) as Instructions, reply };
+}
+
+async function ask(input: DryRoute, dry: boolean, opts: CallOptions & { bound?: Bound }) {
   const { deadline, confidentiality } = input;
   const route = { ...Object.fromEntries(ROUTE_FIELDS.map((k) => [k, input[k]])), deadline, confidentiality } as DryRoute;
   if (confidentiality !== QuoteRequest.confidentiality.PUBLIC) need(opts.partnerKey, "unauthorized");
   allow("route", route, opts.bound, { now: Date.now() });
-  const body = JSON.stringify({ ...route, dry: true });
-  return checkDryQuote(route, await call("/quote", { method: "POST", body }, opts), opts);
+  const body = JSON.stringify({ ...route, dry });
+  return { route, reply: await call("/quote", { method: "POST", body }, opts) };
 }
 
 const BSC_USDT_CONTRACT = "0x55d398326f99059ff775485246999027b3197955";

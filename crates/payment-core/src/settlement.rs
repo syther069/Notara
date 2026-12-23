@@ -38,17 +38,20 @@ pub enum Reason {
     Conflict,
 }
 
+/// A payment sent in the last minutes could arrive after the deadline, so nobody is asked to pay in them.
+const LAST_MINUTES_MS: u64 = 5 * 60_000;
+
 /// The attempt as quoted. Its route is always BSC USDT to private NEAR USDC, basic mode.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Attempt {
-    deposit_address: String,
+pub struct Attempt {
+    pub deposit_address: String,
     #[serde(default)]
-    deposit_memo: Option<String>,
-    merchant: String,
-    payer: String,
-    amount_out: String,
-    deadline: u64,
+    pub deposit_memo: Option<String>,
+    pub merchant: String,
+    pub payer: String,
+    pub amount_out: String,
+    pub deadline: u64,
 }
 
 /// Where the attempt stands, as last saved.
@@ -118,7 +121,28 @@ pub struct Decision {
     pub reason: Reason,
 }
 
+impl Standing {
+    /// A new attempt.
+    pub fn start() -> Self {
+        Standing {
+            state: State::Awaiting,
+            last_at: 0,
+            deposit_seen: false,
+            settled_by: None,
+        }
+    }
+
+    fn is_waiting(&self) -> bool {
+        self.state == State::Awaiting && !self.deposit_seen
+    }
+}
+
 impl Attempt {
+    /// Deposit instructions are shown until just before this moment.
+    pub fn pay_by(&self) -> u64 {
+        self.deadline.saturating_sub(LAST_MINUTES_MS)
+    }
+
     /// Compares every field that is present. Returns whether all of them were.
     fn matches(&self, d: &Details) -> Result<bool, Reason> {
         let mut complete = true;
@@ -201,7 +225,7 @@ impl Step {
         };
         Ok(Decision {
             settle,
-            can_pay: state == State::Awaiting && !next.deposit_seen && now < attempt.deadline,
+            can_pay: next.is_waiting() && now < attempt.pay_by(),
             escalate: state == State::Review
                 || matches!(
                     reason,
@@ -213,6 +237,33 @@ impl Step {
             reason,
             standing: next,
         })
+    }
+}
+
+/// Whether a saved attempt's deposit instructions may be shown to this client again.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Resume {
+    now: u64,
+    /// The wallet that signed in.
+    payer: String,
+    /// Empty once the provider's details were deleted.
+    attempt: Option<Attempt>,
+    standing: Standing,
+}
+
+impl Resume {
+    pub fn check(&self) -> Result<(), Refusal> {
+        let attempt = self.attempt.as_ref();
+        need(
+            attempt.is_none_or(|a| a.payer.eq_ignore_ascii_case(&self.payer)),
+            Refusal::NotAllowed,
+        )?;
+        need(self.standing.is_waiting(), Refusal::AlreadyOpen)?;
+        need(
+            attempt.is_some_and(|a| self.now < a.pay_by()),
+            Refusal::TooLate,
+        )
     }
 }
 
@@ -329,12 +380,7 @@ mod tests {
         }
     }
     fn start() -> Standing {
-        Standing {
-            state: State::Awaiting,
-            last_at: 0,
-            deposit_seen: false,
-            settled_by: None,
-        }
+        Standing::start()
     }
     fn evidence(at: u64, status: &str, details: Details) -> Evidence {
         Evidence {
@@ -468,10 +514,11 @@ mod tests {
             standing: start(),
             evidence: evidence(1, "PENDING_DEPOSIT", Details::default()),
         };
+        s.attempt.deadline = T + 1_000 + LAST_MINUTES_MS;
         assert!(s.clone().next().unwrap().can_pay);
         s.now = T + 1_000;
         assert!(!s.clone().next().unwrap().can_pay);
-        s.now = T + 9_000;
+        s.now = s.attempt.deadline + 1;
         s.evidence = evidence(8_000, "SUCCESS", full("tx1"));
         assert!(s.next().unwrap().settle);
     }

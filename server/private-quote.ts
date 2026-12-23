@@ -1,15 +1,16 @@
-// The price of paying one private invoice. This file only gathers facts: who signed in, the stored terms, what the
-// chain says and the risk check. Whether that is enough, and the exact route, is decided in Rust
-// (crates/payment-core/src/payable.rs), so nothing the browser sends can change the amount, merchant or refund.
-// shortcut: dry quotes only, so there is nothing to pay yet. CP-04.2 adds the live quote and its deposit address.
+// The price of paying one private invoice, and the real deposit address to pay it to. This file only gathers facts: who
+// signed in, the stored terms, what the chain says and the risk check. Whether that is enough, the exact route and
+// whether an address may be shown are decided in Rust (payable.rs, quote.rs and settlement.rs in crates/payment-core),
+// so nothing the browser sends can change the amount, merchant or refund.
 
 import { check } from "../passport/src/check.ts";
 import { loadPolicy } from "../passport/src/config.ts";
+import { confidentialAccess } from "./confidential.ts";
 import { decide } from "./core.ts";
-import { dryQuote, NEAR_USDC, OneClickError, type Bound, type CallOptions, type DryRoute } from "./oneclick.ts";
+import { dryQuote, liveQuote, NEAR_USDC, OneClickError, type Bound, type CallOptions, type DryRoute, type Instructions } from "./oneclick.ts";
 import { signedTermsKey, type PrivateTerms } from "./private-invoice.ts";
 import { fromChain, mainnet } from "./private-session.ts";
-import { testedKey, type PrivateInvoice } from "./private-store.ts";
+import { currentAttempt, openAttempt, PROVIDER_DATA_MS, testedKey, type PrivateInvoice } from "./private-store.ts";
 
 const QUOTE_MS = 30 * 60_000;
 
@@ -19,6 +20,8 @@ const PROBLEMS: Record<string, string> = {
   bad_signature: "The signature on this invoice no longer checks out. Ask for a new one.",
   not_ready: "This business hasn't finished setting up private payments. Ask them to run the withdrawal test on their private balance page.",
   blocked: "A serious policy rule applies to this business, so there is no price to show",
+  too_late: "The time to pay this quote is over. If you didn't pay, ask for a new invoice.",
+  paused: "Paying isn't available right now",
   too_expensive: "The price is much higher than usual right now. Try again later.",
 };
 export class QuoteError extends Error {
@@ -27,8 +30,55 @@ export class QuoteError extends Error {
   }
 }
 
+type Options = CallOptions & { managerKey?: string };
+const priced = (e: unknown): never => {
+  throw e instanceof OneClickError && e.code === "too_expensive" ? new QuoteError(e.code) : e;
+};
+
 /** The price for the client who is signed in. `i` is the stored invoice and `payer` the wallet that signed in. */
-export async function quotePrivateInvoice(i: PrivateInvoice, payer: string, opts: CallOptions & { managerKey?: string } = {}) {
+export async function quotePrivateInvoice(i: PrivateInvoice, payer: string, opts: Options = {}) {
+  const { route, bound, warnings } = await approve(i, payer);
+  const q = await dryQuote(route, { ...opts, bound }).catch(priced);
+  return { simulated: true, amountIn: q.amountIn, minAmountIn: q.minAmountIn, amountOut: q.amountOut, deadline: route.deadline, warnings };
+}
+
+/**
+ * Where and how much the signed-in client pays. The first call opens one real deposit address and saves it. Every
+ * answer comes from what was saved, so a reload or a second click shows the same address and never opens another.
+ * shortcut: nothing asks the provider yet whether money arrived, so a client who paid still sees the address on a
+ * reload and could pay twice. Fix that before anyone pays for real.
+ */
+export async function payPrivateInvoice(i: PrivateInvoice, payer: string, opts: Options = {}) {
+  const open = await savedInstructions(i, payer);
+  if (open) return open;
+  const { route, bound, warnings } = await approve(i, payer);
+  needPayments();
+  const { pay, reply } = await liveQuote(route, { ...opts, bound }).catch(priced);
+  await openAttempt({ invoiceId: i.id, depositAddress: pay.attempt.depositAddress, quote: { pay, warnings, reply }, standing: pay.standing, quoteUntil: Date.now() + PROVIDER_DATA_MS });
+  // Not saved and nothing else is open: this address belongs to an older payment.
+  const saved = await savedInstructions(i, payer);
+  if (!saved) throw new OneClickError("bad_deposit");
+  return saved;
+}
+
+const needPayments = () => {
+  if (!confidentialAccess("pay")) throw new QuoteError("paused");
+};
+
+async function savedInstructions(i: PrivateInvoice, payer: string) {
+  const now = Date.now();
+  const saved = await currentAttempt(i.id, now);
+  if (!saved) return undefined;
+  const quote = saved.quote as { pay: Instructions; warnings: string[] } | null;
+  const answer = decide({ op: "resume", now, payer, attempt: quote?.pay.attempt ?? null, standing: saved.standing });
+  if (!answer.ok) throw new QuoteError(answer.code);
+  needPayments();
+  const { pay: { chainId, token, amountIn, minAmountIn, refundFee, payBy, attempt }, warnings } = quote!;
+  return { chainId, token, depositAddress: attempt.depositAddress, amountIn, minAmountIn, amountOut: attempt.amountOut, refundFee, payBy: new Date(payBy).toISOString(), warnings };
+}
+
+/** Whether this client may pay this invoice now, and by which route. */
+async function approve(i: PrivateInvoice, payer: string) {
   const { token, ...terms } = i.terms as PrivateTerms & { token?: unknown };
   const { merchant, amount, expires } = terms;
   const key = signedTermsKey(terms, token);
@@ -53,14 +103,10 @@ export async function quotePrivateInvoice(i: PrivateInvoice, payer: string, opts
   });
   if (!answer.ok) throw new QuoteError(answer.code);
   const { route, bound, firstPaymentUnchecked } = answer.result as { route: DryRoute; bound: Bound; firstPaymentUnchecked: boolean };
-
-  const q = await dryQuote(route, { ...opts, bound }).catch((e) => {
-    throw e instanceof OneClickError && e.code === "too_expensive" ? new QuoteError(e.code) : e;
-  });
   const warnings = report.reasons
     .filter((r) => r.severity === "warn")
     // The report's own wording quotes server addresses and raw errors.
     .map((r) => (r.code === "SIGNAL_UNAVAILABLE" ? `Notara couldn't check ${r.signals[0].replaceAll("_", " ")} for this business, so treat that as unknown.` : r.message));
   if (firstPaymentUnchecked) warnings.push("Notara can't tell whether you have paid this business before. Make sure you know them.");
-  return { simulated: true, amountIn: q.amountIn, minAmountIn: q.minAmountIn, amountOut: q.amountOut, deadline: route.deadline, warnings };
+  return { route, bound, warnings };
 }

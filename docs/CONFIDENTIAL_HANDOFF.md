@@ -6,8 +6,8 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00 to CP-03 are on main. The owner merged PR #3 and PR #4 on 23 December 2026, main is at `c6c6dfb`, and both CI jobs passed there, including the Sandbox smoke test. Only CP-00 is tagged. CP-04.1 is built on `cp-04-bsc-checkout`: who may get a private price, and request limits. Prices are dry quotes, so nobody can pay yet. |
-| Next action | CP-04.2, the live quote and its deposit address. See [CP-04.1](#cp-041--who-may-get-a-price). The [CP-01 exit checks](#cp-01--exit-checks) passed on 23 December 2026, except that switching accounts was not tested with a real wallet. See [the visibility result](#visibility-check--results) and [the wallet results](#dry-quotes-and-wallet-sign-in--results). CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. The tags for CP-01 to CP-03 are the owner's decision. |
+| Stage | CP-00 to CP-03 are on main. The owner merged PR #3 and PR #4 on 23 December 2026, main is at `c6c6dfb`, and both CI jobs passed there, including the Sandbox smoke test. Only CP-00 is tagged. CP-04.1 and CP-04.2 are built on `cp-04-bsc-checkout`: who may get a private price, request limits, and the rules for a real deposit address. Real addresses have their own switch, which is off, and no page asks for one, so nobody can pay yet. |
+| Next action | CP-04.3, the payment screen. See [CP-04.2](#cp-042--the-real-quote), which also lists what must be fixed before CP-04.4. The [CP-01 exit checks](#cp-01--exit-checks) passed on 23 December 2026, except that switching accounts was not tested with a real wallet. See [the visibility result](#visibility-check--results) and [the wallet results](#dry-quotes-and-wallet-sign-in--results). CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. The tags for CP-01 to CP-03 are the owner's decision. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -39,7 +39,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | CP-01 | [x] Adapter | [x] Wallet | [x] Exit path | Passed, except switching accounts with a real wallet | [#2](https://github.com/syther069/Notara/pull/2) and [#3](https://github.com/syther069/Notara/pull/3) / `9309fc5` for step 1 / not tagged |
 | CP-02 | [x] Types | [x] Rules | [x] WASM | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-03 | [x] Private tables | [x] Auth | [x] Views | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
-| CP-04 | [x] Policy | [ ] Quote | [ ] BSC | Step 1 passed on a clean local copy. CI runs only when a PR opens. Step 4, first real payment, also open | — |
+| CP-04 | [x] Policy | [x] Quote | [ ] BSC | Steps 1 and 2 passed on a clean local copy. CI runs only when a PR opens. Step 4, first real payment, also open | — |
 | CP-05 | [ ] Polling | [ ] Reconcile | [ ] Receipt | Pending | — |
 | CP-06 | [ ] Preview | [ ] Withdraw | [ ] Grants | Pending | — |
 | CP-07 | [ ] Rehearse | [ ] Pilot | [ ] Exposure | Pending | — |
@@ -235,6 +235,22 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - Two tables added, `private_tested` and `private_counts`, both holding keyed hashes and removed when due.
 - Evidence. 355 shared vectors, 63 of them new with answers written by hand. Every new guard was removed in turn. Tests caught 21 of 21 in Rust and 22 of 23 in TypeScript. The last makes no difference, because old counts are deleted in the same call.
 - **Not proven.** No real partner-key quote has gone through this route, and the limits have not run on Neon or on Vercel. The provider's real quota is unknown. One person with 15 wallets and invoices could use up the shared 300 prices and lock everyone out for ten minutes. Raise or split that limit once the quota is known. The older public checkout uses the same partner key and has no limit, so it can still use up the quota. Decide before launch whether to limit it too. The balance has no limit of its own, and it uses the merchant's session, not the partner key.
+
+### CP-04.2 · The real quote
+
+- No new files. Changed are the core's `lib.rs`, `quote.rs`, `settlement.rs` and `vectors.json`, and in `server` the `confidential.ts`, `index.ts`, `oneclick.ts`, `private-quote.ts` and `private-store.ts` files and four test files. No dependency, table or web change.
+- `POST /api/confidential/invoices/pay` with `address` and `id`, for the signed-in client of that one invoice. It passes the same `payable` rule as a price, then returns the chain, token, deposit address, amount to send, minimum, exact output, refund fee, time to pay by and warnings.
+- **It has its own switch, `NOTARA_REAL_PAYMENTS=1`**, on top of `NOTARA_PAUSE_DEPOSITS=0`. Turning on prices can't hand out a real address. Either switch also hides an address that was already saved.
+- **What the provider's signature covers.** Read in SDK source. For a real quote it covers the route, amounts, deposit address, memo, both times and the fees. It leaves out the privacy mode, app fees, deposit mode and addresses on other chains. Someone could change those and the SDK alone would still accept the reply.
+- **The rule is in Rust.** The new operation `live` makes every check a price gets, and needs `dry: false`, one valid BSC address that isn't the client's own or the token's, no memo, no address on another chain and enough time to pay. It returns the instructions, so TypeScript never picks fields from the raw reply.
+- **Time to pay.** The deadline is the earliest of our own, the address's end and when it slows down. Instructions stop five minutes before it, so a payment sent late still has time to arrive. `settle` uses the same margin now.
+- **Saved first, then shown.** Every answer is read back from the saved attempt. A reload or double click shows the same address and never opens a second attempt. The new operation `resume` decides whether to show it again: same wallet, no deposit seen, still in time. The merchant and the invoice views never see the address.
+- The provider's signed reply is kept encrypted for up to 24 hours, for a dispute and for matching the payment in CP-05.
+- Evidence. 440 shared vectors, 85 of them new with answers written by hand. One older case, `settle: waiting`, got a later deadline because of the five minutes, with the same answer. Every new guard was removed in turn. Tests caught 26 of 26 in Rust and 23 of 23 in TypeScript.
+- **Not proven.** No real quote was opened, so the rules rest on the SDK's types and docs. If the provider's real reply has a field we don't know, the client is refused with a fixed code and nothing is saved. The first try may need a small rule change.
+- **Fix before CP-04.4.** Nothing reads the payment status yet, so a client who already paid would still see the address after a reload and could pay twice.
+- **Fix before hosted payments.** Attempts now hold provider data, and `GET /api/jobs/expire` still has no schedule. Reads refuse the data after 24 hours, but the encrypted copy stays until the job runs.
+- An attempt nobody paid keeps its invoice closed after the time is over, because a late deposit could still arrive. The client needs a new invoice until CP-05 can tell.
 
 ## Evidence carried forward
 

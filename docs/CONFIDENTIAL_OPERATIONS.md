@@ -6,15 +6,16 @@ CP-00.3 · 21 December 2026 · **Live checkout remains disabled.** This is the r
 
 [Server policy](../server/confidential.ts) reads exact strings at each check. Deployment configuration may require a restart or redeploy. Verify the effective state across instances. No flag bypasses wallet authorization or the payment policy.
 
-| NOTARA_CONFIDENTIAL | NOTARA_PAUSE_DEPOSITS | Permitted by the capability check |
-|---|---|---|
-| Missing or anything except `1` | Any | None. The server returns 404 for the reserved namespace. |
-| `1` | Missing or anything except `0` | Authenticated reads, reconciliation and withdrawals only. |
-| `1` | `0` | Deposits can also pass this check. Keep disabled pending pilot review. |
+| NOTARA_CONFIDENTIAL | NOTARA_PAUSE_DEPOSITS | NOTARA_REAL_PAYMENTS | Permitted by the capability check |
+|---|---|---|---|
+| Missing or anything except `1` | Any | Any | None. The server returns 404 for the reserved namespace. |
+| `1` | Missing or anything except `0` | Any | Authenticated reads, reconciliation and withdrawals only. |
+| `1` | `0` | Missing or anything except `1` | Prices too. They are dry quotes with nothing to pay to. |
+| `1` | `0` | `1` | Real deposit addresses too, so real money can move. Keep off until the owner approves CP-04.4. |
 
 Everything private, sign-in included, also needs `NOTARA_DATA_KEY`, 32 random bytes in base64 (`openssl rand -base64 32`). Without it private requests answer 503. Keep a copy outside the host, because losing it loses every private invoice. `CRON_SECRET` protects the cleanup job, which keeps working when `NOTARA_CONFIDENTIAL` is off.
 
-1. For a deposit incident set `NOTARA_PAUSE_DEPOSITS=1`. After rollout, test that new instructions cannot be issued or redisplayed. Future handlers must check `deposit` at quote creation and immediately before returning a usable address. An issued address cannot be recalled. Inventory pending attempts and continue watching late deposits.
+1. For a deposit incident set `NOTARA_PAUSE_DEPOSITS=1`. After rollout, test that new instructions cannot be issued or redisplayed. The server checks `pay` before it asks for a real quote and again right before it returns an address, new or saved. An issued address cannot be recalled. Inventory pending attempts and continue watching late deposits.
 2. Keep the master switch on for an active service with outstanding funds. Verify history, reconciliation and safe merchant exits independently. If an exit itself is suspect, isolate that action and escalate to the owner. A global shutdown requires a separate recovery route. Never resubmit an uncertain transfer.
 3. Record detection time, affected actions and a private reference. Escalate suspected API incidents to the security owner immediately. Section 4.5 requires provider notice within 24 hours, cooperation and prior written consent for public statements or regulatory notices unless law requires otherwise. Have the responsible owner handle notices and legal deadlines. Restore deposits only after reconciliation, reviewed remediation, repeat checks and owner sign-off.
 
@@ -35,7 +36,7 @@ Everything private, sign-in included, also needs `NOTARA_DATA_KEY`, 32 random by
 | Invoice, audience and business text | Merchant and bound payer. Notara needs signed policy, integer amount and destination for checks. | Separate access-controlled tables with opaque IDs. Encrypt text, document who can decrypt and test recovery. Agree a deletion schedule before collecting it. No descriptions in provider calls, URLs or permanent storage. |
 | Wallet challenge and provider session | Signing wallet and isolated backend session. Partner credential stays in server secret storage. | Consume challenges once. Expire sessions, invalidate on account switch and logout. Never log signatures, bearer headers, wallet keys or raw signed payloads. |
 | Request counts and withdrawal test | Notara only. Counts limit how often one address or wallet can ask. The test result shows a merchant can sign a withdrawal. | Keyed hashes, never a readable address. Counts last ten minutes. The test result keeps the encrypted public key for 90 days. |
-| Quote and attempt | Notara and provider need the actual sender, token IDs, exact output, route, merchant destination, refund wallet and status. Restrict instructions to the authorized payer. | Process raw responses in memory. Track source and expiry of derived fields. Delete API data within 24 hours subject only to the narrow history exception below. Exclude raw data from logs, caches, traces and backups. |
+| Quote and attempt | Notara and provider need the actual sender, token IDs, exact output, route, merchant destination, refund wallet and status. Restrict instructions to the authorized payer. | Keep the signed reply encrypted with the attempt, because the provider asks for it in a dispute. Process other raw responses in memory. Track source and expiry of derived fields. Delete API data within 24 hours subject only to the narrow history exception below. Exclude raw data from logs, caches, traces and backups. |
 | Settlement and receipt | Merchant and payer get separate views. A grant reveals only the authorized receipt fields. | Retain the minimum static history allowed. Revoke or expire grants. Test for leaks in public lookups, analytics, exports, browser state and support tickets. |
 | Chain and infrastructure records | BSC transfers, times, amounts and addresses can be observed indefinitely. Provider, infrastructure operators and permitted counterparties may see execution data. Each price request also makes Notara look up the merchant on NEAR RPC and FastNear, so those operators see that name and time, but not the client or the amount. | No blockchain deletion guarantee. Never publish paired client transactions. Test discoverability through provider status lookup and delayed withdrawal before making privacy claims. |
 

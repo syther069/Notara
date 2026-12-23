@@ -46,11 +46,12 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   for (const path of ["/session/challenge", "/session", "/client/challenge", "/invoices/list"]) assert.equal((await ask(path, { account: "alice.near" })).status, 503, "no storage key, no private payments");
   process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
   const real = globalThis.fetch;
-  t.after(() => { globalThis.fetch = real; for (const k of ["NOTARA_CONFIDENTIAL", "NOTARA_PAUSE_DEPOSITS", "ONECLICK_JWT"]) delete process.env[k]; });
-  delete process.env.NOTARA_PAUSE_DEPOSITS;
+  t.after(() => { globalThis.fetch = real; for (const k of ["NOTARA_CONFIDENTIAL", "NOTARA_PAUSE_DEPOSITS", "NOTARA_REAL_PAYMENTS", "ONECLICK_JWT"]) delete process.env[k]; });
+  for (const k of ["NOTARA_PAUSE_DEPOSITS", "NOTARA_REAL_PAYMENTS"]) delete process.env[k];
   process.env.ONECLICK_JWT = "SYNTHETIC-PARTNER-KEY";
   const views: string[] = [];
   const quotes: { body: any; key: string }[] = [];
+  let providerSays = (_body: any): object => ({ message: "CANARY-provider" });
   let registered = false;
   globalThis.fetch = (async (url: any, init: any) => {
     const u = String(url);
@@ -66,7 +67,7 @@ test("private session over HTTP: off by default, then sign in, read and sign out
     }
     if (u.endsWith("/v0/quote")) {
       quotes.push({ body, key: init.headers["x-api-key"] });
-      return Response.json({ message: "CANARY-provider" });
+      return Response.json(providerSays(body));
     }
     if (u.endsWith("/auth/authenticate")) return Response.json({ accessToken: "ACCESS-SECRET", refreshToken: "REFRESH-SECRET", expiresIn: 3600, refreshExpiresIn: 2_592_000 });
     return Response.json({ balances: [{ tokenId: NEAR_USDC.assetId, available: "12345678901234567890", source: "private" }] });
@@ -230,13 +231,48 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   assert.deepEqual([asked.dry, asked.amount, asked.recipient, asked.refundTo.toLowerCase(), asked.confidentiality, asked.k], [true, "12500000", "alice.near", address, "basic", "SYNTHETIC-PARTNER-KEY"]);
   assert.ok(Math.abs(Date.parse(quotes[1].body.deadline) - Date.parse(quotes[0].body.deadline)) < 60_000);
 
+  // Paying: a real quote needs its own switch, and a forged one leaves nothing behind.
+  const pay = (body: object = {}, headers: Record<string, string> = { cookie: buyer }) => ask("/invoices/pay", { address, id: fresh, ...body }, headers);
+  const held = await pay();
+  assert.deepEqual([held.status, held.json.code, quotes.length], [503, "paused", 2], "a price being available is not enough");
+  process.env.NOTARA_REAL_PAYMENTS = "1";
+  for (const r of [await pay({ id: own }), await pay({ id: foreign }), await ask("/invoices/pay", { account: "alice.near", id: fresh }, { cookie })]) assert.deepEqual([r.status, r.text], [404, nothing.text]);
+  assert.equal((await pay({}, {})).status, 401);
+  const trap = "0x" + "c".repeat(40);
+  providerSays = (body) => ({
+    correlationId: "x", timestamp: new Date().toISOString(), signature: "ed25519:" + "1".repeat(88), quoteRequest: body,
+    quote: { amountIn: "12600000000000000000", minAmountIn: "12500000000000000000", amountOut: body.amount, minAmountOut: body.amount, timeEstimate: 60, depositAddress: trap, deadline: body.deadline },
+  });
+  const forged = await pay({ dry: true, depositAddress: trap });
+  assert.deepEqual([forged.status, forged.json.code], [502, "bad_signature"]);
+  assert.doesNotMatch(forged.text, /cccc|PARTNER/);
+  assert.deepEqual([quotes[2].body.dry, (await rows("select id from private_attempts")).length], [false, 0]);
+  // One that was saved: the client sees it, whatever else they send. The merchant and the lists never do.
+  const saved = { depositAddress: "0x" + "d".repeat(40), depositMemo: null, merchant: "alice.near", payer: address, amountOut: "12500000", deadline: Date.now() + 1_800_000 };
+  const instructions = { attempt: saved, chainId: 56, token: "0x55d398326f99059ff775485246999027b3197955", amountIn: "12600000000000000000", minAmountIn: "12500000000000000000", refundFee: null, payBy: saved.deadline - 300_000 };
+  const { openAttempt } = await import("../private-store.ts");
+  const attemptId = await openAttempt({ invoiceId: fresh, depositAddress: saved.depositAddress, quote: { pay: instructions, warnings: ["careful"], reply: { secret: "CANARY-reply" } }, standing: { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null }, quoteUntil: Date.now() + 1000_000 });
+  const shown = await pay({ depositAddress: trap, amountIn: "1" });
+  assert.equal(shown.status, 200);
+  assert.deepEqual(shown.json, { chainId: 56, token: instructions.token, depositAddress: saved.depositAddress, amountIn: instructions.amountIn, minAmountIn: instructions.minAmountIn, amountOut: "12500000", refundFee: null, payBy: new Date(instructions.payBy).toISOString(), warnings: ["careful"] });
+  assert.equal(shown.headers["cache-control"], "no-store");
+  for (const r of [await read(fresh), await ask("/invoices/list", { account: "alice.near" }, { cookie }), await ask("/invoices/read", { address, id: fresh }, { cookie: buyer })]) {
+    assert.equal(r.status, 200);
+    assert.match(r.text, /"state":"awaiting"/);
+    assert.doesNotMatch(r.text, /dddd|CANARY-reply|depositAddress/);
+  }
+  delete process.env.NOTARA_REAL_PAYMENTS;
+  assert.equal((await pay()).status, 503);
+  assert.equal(quotes.length, 3);
+  await rows("delete from private_attempts where id = $1", [attemptId]);
+
   // Twenty quotes in ten minutes, however many browsers ask.
-  let tries = 3; // not_ready, plain and stuffed
+  let tries = 5; // not_ready, plain, stuffed, forged and shown
   let last = plain;
   while (last.status !== 429 && tries < 50) last = (tries++, await price());
   assert.deepEqual([last.status, tries], [429, 21]);
   assert.match(last.json.error, /ten minutes/);
-  assert.equal(quotes.length, 19, "a refused request never reaches the provider");
+  assert.equal(quotes.length, 18, "a refused request never reaches the provider");
   assert.equal((await price({}, { cookie: buyer, "x-forwarded-for": "198.51.100.7", "x-real-ip": "198.51.100.7" })).status, 429, "the wallet is counted too");
   assert.equal(await countUse("quote", "everyone", Date.now()), 21, "someone over their own limit doesn't use up everyone's");
   delete process.env.NOTARA_PAUSE_DEPOSITS;

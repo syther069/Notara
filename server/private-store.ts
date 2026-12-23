@@ -10,7 +10,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } f
 import { rows } from "./db.ts";
 
 /** The provider's terms let us keep its data for 24 hours. */
-const PROVIDER_DATA_MS = 24 * 3_600_000;
+export const PROVIDER_DATA_MS = 24 * 3_600_000;
 const ENDED = "('refunded', 'failed')";
 const SCHEMA = [
   `create table if not exists private_invoices (
@@ -144,12 +144,15 @@ export async function openAttempt(a: { invoiceId: string; depositAddress: string
 }
 const settledRef = (s: Standing) => (s.settledBy === null ? null : ref("tx", s.settledBy));
 
-export async function readAttempt(id: string, now = Date.now()): Promise<{ id: string; invoiceId: string; version: number; standing: Standing; quote: unknown } | undefined> {
-  const [r] = await sql("select * from private_attempts where id = $1", [id]);
-  if (!r) return undefined;
-  const quote = r.quote !== null && r.quote_until > iso(now) ? open(["quote", id], r.quote) : null;
-  return { id, invoiceId: r.invoice_id, version: r.version, standing: open(["standing", id, r.version, r.state], r.standing), quote };
-}
+export interface Attempt { id: string; invoiceId: string; version: number; standing: Standing; quote: unknown }
+const attempt = (r: any, now: number): Attempt | undefined => r && {
+  id: r.id, invoiceId: r.invoice_id, version: r.version, standing: open(["standing", r.id, r.version, r.state], r.standing),
+  quote: r.quote !== null && r.quote_until > iso(now) ? open(["quote", r.id], r.quote) : null,
+};
+export const readAttempt = async (id: string, now = Date.now()) => attempt((await sql("select * from private_attempts where id = $1", [id]))[0], now);
+/** The invoice's attempt that is open or paid. There is at most one. */
+export const currentAttempt = async (invoiceId: string, now: number) =>
+  attempt((await sql(`select * from private_attempts where invoice_id = $1 and state not in ${ENDED}`, [invoiceId]))[0], now);
 
 /**
  * Saves the core's decision, but only if nothing changed since `version` was read. On "conflict", read again and ask

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { quoteHash, type QuoteResponse } from "@defuse-protocol/one-click-sdk-typescript";
+import { quoteHash, verifyQuoteSignature, type QuoteResponse } from "@defuse-protocol/one-click-sdk-typescript";
 import { KeyPair, baseEncode } from "near-api-js";
 import { sign } from "near-sign-verify";
 
@@ -15,28 +15,39 @@ const dir = (process.env.NOTARA_DATA_DIR = mkdtempSync(join(tmpdir(), "notara-qu
 const { check } = await import("../../passport/src/check.ts");
 const { BSC_USDT, NEAR_USDC } = await import("../oneclick.ts");
 const { createPrivateInvoice, privateTerms, privateTermsMessage } = await import("../private-invoice.ts");
-const { quotePrivateInvoice } = await import("../private-quote.ts");
-const { openAttempt, readInvoice, saveTested } = await import("../private-store.ts");
+const { payPrivateInvoice, quotePrivateInvoice } = await import("../private-quote.ts");
+const { currentAttempt, openAttempt, readInvoice, saveStanding, saveTested } = await import("../private-store.ts");
+const { rows } = await import("../db.ts");
 
 const provider = KeyPair.fromRandom("ed25519");
 const opts = { partnerKey: "SYNTHETIC-PARTNER-KEY", managerKey: provider.getPublicKey().toString() };
 const payer = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
 let made = 0;
+const switches = { NOTARA_CONFIDENTIAL: "1", NOTARA_PAUSE_DEPOSITS: "0", NOTARA_REAL_PAYMENTS: "1" };
+Object.assign(process.env, switches);
 
+let addresses = 0;
 /** A merchant with one signed invoice. Each test changes one thing about the world. */
 async function world(t: TestContext, o: { amount?: string; tested?: boolean } = {}) {
   const merchant = `merchant${++made}.example.near`;
   const key = KeyPair.fromRandom("ed25519");
-  const w = { sent: [] as any[], asked: [] as string[], ownsKey: true, registered: true, contract: false, down: "", amountIn: "10109643000000000000", merchant, key };
+  const w = { genuine: true, sent: [] as any[], asked: [] as string[], ownsKey: true, registered: true, contract: false, down: "", amountIn: "10109643000000000000", merchant, key,
+    /** Changes to what the provider signs, and to its reply after signing. */
+    live: {} as Record<string, unknown>, tamper: (_reply: any) => {}, before: async () => {} };
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body));
     if (url.includes("1click")) {
       w.sent.push({ url, body, key: new Headers(init.headers).get("x-api-key") });
+      await w.before();
+      const address = body.dry ? {} : { depositAddress: `0x${String(++addresses).padStart(40, "a")}`, deadline: body.deadline, timeWhenInactive: new Date(Date.now() + 86_400_000).toISOString(), ...w.live };
       const reply = {
         correlationId: "synthetic", timestamp: new Date().toISOString(), signature: "", quoteRequest: { ...body },
-        quote: { amountIn: w.amountIn, amountInFormatted: "10.1", amountInUsd: "10.1", minAmountIn: w.amountIn, amountOut: body.amount, amountOutFormatted: "10", amountOutUsd: "10", minAmountOut: body.amount, timeEstimate: 60 },
+        quote: { amountIn: w.amountIn, amountInFormatted: "10.1", amountInUsd: "10.1", minAmountIn: w.amountIn, amountOut: body.amount, amountOutFormatted: "10", amountOutUsd: "10", minAmountOut: body.amount, timeEstimate: 60, ...address },
       } as unknown as QuoteResponse;
-      return Response.json({ ...reply, signature: "ed25519:" + baseEncode(provider.sign(new TextEncoder().encode(quoteHash(reply))).signature) });
+      const answer = { ...reply, signature: "ed25519:" + baseEncode(provider.sign(new TextEncoder().encode(quoteHash(reply))).signature) };
+      w.tamper(answer);
+      if (w.genuine) assert.equal(verifyQuoteSignature(answer, opts.managerKey), true, "the SDK alone accepts this reply");
+      return Response.json(answer);
     }
     const p = body.params;
     const what = p?.method_name ?? p?.request_type ?? "indexer";
@@ -53,7 +64,8 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
   if (o.tested !== false) await saveTested(merchant, key.getPublicKey().toString(), Date.now());
   w.asked.length = 0;
   const invoice = async () => (await readInvoice(id, { payer }))!;
-  return Object.assign(w, { id, invoice, quote: async (who = payer.toLowerCase()) => quotePrivateInvoice(await invoice(), who, opts) });
+  return Object.assign(w, { id, invoice, quote: async (who = payer.toLowerCase()) => quotePrivateInvoice(await invoice(), who, opts),
+    pay: async (who = payer.toLowerCase()) => payPrivateInvoice(await invoice(), who, opts), attempts: () => rows("select * from private_attempts where invoice_id = $1", [id]) });
 }
 
 test("a signed invoice from a tested merchant gets an exact quote, with every warning shown", async (t) => {
@@ -140,4 +152,112 @@ test("a price above the invoice's cap is refused", async (t) => {
   await assert.rejects(w.quote(), { code: "too_expensive" });
   w.amountIn = "10700000000000000000";
   assert.equal((await w.quote()).amountIn, w.amountIn);
+});
+
+test("paying opens one real quote, saves it first and shows exactly what was saved", async (t) => {
+  const w = await world(t);
+  const p = await w.pay();
+  const saved = (await currentAttempt(w.id, Date.now()))!;
+  const { reply } = saved.quote as any;
+  assert.deepEqual(w.sent.map((s) => [s.body.dry, s.key]), [[false, opts.partnerKey]]);
+  const deadline = Date.parse(w.sent[0].body.deadline);
+  assert.deepEqual({ ...p, warnings: p.warnings.length }, {
+    chainId: 56, token: BSC_USDT.contractAddress, depositAddress: reply.quote.depositAddress, amountIn: "10109643000000000000", minAmountIn: "10109643000000000000",
+    amountOut: "10000000", refundFee: null, payBy: new Date(deadline - 5 * 60_000).toISOString(), warnings: 2,
+  });
+  assert.equal(verifyQuoteSignature(reply, opts.managerKey), true, "the whole signed quote is kept, for a dispute");
+  assert.deepEqual(saved.standing, { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null });
+  // Everything the settlement rules need later, even for a deposit that arrives after the time to pay.
+  assert.deepEqual((saved.quote as any).pay.attempt, { depositAddress: reply.quote.depositAddress, depositMemo: null, merchant: w.merchant, payer, amountOut: "10000000", deadline });
+  assert.ok((await currentAttempt(w.id, deadline + 3_600_000))?.quote);
+  assert.doesNotMatch(JSON.stringify(await w.attempts()), new RegExp(`${reply.quote.depositAddress}|${w.merchant}|10109643`, "i"));
+  // A reload asks nobody and shows the same thing.
+  w.asked.length = 0;
+  assert.deepEqual(await w.pay(), p);
+  assert.deepEqual([w.sent.length, w.asked.length, (await w.attempts()).length], [1, 0, 1]);
+  await assert.rejects(w.quote(), { code: "already_open" });
+  await assert.rejects(w.pay("0x1111111111111111111111111111111111111111"), { code: "not_allowed" });
+});
+
+test("two requests at once open one attempt and show the same address", async (t) => {
+  const w = await world(t);
+  const [a, b] = await Promise.all([w.pay(), w.pay()]);
+  assert.deepEqual(a, b);
+  assert.equal((await w.attempts()).length, 1);
+});
+
+test("a real quote that isn't exactly ours is never saved or shown", async (t) => {
+  const refused = async (code: string, change: (w: Awaited<ReturnType<typeof world>>) => unknown) => {
+    const w = await world(t);
+    change(w);
+    await assert.rejects(w.pay(), (e: any) => (assert.deepEqual([e.code, /0x|example\.near/.test(e.message)], [code, false]), true));
+    assert.equal((await w.attempts()).length, 0, code);
+  };
+  // The provider's signature doesn't cover these, so the SDK alone would accept every one.
+  await refused("mode_mismatch", (w) => (w.tamper = (r) => (r.quoteRequest.confidentiality = "public")));
+  await refused("mode_mismatch", (w) => (w.tamper = (r) => delete r.quoteRequest.confidentiality));
+  await refused("unexpected_field", (w) => (w.tamper = (r) => (r.quoteRequest.appFees = [{ recipient: "x", fee: 100 }])));
+  await refused("unexpected_field", (w) => (w.tamper = (r) => (r.quoteRequest.depositMode = "MEMO")));
+  await refused("unexpected_deposit", (w) => (w.tamper = (r) => (r.quote.chainDepositAddresses = [{ blockchain: "eth", address: payer }])));
+  // Signed by the provider, but not usable.
+  await refused("unexpected_memo", (w) => (w.live = { depositMemo: "7" }));
+  await refused("bad_deposit", (w) => (w.live = { depositAddress: payer }));
+  await refused("bad_deposit", (w) => (w.live = { depositAddress: undefined }));
+  await refused("too_short", (w) => (w.live = { deadline: new Date(Date.now() + 5 * 60_000).toISOString() }));
+  await refused("too_expensive", (w) => (w.amountIn = "10700000000000000001"));
+  // Not what the provider signed.
+  const forged = (change: (r: any) => unknown) => (w: Awaited<ReturnType<typeof world>>) => ((w.genuine = false), (w.tamper = change));
+  await refused("bad_signature", forged((r) => (r.quote.depositAddress = "0x" + "b".repeat(40))));
+  await refused("bad_signature", forged((r) => (r.quote.deadline = new Date(Date.now() + 25 * 60_000).toISOString())));
+  await refused("bad_signature", forged((r) => (r.quote.refundFee = "1")));
+  await refused("not_live", forged((r) => (r.quoteRequest.dry = true)));
+});
+
+test("the same rules guard paying as the price, and nothing is asked of the provider before they pass", async (t) => {
+  for (const [code, change] of [["not_ready", { registered: false }], ["bad_signature", { ownsKey: false }], ["unavailable", { down: "has_public_key" }]] as const) {
+    const w = await world(t);
+    Object.assign(w, change);
+    await assert.rejects(w.pay(), { code });
+    assert.deepEqual([w.sent.length, (await w.attempts()).length], [0, 0], code);
+  }
+});
+
+test("switching real payments off hides an address, even one that is being fetched", async (t) => {
+  const w = await world(t);
+  t.after(() => Object.assign(process.env, switches));
+  w.before = async () => void (process.env.NOTARA_PAUSE_DEPOSITS = "1");
+  await assert.rejects(w.pay(), { code: "paused" });
+  await assert.rejects(w.pay(), { code: "paused" }, "nor on a reload");
+  Object.assign(process.env, switches, { NOTARA_REAL_PAYMENTS: "" });
+  await assert.rejects(w.pay(), { code: "paused" });
+  Object.assign(process.env, switches);
+  assert.ok((await w.pay()).depositAddress, "it comes back when payments do");
+  assert.equal(w.sent.length, 1);
+  const off = await world(t);
+  process.env.NOTARA_REAL_PAYMENTS = "";
+  await assert.rejects(off.pay(), { code: "paused" });
+  assert.deepEqual([off.sent.length, (await off.attempts()).length], [0, 0], "nothing is opened while payments are off");
+});
+
+test("an address is not shown again once money may have moved or the time is over", async (t) => {
+  const w = await world(t);
+  w.live = { deadline: new Date(Date.now() + 5 * 60_000 + 1500).toISOString() };
+  await w.pay();
+  await new Promise((r) => setTimeout(r, 1600));
+  await assert.rejects(w.pay(), { code: "too_late" });
+  const seen = await world(t);
+  await seen.pay();
+  const { id, standing } = (await currentAttempt(seen.id, Date.now()))!;
+  assert.equal(await saveStanding(id, 0, { ...standing, state: "processing", depositSeen: true }), "saved");
+  await assert.rejects(seen.pay(), { code: "already_open" });
+  assert.equal(seen.sent.length, 1, "and no second one is opened");
+});
+
+test("a deposit address the provider used before is refused", async (t) => {
+  const first = await world(t);
+  const { depositAddress } = await first.pay();
+  const w = await world(t);
+  w.live = { depositAddress };
+  await assert.rejects(w.pay(), { code: "bad_deposit" });
+  assert.equal((await w.attempts()).length, 0);
 });

@@ -32,7 +32,7 @@ import { OneClickError } from "./oneclick.ts";
 import { privateClients } from "./private-client.ts";
 import { createPrivateInvoice, privateInvoiceView, privateTerms, privateTermsMessage, TermsError } from "./private-invoice.ts";
 import { privateSessions, SessionError } from "./private-session.ts";
-import { quotePrivateInvoice, QuoteError } from "./private-quote.ts";
+import { payPrivateInvoice, quotePrivateInvoice, QuoteError } from "./private-quote.ts";
 import { countUse, expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady } from "./private-store.ts";
 import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
@@ -544,7 +544,7 @@ async function confidential(req: IncomingMessage, res: ServerResponse, path: str
     // The cookie stays: another tab may have replaced it by now, and an ended id opens nothing.
     if (e instanceof SessionError) return send(res, e.status, { error: e.message, code: e.code });
     if (e instanceof TermsError) return send(res, 400, { error: e.message });
-    if (e instanceof QuoteError) return send(res, 409, { error: e.message, code: e.code });
+    if (e instanceof QuoteError) return send(res, e.code === "paused" ? 503 : 409, { error: e.message, code: e.code });
     if (e instanceof WithdrawalError) return send(res, 400, { error: e.message, code: e.code });
     if (e instanceof OneClickError) return send(res, 502, { error: "NEAR Intents couldn't answer that. Try again in a minute.", code: e.code });
     // Database errors can quote rows, so only the kind of error is logged.
@@ -559,13 +559,14 @@ async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: 
   // Who is asking comes before any lookup, so a stranger learns nothing from the answer or its timing.
   if (b.address !== undefined) {
     const { address, invoice } = await clients.signedIn(cookieOf(req, CLIENT_COOKIE), b.address);
-    const found = (step === "/read" || step === "/quote") && b.id === invoice ? await readPrivateInvoice(invoice, { payer: address }) : undefined;
+    const found = ["/read", "/quote", "/pay"].includes(step) && b.id === invoice ? await readPrivateInvoice(invoice, { payer: address }) : undefined;
     if (!found) throw new HttpError(404, "Not found");
-    if (step === "/quote") {
-      if (!confidentialAccess("deposit")) return send(res, 503, { error: "Paying isn't available right now", code: "paused" });
+    if (step !== "/read") {
+      const paying = step === "/pay";
+      if (!confidentialAccess(paying ? "pay" : "deposit")) throw new QuoteError("paused");
       await limit(req, "quote", address);
       // Nothing else from the request goes in.
-      return send(res, 200, await quotePrivateInvoice(found, address, { partnerKey: process.env.ONECLICK_JWT }));
+      return send(res, 200, await (paying ? payPrivateInvoice : quotePrivateInvoice)(found, address, { partnerKey: process.env.ONECLICK_JWT }));
     }
     return send(res, 200, privateInvoiceView(found));
   }

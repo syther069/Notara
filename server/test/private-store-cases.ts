@@ -90,10 +90,14 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     assert.equal(await s.saveStanding(first, 0, { ...waiting, state: "refunded" }), "saved");
     const second = await attempt(id);
     assert.ok(second);
+    const current = await s.currentAttempt(id, T);
+    assert.deepEqual([current?.id, current?.invoiceId, current?.version, current?.standing, current?.quote], [second, id, 0, waiting, { amountIn: "CANARY-quote" }], "the ended one is not it");
     assert.equal(await s.saveStanding(second!, 0, paid("0xtx-one")), "saved");
     assert.equal(await attempt(id), undefined, "a paid invoice takes no new attempt");
     assert.equal(await s.saveStanding(first, 1, { ...waiting, state: "processing" }), "conflict", "an ended attempt can't reopen next to a paid one");
     assert.equal((await s.readInvoice(id, { merchant }))?.state, "settled");
+    assert.equal((await s.currentAttempt(id, T))?.standing.state, "settled");
+    assert.equal(await s.currentAttempt(await invoice(), T), undefined);
     await assert.rejects(attempt("cp_" + "A".repeat(43)), "an attempt needs an invoice");
   });
 

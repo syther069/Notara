@@ -4,8 +4,8 @@ import { confidentialAccess } from "../confidential.ts";
 
 test("confidential actions are off by default and require explicit opt-in", () => {
   for (const value of [undefined, "", "0", "false", "true", "1 "]) {
-    const env = { NOTARA_CONFIDENTIAL: value, NOTARA_PAUSE_DEPOSITS: "0" };
-    for (const action of ["read", "reconcile", "withdraw", "deposit"] as const) {
+    const env = { NOTARA_CONFIDENTIAL: value, NOTARA_PAUSE_DEPOSITS: "0", NOTARA_REAL_PAYMENTS: "1" };
+    for (const action of ["read", "reconcile", "withdraw", "deposit", "pay"] as const) {
       assert.equal(confidentialAccess(action, env), false);
     }
   }
@@ -28,4 +28,12 @@ test("only an explicit unpause permits deposits and changes take effect on the n
   assert.equal(confidentialAccess("deposit", env), true);
   env.NOTARA_PAUSE_DEPOSITS = "1";
   assert.equal(confidentialAccess("deposit", env), false);
+});
+
+test("real payments need their own switch, and the deposit pause still stops them", () => {
+  const env = (real?: string, pause = "0") => ({ NOTARA_CONFIDENTIAL: "1", NOTARA_PAUSE_DEPOSITS: pause, NOTARA_REAL_PAYMENTS: real });
+  for (const value of [undefined, "", "0", "true", "1 "]) assert.equal(confidentialAccess("pay", env(value)), false);
+  assert.equal(confidentialAccess("deposit", env()), true, "a price alone doesn't need it");
+  assert.equal(confidentialAccess("pay", env("1")), true);
+  assert.equal(confidentialAccess("pay", env("1", "1")), false);
 });
