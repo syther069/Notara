@@ -241,10 +241,12 @@ test("switching real payments off hides an address, even one that is being fetch
 
 test("an address is not shown again once money may have moved or the time is over", async (t) => {
   const w = await world(t);
-  w.live = { deadline: new Date(Date.now() + 5 * 60_000 + 1500).toISOString() };
-  await w.pay();
-  await new Promise((r) => setTimeout(r, 1600));
+  const { payBy } = await w.pay();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(payBy) - 1 });
+  assert.equal((await w.pay()).payBy, payBy);
+  t.mock.timers.setTime(Date.parse(payBy));
   await assert.rejects(w.pay(), { code: "too_late" });
+  t.mock.timers.reset();
   const seen = await world(t);
   await seen.pay();
   const { id, standing } = (await currentAttempt(seen.id, Date.now()))!;

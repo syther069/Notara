@@ -239,14 +239,17 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 ### CP-04.2 · The real quote
 
 - No new files. Changed are the core's `lib.rs`, `quote.rs`, `settlement.rs` and `vectors.json`, and in `server` the `confidential.ts`, `index.ts`, `oneclick.ts`, `private-quote.ts` and `private-store.ts` files and four test files. No dependency, table or web change.
-- `POST /api/confidential/invoices/pay` with `address` and `id`, for the signed-in client of that one invoice. It passes the same `payable` rule as a price, then returns the chain, token, deposit address, amount to send, minimum, exact output, refund fee, time to pay by and warnings.
+- `POST /api/confidential/invoices/pay` with `address` and `id`, for the signed-in client of that one invoice. The first call passes the same `payable` rule as a price. It returns the chain, token, deposit address, amount to send, minimum, exact output, refund fee, time to pay by and warnings.
 - **It has its own switch, `NOTARA_REAL_PAYMENTS=1`**, on top of `NOTARA_PAUSE_DEPOSITS=0`. Turning on prices can't hand out a real address. Either switch also hides an address that was already saved.
 - **What the provider's signature covers.** Read in SDK source. For a real quote it covers the route, amounts, deposit address, memo, both times and the fees. It leaves out the privacy mode, app fees, deposit mode and addresses on other chains. Someone could change those and the SDK alone would still accept the reply.
 - **The rule is in Rust.** The new operation `live` makes every check a price gets, and needs `dry: false`, one valid BSC address that isn't the client's own or the token's, no memo, no address on another chain and enough time to pay. It returns the instructions, so TypeScript never picks fields from the raw reply.
 - **Time to pay.** The deadline is the earliest of our own, the address's end and when it slows down. Instructions stop five minutes before it, so a payment sent late still has time to arrive. `settle` uses the same margin now.
+- A reload does not repeat the merchant and risk checks. They are at most 25 minutes old by then.
 - **Saved first, then shown.** Every answer is read back from the saved attempt. A reload or double click shows the same address and never opens a second attempt. The new operation `resume` decides whether to show it again: same wallet, no deposit seen, still in time. The merchant and the invoice views never see the address.
 - The provider's signed reply is kept encrypted for up to 24 hours, for a dispute and for matching the payment in CP-05.
 - Evidence. 440 shared vectors, 85 of them new with answers written by hand. One older case, `settle: waiting`, got a later deadline because of the five minutes, with the same answer. Every new guard was removed in turn. Tests caught 26 of 26 in Rust and 23 of 23 in TypeScript.
+- Each call counts against the limit of 20 prices per ten minutes, reloads included, so the page in CP-04.3 must not poll it.
+- A refused quote, or the second of two clicks at the same moment, leaves an unused address open at the provider. Nobody is shown it.
 - **Not proven.** No real quote was opened, so the rules rest on the SDK's types and docs. If the provider's real reply has a field we don't know, the client is refused with a fixed code and nothing is saved. The first try may need a small rule change.
 - **Fix before CP-04.4.** Nothing reads the payment status yet, so a client who already paid would still see the address after a reload and could pay twice.
 - **Fix before hosted payments.** Attempts now hold provider data, and `GET /api/jobs/expire` still has no schedule. Reads refuse the data after 24 hours, but the encrypted copy stays until the job runs.
