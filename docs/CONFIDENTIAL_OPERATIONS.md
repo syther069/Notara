@@ -24,6 +24,7 @@ Everything private, sign-in included, also needs `NOTARA_DATA_KEY`, 32 random by
 |---|---|
 | Pull requests and local automation | Synthetic invoices, in-memory PostgreSQL, isolated SQLite and ephemeral Sandbox validator and subaccounts. No partner key, customer data, public transactions, production database or wallet session. |
 | Manual provider checks | Only after authorization and eligibility review. Use dedicated operator-controlled BSC payer and refund accounts and a separate merchant-controlled NEAR account. Use a third isolated test wallet for access denials. Start with dry requests and confirm there is no deposit address. Never use a stranger's address or a shared session. |
+| First real payment (CP-04.4) | One payment of 1–2 USDC from a controlled BSC wallet to a controlled merchant account, run locally with production off. Blocked until the CP-01 exit checks pass. The same approval record, owner permission and wallet confirmation apply as for the pilot. |
 | Controlled pilot | Blocked until CP-07 requirements are met. Record participants, control and recovery proofs, permitted jurisdictions, chain, assets, fee and spend caps, support contact and expiry in a restricted approval record. Require specific owner permission and a fresh wallet confirmation for each funded action. No automatic retry. |
 
 ## Data map for implementation and review

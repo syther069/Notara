@@ -7,7 +7,7 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 | Item | Current state |
 |---|---|
 | Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access` in draft PR #3. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
-| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. CP-02 is built on `cp-02-payment-core`, which is stacked on the CP-01 branch. After that merge, move only its own commits onto `main` and open its PR. CP-03 is finished on `cp-03-private-invoices`, stacked on CP-02, and follows the same way. **Do not start CP-04 before the visibility check passes.** It ran on 23 December 2026 and was `INCONCLUSIVE`, so it was improved and must be run again. See [the result](#visibility-check--first-run). Do not tag `alpha.2` before that merge. |
+| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. CP-02 is built on `cp-02-payment-core`, which is stacked on the CP-01 branch. After that merge, move only its own commits onto `main` and open its PR. CP-03 is finished on `cp-03-private-invoices`, stacked on CP-02, and follows the same way. **Do not start CP-04 before the visibility check passes.** It ran on 23 December 2026 and was `INCONCLUSIVE`, so it was improved and must be run again. See [the result](#visibility-check--first-run). After the exit checks, CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. Do not tag `alpha.2` before that merge. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -16,6 +16,17 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 | Release process | One branch per phase. Review, test and build each step, then gate the entire diff before each push. Draft PR, review, checks, PR merge, post-merge verification, annotated tag. No direct main pushes. |
 
 Read [the plan](CONFIDENTIAL_PAYMENTS.md) and [release register](CONFIDENTIAL_RELEASES.md) before beginning. Each numbered item under a phase is its step ID, e.g. CP-02.3 means step 3 of CP-02. Check the remote tag target and review state before advancing. Do not repeat a completed or ambiguous money movement.
+
+## Plan change · 23 December 2026
+
+The owner asked whether this really builds what the NEAR track wants, then approved a new order. The [plan](CONFIDENTIAL_PAYMENTS.md) holds the details.
+
+- **Finding.** The design fits the track. The product does not yet, because no client can pay privately and nothing private is live or proven with a real wallet or real money. Private invoices use Notara's own sign-in and encryption, not Confidential Intents.
+- **First real payment moves from CP-07 to CP-04.4.** 1–2 USDC, run locally, with a search of the public explorer afterwards. The visibility check covers only an unpaid quote and only `/v0/status`, so it can't replace this.
+- **Receipt sharing (CP-06.3) is required.** It was first to be cut. It is the most original part.
+- **Added.** Request limits in CP-04.1, a withdrawal warning in CP-06.1, and paying from a private balance as a stretch goal in CP-06.4.
+- **Waiting on the owner.** Run the exit checks. Ask the organizer whether a project from before the event can enter, and confirm registration. Decide on PR #3, then the CP-02 and CP-03 PRs.
+- **When merging.** Some commits on these branches have an assistant as their author. History can't be rewritten without a force push. Squash, then remove any co-author line GitHub adds.
 
 ## Phase ledger
 
@@ -27,7 +38,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | CP-01 | [x] Adapter (live quotes pending) | [x] Wallet (real sign-in pending) | [x] Exit path (signer and recovery pending) | Open, see exit checks | [#2](https://github.com/syther069/Notara/pull/2) holds step 1 only / `9309fc5` / — |
 | CP-02 | [x] Types | [x] Rules | [x] WASM | Built, no PR yet | — |
 | CP-03 | [x] Private tables | [x] Auth | [x] Views | Done on its branch, no PR yet | — |
-| CP-04 | [ ] Policy | [ ] Quote | [ ] BSC | Pending | — |
+| CP-04 | [ ] Policy | [ ] Quote | [ ] BSC | Pending. Step 4, first real payment, also open | — |
 | CP-05 | [ ] Polling | [ ] Reconcile | [ ] Receipt | Pending | — |
 | CP-06 | [ ] Preview | [ ] Withdraw | [ ] Grants | Pending | — |
 | CP-07 | [ ] Rehearse | [ ] Pilot | [ ] Exposure | Pending | — |
@@ -100,7 +111,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 - **The signed text does not contain the BSC destination.** It names a one-time deposit address, and only the provider's signed quote links the two. A wallet can't show this. CP-06 must check the live quote's signature, which covers the recipient and deposit address, before calling this rule.
 - Wallet test. The payload pays the signer back, has a zero contract salt and expires in five minutes. The signature is checked and dropped. `intents.near` refused that salt in simulation. `intents.far` has no public access, so that part is by design and not tested.
 - Recovery. The balance belongs to the NEAR account, so a merchant can sign in at near.com with the same wallet and move it from Confidential to Main, then withdraw through the public `intents.near` contract. This is independent of Notara but **not** of NEAR Intents: `intents.far` has no public RPC, so nobody can move private funds while the provider is down. Tell merchants this before accepting money.
-- **Open privacy risk.** `/v0/status` answers without any key (a made-up address returned 404, not 401). Its schema includes the recipient and amounts, and a payment's deposit address is public on BSC. If confidential payments are not redacted there, a stranger can learn who was paid and how much. The docs do not say. NEAR also states that ordinary 1Click swap data [stays on its Explorer](https://docs.near-intents.org/changelog). The visibility check answers this for an unpaid quote. Repeat it in CP-07 after a funded payment.
+- **Open privacy risk.** `/v0/status` answers without any key (a made-up address returned 404, not 401). Its schema includes the recipient and amounts, and a payment's deposit address is public on BSC. If confidential payments are not redacted there, a stranger can learn who was paid and how much. The docs do not say. NEAR also states that ordinary 1Click swap data [stays on its Explorer](https://docs.near-intents.org/changelog). The visibility check answers this for an unpaid quote. Repeat it in CP-04.4 and CP-07 after a funded payment.
 - 1Click has settled all swaps on the private shard since 27 October 2026. Private settlement alone is therefore not new. The distinct part of this project is crediting a private merchant balance and controlling who sees the invoice.
 
 ## CP-01 · Review fixes
@@ -132,7 +143,7 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - The old script asked the stranger first. So a refusal could mean "hidden", or that the new quote could not be looked up yet. A made-up address also gives 404 without a key. The provider's status, confidential swap and authentication pages do not say that strangers are refused.
 - The owner approved a change to what counts as a pass. Our key now asks before and after the stranger. `PASS` needs both of those to work and the stranger to get 401, 403 or 404 in between. A leak now also gives a failing exit code. Only `scripts/check-oneclick.ts` and `server/test/check-oneclick.test.ts` changed.
 - The run also showed that the live API accepts our partner key in `X-API-Key` and echoes the confidential route we asked for, which CP-01.1 had left open. No signature was checked and no dry group ran, so exit check 2 is still needed.
-- Not covered. Someone with a different partner key may see more than a stranger with no key. A paid quote may show more, so CP-07 repeats this.
+- Not covered. Someone with a different partner key may see more than a stranger with no key. A paid quote may show more, so CP-04.4 and CP-07 repeat this.
 - Windows. On Windows 11 with Node 24.15, five private payment tests and `scripts/check-bundle.mjs` failed before this change too. The causes were deleting an open SQLite file, importing a Windows path, and `process.exit()` during a `fetch`. Only the tests and that script were fixed.
 - Evidence from a clean copy on that machine. Type check, 175 tests, both audits, web and Vercel builds, the package check, rustfmt, Clippy, the Rust tests and both contract builds pass. **Not run:** the Sandbox smoke test, which needs Linux with Node. No Rust or contract file changed. CI runs it once there is a PR.
 
@@ -216,10 +227,10 @@ Every dry case must assert dry mode, matching policy, valid SDK signature and ab
 | Current code accepts any successful checkout and returns checkout data through public invoice views. | CP-03 isolates records. CP-05 requires attempt-specific evidence. Test paid-state monotonicity and concurrent writers. |
 | A signed link proves control of the signing account. It does not establish a legitimate business or control of a different payout address. | CP-01 proves account control. CP-03 binds the destination. Require separate verification for any changed identity. |
 | Existing policy blocks above 200 USDC. Mainnet shared reports have been unavailable. | Use a small invoice and show honest WARN reasons. No weakening of the agent vault or merchant policy in this release. |
-| A merchant may receive a quote for an account they cannot use. | CP-01 requires recovery and withdrawal feasibility before deposits. CP-07 requires a real exit before public enablement. |
-| A private payout may still be correlated through public status data or an immediate withdrawal. | CP-07 checks discoverability and documents it. Disclose limitations in the demo. |
+| A merchant may receive a quote for an account they cannot use. | CP-01 requires recovery and withdrawal feasibility before deposits. CP-04.4 and CP-07 require a real exit before public enablement. |
+| A private payout may still be correlated through public status data or an immediate withdrawal. | CP-04.4 checks discoverability with a real payment and CP-07 repeats it. Disclose limitations in the demo. |
 | Named NEAR wallet support, retention vs dispute evidence, signing permissions and available status fields need verification. | CP-00 and CP-01 document decisions. If evidence cannot uniquely identify a credit, keep manual review and disable automatic finality. |
-| Browser encryption adds enrollment and recovery friction. | CP-03 must record the selected privacy model and test key loss. Cut optional sharing before sacrificing payment recovery. |
+| Browser encryption adds enrollment and recovery friction. | CP-03 must record the selected privacy model and test key loss. Receipt sharing is required since 23 December 2026, but never at the cost of payment recovery. |
 | Timing and competition eligibility remain external risks. | Confirm new-work eligibility early, recheck the brief at CP-08 and document prior work. Keep the pre-event project intact. |
 
 ## Session checkpoint template
