@@ -130,7 +130,7 @@ export function PrivatePay({ invoice, onStarted, onSignedOut }: { invoice: Priva
         <Row label="You send">{usdt(pay.amountIn)}</Row>
         <Row label="They receive exactly">{usdc(pay.amountOut)}</Row>
         <Row label="Smallest amount that works">{usdt(pay.minAmountIn)}</Row>
-        <Row label="Extra for price changes">{usdt(BigInt(pay.amountIn) - BigInt(pay.minAmountIn))}, and what isn't used may come back</Row>
+        {pay.amountIn !== pay.minAmountIn && <Row label="Extra for price changes">{usdt(BigInt(pay.amountIn) - BigInt(pay.minAmountIn))}, and what isn't used may come back</Row>}
         <Row label="If it fails">Refunded to your wallet{pay.refundFee === null ? "" : `, minus ${usdt(pay.refundFee)}`}</Row>
         <Row label="Network">BNB Smart Chain</Row>
         <Row label="One-time address"><span className="break-all font-mono text-[13px]">{pay.depositAddress}</span></Row>
