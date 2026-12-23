@@ -9,6 +9,7 @@ import { randomBytes } from "node:crypto";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { KeyPair } from "near-api-js";
+import { sign } from "near-sign-verify";
 import { signedText } from "../nep413.ts";
 import { NEAR_USDC } from "../oneclick.ts";
 
@@ -153,8 +154,49 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   const left = await ask("/client/end", {}, { cookie: pass });
   assert.match(left.cookie, /^notara_client=; .*Max-Age=0/);
 
-  // A storage failure is logged without details and answered in plain words.
   const { rows } = await import("../db.ts");
+  // Making one: the merchant's session, then their wallet's signature over the exact terms.
+  const entry = { account: "alice.near", payer: address, amount: "12.5", description: "CANARY-NEW" };
+  const ready = await ask("/invoices/terms", entry, { cookie });
+  assert.equal(ready.status, 200);
+  assert.deepEqual(Object.keys(ready.json).sort(), ["expires", "message"]);
+  assert.match(ready.json.message, /^Notara private invoice, version 1\nPay to: alice\.near,[^]*Amount: 12\.5 USDC\nFor: CANARY-NEW\n/);
+  assert.match((await ask("/invoices/terms", { ...entry, merchant: "bob.near" }, { cookie })).json.message, /Pay to: alice\.near,/, "the request can't name the merchant");
+  const token = await sign(ready.json.message, { signer: key.toString() as any, accountId: "alice.near", recipient: "notara" });
+  const full = { ...entry, expires: ready.json.expires, token };
+  const make = (over: object = {}, headers: Record<string, string> = { cookie }) => ask("/invoices/create", { ...full, ...over }, headers);
+  const count = async () => (await rows("select id from private_invoices")).length;
+  const before = await count();
+  for (const step of ["/invoices/terms", "/invoices/create"]) assert.equal((await ask(step, full, {})).status, 401, "signed in first");
+  assert.equal((await make({}, { cookie: pass })).status, 401, "a client can't make one");
+  assert.equal((await make({}, { cookie, origin: "https://evil.example" })).status, 403);
+  for (const over of [{ amount: "12.6" }, { description: "x" }, { payer: "0x1111111111111111111111111111111111111111" }, { dueDate: new Date().toISOString().slice(0, 10) }, { expires: undefined }, { expires: new Date(Date.parse(full.expires) + 1000).toISOString() }, { amount: "201" }, { token: undefined }, { token: "x" }]) {
+    const r = await make(over);
+    assert.deepEqual([r.status, /CANARY/.test(r.text)], [400, false], JSON.stringify(over));
+  }
+  assert.equal(await count(), before, "nothing was saved");
+  const both = await Promise.all([make(), make()]);
+  assert.deepEqual(both.map((r) => r.status), [201, 201]);
+  assert.equal(both[0].json.id, both[1].json.id, "a double click makes one invoice");
+  assert.equal(await count(), before + 1);
+  const fresh = both[0].json.id;
+  const mineNow = await read(fresh);
+  assert.deepEqual(mineNow.json.terms, { merchant: "alice.near", payer: mineNow.json.terms.payer, amount: "12500000", description: "CANARY-NEW", expires: full.expires });
+  assert.doesNotMatch(mineNow.text, /signature|token|nonce/i, "the signature itself stays on the server");
+  const listed = await ask("/invoices/list", { account: "alice.near" }, { cookie });
+  assert.match(listed.text, /CANARY-NEW/);
+  assert.doesNotMatch(listed.text, /signature|token|nonce/i, "not in the list either");
+  const [due] = await rows("select delete_at from private_invoices where id = $1", [fresh]);
+  assert.equal(Date.parse(due.delete_at) - Date.parse(full.expires), 30 * 86_400_000);
+  // None of it reaches anything public.
+  for (const path of ["/api/invoices", "/api/invoices?merchant=alice.near", "/api/invoices.csv", "/api/invoices.csv?merchant=alice.near", "/api/merchants/alice.near"]) {
+    const res = await real(`http://127.0.0.1:${port}${path}`);
+    assert.doesNotMatch(await res.text(), /CANARY|cp_/, path);
+  }
+  const { listInvoices: publicInvoices } = await import("../invoices.ts");
+  assert.deepEqual(await publicInvoices(), []);
+
+  // A storage failure is logged without details and answered in plain words.
   const logged: unknown[][] = [];
   const log = console.error;
   console.error = (...a) => logged.push(a);
@@ -174,7 +216,7 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   delete process.env.NOTARA_CONFIDENTIAL;
   assert.equal(await clean("Bearer synthetic-cron-secret"), 200);
   process.env.NOTARA_CONFIDENTIAL = "1";
-  assert.deepEqual((await rows("select id from private_invoices")).map((r) => r.id), [own]);
+  assert.deepEqual((await rows("select id from private_invoices")).map((r) => r.id).sort(), [own, fresh].sort());
 
   assert.equal((await post("/balance", { account: "alice.near" }, { cookie, origin: "https://evil.example" })).status, 403);
   assert.equal((await post("/balance", { account: "alice.near" })).status, 401);

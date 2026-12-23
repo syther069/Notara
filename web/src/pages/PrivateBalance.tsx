@@ -5,6 +5,7 @@ import { api, ApiError } from "@/lib/api";
 import { useWallet } from "@/lib/wallet";
 import { asSentence, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
 import { ConnectPanel, PageHead } from "@/components/shell/AppShell";
+import { PrivateInvoices } from "@/components/app/PrivateInvoices";
 import { PrivateWithdrawal, RecoveryNote } from "@/components/app/PrivateWithdrawal";
 import { Button, Card, Notice, Shimmer } from "@/components/app/ui";
 
@@ -76,11 +77,12 @@ function Panel({ account }: { account: string }) {
       await call("intents.near", "add_public_key", { public_key: publicKey }, 100, { network: "mainnet", deposit: "1", from: account });
       show({ is: "registered" });
     });
+  const signedOut = useCallback(() => setView({ is: "out" }), []);
   const signOut = () => run(() => api.privateEnd().then(() => show({ is: "out" })));
 
   return (
     <>
-      <PageHead title="Private balance" sub="The USDC you hold privately on NEAR Intents. Reading it needs a signature from your wallet." />
+      <PageHead title="Private payments" sub="Your private USDC on NEAR Intents, and the invoices only one client can open. Seeing them needs a signature from your wallet." />
       <Card className="flex max-w-[560px] flex-col items-start gap-4">
         <p className="break-all font-mono text-[13px] font-semibold text-muted">{account}</p>
         {view.is === "loading" && <Shimmer className="h-11 w-48 rounded-xl" />}
@@ -116,6 +118,7 @@ function Panel({ account }: { account: string }) {
         )}
         {error && <Notice tone="danger">{error}</Notice>}
       </Card>
+      {view.is === "in" && <PrivateInvoices account={account} onSignedOut={signedOut} />}
       {view.is === "in" && <PrivateWithdrawal account={account} />}
       {view.is !== "off" && view.is !== "loading" && <RecoveryNote />}
     </>

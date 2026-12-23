@@ -29,6 +29,7 @@ import { LOCAL_ONLY, refuseReason, runOnce } from "./guard.ts";
 import { confidentialAccess } from "./confidential.ts";
 import { OneClickError } from "./oneclick.ts";
 import { privateClients } from "./private-client.ts";
+import { createPrivateInvoice, privateInvoiceView, privateTerms, privateTermsMessage, TermsError } from "./private-invoice.ts";
 import { privateSessions, SessionError } from "./private-session.ts";
 import { expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady } from "./private-store.ts";
 import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
@@ -529,6 +530,7 @@ async function confidential(req: IncomingMessage, res: ServerResponse, path: str
     if (e instanceof HttpError) throw e;
     // The cookie stays: another tab may have replaced it by now, and an ended id opens nothing.
     if (e instanceof SessionError) return send(res, e.status, { error: e.message, code: e.code });
+    if (e instanceof TermsError) return send(res, 400, { error: e.message });
     if (e instanceof WithdrawalError) return send(res, 400, { error: e.message, code: e.code });
     if (e instanceof OneClickError) return send(res, 502, { error: "NEAR Intents couldn't answer that. Try again in a minute.", code: e.code });
     // Database errors can quote rows, so only the kind of error is logged.
@@ -545,13 +547,18 @@ async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: 
     const { address, invoice } = await clients.signedIn(cookieOf(req, CLIENT_COOKIE), b.address);
     const found = step === "/read" && b.id === invoice ? await readPrivateInvoice(invoice, { payer: address }) : undefined;
     if (!found) throw new HttpError(404, "Not found");
-    return send(res, 200, found);
+    return send(res, 200, privateInvoiceView(found));
   }
   const merchant = await sessions.signedIn(cookieOf(req, SESSION_COOKIE), b.account);
-  if (step === "/list") return send(res, 200, { invoices: await listPrivateInvoices({ merchant }) });
+  if (step === "/list") return send(res, 200, { invoices: (await listPrivateInvoices({ merchant })).map(privateInvoiceView) });
+  if (step === "/terms" || step === "/create") {
+    const terms = privateTerms({ payer: b.payer, amount: b.amount, description: b.description, dueDate: b.dueDate, expires: b.expires }, merchant);
+    if (step === "/terms") return send(res, 200, { message: privateTermsMessage(terms), expires: terms.expires });
+    return send(res, 201, { id: await createPrivateInvoice(terms, b.token) });
+  }
   const found = step === "/read" && typeof b.id === "string" ? await readPrivateInvoice(b.id, { merchant }) : undefined;
   if (!found) throw new HttpError(404, "Not found");
-  return send(res, 200, found);
+  return send(res, 200, privateInvoiceView(found));
 }
 
 /** A client signs in with the BNB Smart Chain wallet their invoice names. The wrong wallet looks like a wrong link. */

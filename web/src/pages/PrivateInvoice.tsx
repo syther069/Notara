@@ -1,0 +1,119 @@
+// The page behind a private invoice's link. It shows nothing about the invoice until the client's own wallet signs in,
+// and it forgets everything when that wallet changes. The invoice's id is after "#" in the address.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { api, ApiError, type PrivateInvoice } from "@/lib/api";
+import { connectedEvmAccount, evmAccount, evmSignText, hasEvmWallet, onEvmAccountChange } from "@/lib/evm";
+import { asSentence } from "@/lib/format";
+import { PrivacyNote, PrivateInvoiceDetails } from "@/components/app/PrivateInvoices";
+import { Button, Card, Notice, Shimmer } from "@/components/app/ui";
+
+export function PrivateInvoicePage() {
+  const id = useLocation().hash.slice(1);
+  if (!/^cp_[\w-]{43}$/.test(id)) return <Frame><Notice tone="warning" title="This link isn't complete">Ask the person who sent it to copy the whole link again.</Notice></Frame>;
+  return <Locked key={id} id={id} />;
+}
+
+const Frame = ({ children }: { children: React.ReactNode }) => (
+  <div className="mx-auto flex max-w-[560px] flex-col gap-5 py-10">
+    <h1 className="text-[clamp(28px,2.4vw+14px,40px)] font-extrabold leading-[1.08] tracking-[-0.035em]">Private invoice</h1>
+    {children}
+  </div>
+);
+
+function Locked({ id }: { id: string }) {
+  const [invoice, setInvoice] = useState<PrivateInvoice | null>(null);
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** Goes up whenever the page locks. An answer that started before that is thrown away. */
+  const turn = useRef(0);
+  /** The wallet this page is signed in with, or signing in with. */
+  const who = useRef<string | undefined>(undefined);
+
+  const lock = useCallback(async () => {
+    turn.current++;
+    who.current = undefined;
+    setInvoice(null);
+    setBusy(false);
+    setError(null);
+    await api.clientEnd().catch(() => setError("Notara's server didn't confirm the sign-out. Check your connection, then close this tab."));
+  }, []);
+
+  useEffect(() => {
+    // After a reload the wallet may still be signed in. This never opens a wallet window.
+    const mine = turn.current;
+    connectedEvmAccount()
+      .then((address) => {
+        if (mine === turn.current) who.current = address;
+        return address ? api.clientInvoice(address, id) : null;
+      })
+      .catch(() => null)
+      .then((found) => {
+        if (mine !== turn.current) return;
+        setInvoice(found);
+        setReady(true);
+      });
+    const stop = onEvmAccountChange((address) => {
+      // Wallets also report the first connect, which is this page's own doing.
+      if (!who.current || address?.toLowerCase() === who.current.toLowerCase()) return;
+      setReady(true);
+      void lock();
+    });
+    return () => {
+      turn.current++;
+      stop();
+    };
+  }, [id, lock]);
+
+  const unlock = async () => {
+    const mine = ++turn.current;
+    setBusy(true);
+    setError(null);
+    try {
+      const address = await evmAccount();
+      if (mine !== turn.current) return;
+      who.current = address;
+      const { message } = await api.clientChallenge(address, id);
+      const signature = await evmSignText(message, address);
+      if (mine !== turn.current) return;
+      await api.clientOpen(signature);
+      // The wallet changed while this sign-in was finishing, so end it too.
+      if (mine !== turn.current) return void (await api.clientEnd());
+      const found = await api.clientInvoice(address, id);
+      if (mine === turn.current) setInvoice(found);
+    } catch (e: any) {
+      if (mine !== turn.current) return;
+      if (e?.code === 4001) setError("You closed the wallet request. Nothing was signed.");
+      else if (e instanceof ApiError && e.status === 404) setError("This wallet can't open this link. Switch to the wallet you gave the sender, or ask them to check the link.");
+      else setError(asSentence(String(e?.message ?? e)));
+    } finally {
+      if (mine === turn.current) setBusy(false);
+    }
+  };
+
+  if (!ready) return <Frame><Shimmer className="h-40 w-full rounded-2xl" /></Frame>;
+  return (
+    <Frame>
+      {invoice ? (
+        <>
+          <Card><PrivateInvoiceDetails invoice={invoice} /></Card>
+          <Notice tone="warning" title="Paying isn't available yet">You can read this invoice, but don't send money for it to any address.</Notice>
+          <PrivacyNote />
+          <Button variant="secondary" onClick={lock} className="self-start">Lock this page</Button>
+        </>
+      ) : (
+        <Card className="flex flex-col items-start gap-4">
+          <p className="text-[15px] leading-relaxed text-muted">Only the BNB Smart Chain wallet it was made for can open it. You'll sign a short message, which is free and can't move money.</p>
+          {hasEvmWallet() ? (
+            <Button busy={busy} onClick={unlock}>{busy ? "Waiting for your wallet…" : "Open with my wallet"}</Button>
+          ) : (
+            <Notice tone="warning" title="No BNB wallet found">Open this link in a browser with MetaMask or Rabby, or in your wallet app's own browser.</Notice>
+          )}
+          {error && <Notice tone="danger">{error}</Notice>}
+          <p className="text-[13px] text-muted">Did you send this invoice? You'll find it on your <a href="/private" className="font-semibold text-foreground underline underline-offset-4">private payments page</a>.</p>
+        </Card>
+      )}
+    </Frame>
+  );
+}

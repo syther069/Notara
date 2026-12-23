@@ -57,6 +57,7 @@ test("a signature counts for the merchant's own key, these terms and ten minutes
   await assert.rejects(verifyPrivateTerms(await token(undefined, undefined, { recipient: "other" }), terms), /Recipient/);
   await assert.rejects(verifyPrivateTerms(await token(undefined, KeyPair.fromRandom("ed25519")), terms), /doesn't belong/);
   await assert.rejects(verifyPrivateTerms(await token(undefined, undefined, { accountId: "other.near" }), terms), /Signed by other\.near/);
+  for (const none of [undefined, "", "x"]) await assert.rejects(verifyPrivateTerms(none, terms), /Signature check failed/);
   const real = Date.now;
   const signed = await token();
   t.mock.method(Date, "now", () => real() + 601_000);

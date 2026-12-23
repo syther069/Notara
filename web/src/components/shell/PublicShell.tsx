@@ -8,7 +8,8 @@ import { TriangleAlert, X } from "@/components/icons";
 import { WalletChip, WalletModal } from "@/components/app/wallet";
 import { SpinThemeToggle } from "@/components/app/SpinThemeToggle";
 
-export function PublicShell() {
+/** `plain` is for pages built from the app's own components, which the older page styles would restyle. */
+export function PublicShell({ plain }: { plain?: boolean }) {
   const loc = useLocation();
   const w = useWallet();
   const [connect, setConnect] = useState(false);
@@ -71,7 +72,7 @@ export function PublicShell() {
         </div>
       )}
       <main id="main">
-        <div className="container legacy">
+        <div className={plain ? "px-4 sm:px-6" : "container legacy"}>
           <Outlet />
         </div>
       </main>

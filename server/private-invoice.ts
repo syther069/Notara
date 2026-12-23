@@ -8,10 +8,13 @@ import { freshNonce, SIGN_RECIPIENT } from "./merchants.ts";
 import { verifySigned } from "./nep413.ts";
 import { BSC_USDT, NEAR_USDC } from "./oneclick.ts";
 import { checksumAddress } from "./private-client.ts";
+import { createInvoice, type PrivateInvoice } from "./private-store.ts";
 
 const DAY = 86_400_000;
 /** How long after its due date, or after it was made, an invoice can still be paid. */
 const PAYABLE_MS = 30 * DAY;
+/** How long an unpaid invoice is kept after that. */
+const KEEP_UNPAID_MS = 30 * DAY;
 
 export interface PrivateTerms {
   /** The merchant's NEAR account. The money goes to its private NEAR Intents balance. */
@@ -68,8 +71,22 @@ Client pays with: ${BSC_USDT.assetId}
 You receive: ${NEAR_USDC.assetId}`;
 
 /** Passes only for a signature made in the last ten minutes, by the merchant, over exactly these terms. Returns its nonce, which names the invoice. */
-export async function verifyPrivateTerms(token: string, t: PrivateTerms): Promise<Uint8Array> {
-  const r = await verifySigned(token, { expectedRecipient: SIGN_RECIPIENT, expectedMessage: privateTermsMessage(t), validateNonce: freshNonce(600_000) }, "mainnet");
-  if (r.accountId !== t.merchant) throw new Error(`Signed by ${r.accountId}, not ${t.merchant}`);
+export async function verifyPrivateTerms(token: unknown, t: PrivateTerms): Promise<Uint8Array> {
+  const r = await verifySigned(String(token), { expectedRecipient: SIGN_RECIPIENT, expectedMessage: privateTermsMessage(t), validateNonce: freshNonce(600_000) }, "mainnet").catch((e) => {
+    throw new TermsError(`Signature check failed: ${e.message}`);
+  });
+  if (r.accountId !== t.merchant) throw new TermsError(`Signed by ${r.accountId}, not ${t.merchant}`);
   return r.nonce;
+}
+
+/** Saves a signed invoice and returns its id. The signature is kept with the terms, as the merchant's proof. */
+export async function createPrivateInvoice(t: PrivateTerms, token: unknown): Promise<string> {
+  const nonce = await verifyPrivateTerms(token, t);
+  return createInvoice({ merchant: t.merchant, payer: t.payer, terms: { ...t, token }, nonce, deleteAt: Date.parse(t.expires) + KEEP_UNPAID_MS });
+}
+
+/** What the merchant and the client may see. Named field by field, so a new stored field stays private until it is added here. */
+export function privateInvoiceView(i: PrivateInvoice) {
+  const { merchant, payer, amount, description, dueDate, expires } = i.terms as PrivateTerms;
+  return { id: i.id, role: i.role, createdAt: i.createdAt, state: i.state, terms: { merchant, payer, amount, description, dueDate, expires } };
 }

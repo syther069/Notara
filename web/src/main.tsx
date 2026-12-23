@@ -18,6 +18,7 @@ const VaultConsolePage = lazy(() => import("./pages/VaultConsole").then((m) => (
 const CheckPage = lazy(() => import("./pages/Check").then((m) => ({ default: m.CheckPage })));
 const ProfilePage = lazy(() => import("./pages/Profile").then((m) => ({ default: m.ProfilePage })));
 const PrivateBalancePage = lazy(() => import("./pages/PrivateBalance").then((m) => ({ default: m.PrivateBalancePage })));
+const PrivateInvoicePage = lazy(() => import("./pages/PrivateInvoice").then((m) => ({ default: m.PrivateInvoicePage })));
 const InvoicePage = lazy(() => import("./pages/Invoice").then((m) => ({ default: m.InvoicePage })));
 const PayPage = lazy(() => import("./pages/Pay").then((m) => ({ default: m.PayPage })));
 const MerchantPage = lazy(() => import("./pages/Merchant").then((m) => ({ default: m.MerchantPage })));
@@ -77,6 +78,9 @@ createRoot(document.getElementById("root")!).render(
               <Route path="claim/:id" element={page(<ClaimPage />)} />
               <Route path="m/:account" element={page(<MerchantPage />)} />
               <Route path="invoices/:id" element={page(<InvoicePage />)} />
+            </Route>
+            <Route element={wait(<PublicShell plain />)}>
+              <Route path="private-invoice" element={page(<PrivateInvoicePage />)} />
             </Route>
 
             <Route path="docs" element={wait(<DocsPage />)} />
