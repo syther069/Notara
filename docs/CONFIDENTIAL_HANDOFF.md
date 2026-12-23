@@ -7,7 +7,7 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 | Item | Current state |
 |---|---|
 | Stage | CP-00 merged, verified and tagged. CP-01.1 is on main through PR #2. CP-01.2 and CP-01.3 are implemented on `cp-01-merchant-access` in draft PR #3. **The CP-01 exit check is still open** because it needs the owner's wallet and partner key. |
-| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. CP-02 is built on `cp-02-payment-core`, which is stacked on the CP-01 branch. After that merge, move only its own commits onto `main` and open its PR. CP-03 is finished on `cp-03-private-invoices`, stacked on CP-02, and follows the same way. **The visibility check passed on 23 December 2026**, see [the result](#visibility-check--results). Checks 2 to 4 are still open. After the exit checks, CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. Do not tag `alpha.2` before that merge. |
+| Next action | Owner runs the four checks under [CP-01 · Exit checks](#cp-01--exit-checks). The visibility check comes first, because a bad result changes the product. Then the owner merges PR #3. CP-02 is built on `cp-02-payment-core`, which is stacked on the CP-01 branch. After that merge, move only its own commits onto `main` and open its PR. CP-03 is finished on `cp-03-private-invoices`, stacked on CP-02, and follows the same way. **The visibility check passed on 23 December 2026**, see [the result](#visibility-check--results). Check 2 passed the same day. Check 3 has started and waits on the owner's decision about [registering a key](#dry-quotes-and-wallet-sign-in--results). Check 4 is open. After the exit checks, CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. Do not tag `alpha.2` before that merge. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -147,6 +147,13 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - Not covered. Someone with a different partner key may see more than a stranger with no key. A paid quote may show more, so CP-04.4 and CP-07 repeat this.
 - Windows. On Windows 11 with Node 24.15, five private payment tests and `scripts/check-bundle.mjs` failed before this change too. The causes were deleting an open SQLite file, importing a Windows path, and `process.exit()` during a `fetch`. Only the tests and that script were fixed.
 - Evidence from a clean copy on that machine. Type check, 175 tests, both audits, web and Vercel builds, the package check, rustfmt, Clippy, the Rust tests and both contract builds pass. **Not run:** the Sandbox smoke test, which needs Linux with Node. No Rust or contract file changed. CI runs it once there is a PR.
+
+### Dry quotes and wallet sign-in · Results
+
+- **Check 2, 23 December 2026, by the owner: pass.** Every dry quote group passed, 22 lines in all, including the direct confidential credit and the withdrawal to BSC.
+- **Check 3: started, not passed.** The app ran locally with deposits off and a separate local database. A real wallet signed the empty sign-in message. Notara then said the key is not registered on `intents.near` and sent nothing. A read-only mainnet lookup agreed, and showed the key is a full-access key of that account. No session or balance has been seen yet.
+- Registering the key is a mainnet transaction and waits for the owner's decision.
+- Found. The wallet's approval screen did not visibly show the message text. Before CP-04, the page should show the text and refuse to open the wallet if its list of intents isn't empty.
 
 ## CP-02 · Rust payment core
 
