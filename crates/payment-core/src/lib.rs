@@ -2,10 +2,12 @@
 //!
 //! The server does everything else: network calls, the provider's signature check, sessions, storage and wallets.
 //! Nothing here reads a clock, so the caller passes the time. Amounts are decimal strings and `u128`, never floats.
-//! An answer carries a fixed code, never a value from the request, so it is safe to log. Two exceptions carry data
-//! on purpose: a receipt view and the units of an amount the merchant typed.
+//! An answer carries a fixed code, never a value from the request, so it is safe to log. Three exceptions carry
+//! data on purpose: a receipt view, the units of an amount the merchant typed and the route to pay an invoice by.
 
 mod invoice;
+mod limit;
+mod payable;
 mod quote;
 mod receipt;
 mod settlement;
@@ -40,6 +42,10 @@ pub enum Refusal {
     BadExpiry,
     OverLimit,
     NotAllowed,
+    AlreadyOpen,
+    NotReady,
+    Blocked,
+    TooMany,
 }
 
 impl Refusal {
@@ -64,6 +70,10 @@ impl Refusal {
             Self::BadExpiry => "bad_expiry",
             Self::OverLimit => "over_limit",
             Self::NotAllowed => "not_allowed",
+            Self::AlreadyOpen => "already_open",
+            Self::NotReady => "not_ready",
+            Self::Blocked => "blocked",
+            Self::TooMany => "too_many",
         }
     }
 }
@@ -81,6 +91,8 @@ pub(crate) fn need(ok: bool, why: Refusal) -> Result<(), Refusal> {
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Request {
     Invoice(invoice::Terms),
+    Limit(limit::Used),
+    Payable(payable::Ask),
     Route(quote::RouteCheck),
     Quote(quote::QuoteCheck),
     WithdrawalInput(withdrawal::Input),
@@ -98,6 +110,8 @@ fn answer(request: &str) -> Result<Value, Refusal> {
     )?;
     match serde_json::from_value(body).map_err(|_| Refusal::BadRequest)? {
         Request::Invoice(r) => r.check().map(|units| json!(units.to_string())),
+        Request::Limit(r) => r.check().map(|()| Value::Null),
+        Request::Payable(r) => r.route(),
         Request::Route(r) => r.check().map(|()| Value::Null),
         Request::Quote(r) => r.check().map(|()| Value::Null),
         Request::WithdrawalInput(r) => r.check().map(|units| json!(units.to_string())),

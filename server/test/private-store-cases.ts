@@ -143,6 +143,36 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     assert.equal((await s.readInvoice(doubt.inv, { merchant }))?.state, "review");
   });
 
+  await t.test("requests are counted for ten minutes, per action and caller, without naming anyone", async () => {
+    const start = Math.floor(T / 600_000) * 600_000;
+    const many = await Promise.all(Array.from({ length: 5 }, () => s.countUse("quote", "203.0.113.9", start)));
+    assert.deepEqual(many.sort(), [1, 2, 3, 4, 5], "requests at the same moment each count");
+    assert.equal(await s.countUse("quote", "203.0.113.10", start), 1);
+    assert.equal(await s.countUse("signIn", "203.0.113.9", start), 1);
+    assert.equal(await s.countUse("quote", "203.0.113.9", start + 599_999), 6);
+    assert.doesNotMatch(JSON.stringify(await raw("select * from private_counts")), /203\.0\.113/);
+    assert.equal(await s.countUse("quote", "203.0.113.9", start + 600_000), 1, "then it starts again");
+    assert.equal((await raw("select id from private_counts")).length, 1, "and the old counts are gone");
+    await s.expire(start + 1_200_000);
+    assert.deepEqual(await raw("select id from private_counts"), []);
+  });
+
+  await t.test("a merchant's passed withdrawal test is remembered for 90 days, for the key that passed it", async () => {
+    const day = 24 * HOUR;
+    assert.equal(await s.testedKey(merchant, T), undefined);
+    await s.saveTested(merchant, "ed25519:CANARY-one", T);
+    await s.saveTested(merchant, "ed25519:CANARY-two", T + day);
+    assert.equal(await s.testedKey(merchant, T + day), "ed25519:CANARY-two", "the newest test counts");
+    assert.equal(await s.testedKey("other.near", T), undefined);
+    const stored = await raw("select * from private_tested");
+    assert.equal(stored.length, 1);
+    assert.doesNotMatch(JSON.stringify(stored), secrets);
+    assert.ok(await s.testedKey(merchant, T + 91 * day - 1));
+    assert.equal(await s.testedKey(merchant, T + 91 * day), undefined);
+    await s.expire(T + 91 * day);
+    assert.deepEqual(await raw("select * from private_tested"), []);
+  });
+
   await t.test("the database holds no readable names, amounts or references, and refuses edited or swapped rows", async () => {
     const id = await invoice(), other = await invoice({ merchant: "thief.near" });
     const at = (await attempt(id))!;

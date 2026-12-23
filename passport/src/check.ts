@@ -48,12 +48,12 @@ export function buildReport(req: PaymentRequest, signals: SignalResult[], policy
  */
 export async function check(
   req: PaymentRequest,
-  opts: { sign?: boolean; policy?: Policy } = {},
+  opts: { sign?: boolean; policy?: Policy; privateCredit?: boolean } = {},
 ): Promise<CheckResponse> {
   validateRequest(req);
   if (opts.sign && !req.payer) throw new Error("A signed verdict needs the payer (vault) account");
   const policy = opts.policy ?? withDeploymentLists(loadPolicy(), req.network);
-  const signals = await collectSignals(req, policy);
+  const signals = await collectSignals(req, policy, opts.privateCredit);
   const report = buildReport(req, signals, policy);
   if (!opts.sign || !req.payer) return { report };
 

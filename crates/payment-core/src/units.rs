@@ -23,6 +23,11 @@ impl Asset {
         }
     }
 
+    /// The token contract: the asset id without its standard, for a token that lives on NEAR.
+    pub fn contract(self) -> &'static str {
+        self.id().trim_start_matches("nep141:")
+    }
+
     pub fn decimals(self) -> u32 {
         match self {
             Asset::BscUsdt => 18,

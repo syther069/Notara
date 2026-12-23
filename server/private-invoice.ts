@@ -5,7 +5,7 @@ import { formatAmount } from "../passport/src/assets.ts";
 import { decide } from "./core.ts";
 import { cleanDueDate } from "./invoices.ts";
 import { freshNonce, SIGN_RECIPIENT } from "./merchants.ts";
-import { verifySigned } from "./nep413.ts";
+import { checkSignature, verifySigned } from "./nep413.ts";
 import { BSC_USDT, NEAR_USDC } from "./oneclick.ts";
 import { checksumAddress } from "./private-client.ts";
 import { createInvoice, type PrivateInvoice } from "./private-store.ts";
@@ -77,6 +77,16 @@ export async function verifyPrivateTerms(token: unknown, t: PrivateTerms): Promi
   });
   if (r.accountId !== t.merchant) throw new TermsError(`Signed by ${r.accountId}, not ${t.merchant}`);
   return r.nonce;
+}
+
+/** The key that signed a saved invoice, if the signature is still over exactly these terms. Whether the key is still the merchant's needs the chain. */
+export function signedTermsKey(t: PrivateTerms, token: unknown): string | undefined {
+  try {
+    const r = checkSignature(String(token), { expectedRecipient: SIGN_RECIPIENT, expectedMessage: privateTermsMessage(t), validateNonce: () => true });
+    return r.accountId === t.merchant ? r.publicKey : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Saves a signed invoice and returns its id. The signature is kept with the terms, as the merchant's proof. */

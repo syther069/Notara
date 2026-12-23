@@ -10,7 +10,7 @@ import { baseDecode, baseEncode } from "near-api-js";
 import { rpcQuery, RpcError, viewFunction } from "../passport/src/near.ts";
 import { signatureMatches, signedText } from "./nep413.ts";
 import { call, NEAR_USDC, OneClickError } from "./oneclick.ts";
-import { changeSession, claimChallenge, endSession, openChallenge, readSession, sealChallenge, startSession } from "./private-store.ts";
+import { changeSession, claimChallenge, endSession, openChallenge, readSession, saveTested, sealChallenge, startSession } from "./private-store.ts";
 
 const VERIFIER = "intents.near";
 const CHALLENGE_MS = 5 * 60_000;
@@ -43,7 +43,7 @@ export interface Chain {
   registered(account: string, publicKey: string): Promise<boolean>;
   ownsKey(account: string, publicKey: string): Promise<boolean>;
 }
-const mainnet: Chain = {
+export const mainnet: Chain = {
   salt: () => viewFunction("mainnet", VERIFIER, "current_salt"),
   registered: (account_id, public_key) => viewFunction("mainnet", VERIFIER, "has_public_key", { account_id, public_key }),
   ownsKey: async (account_id, public_key) => {
@@ -57,7 +57,7 @@ const mainnet: Chain = {
 };
 
 /** Chain errors can name the account, so only a fixed error leaves this file. */
-const fromChain = async <T>(p: Promise<T>): Promise<T> => p.catch(() => { throw new OneClickError("unavailable"); });
+export const fromChain = async <T>(p: Promise<T>): Promise<T> => p.catch(() => { throw new OneClickError("unavailable"); });
 
 /** intents.near's versioned nonce: tag, version 0, salt, then the deadline, start time (both ns) and 7 random bytes. */
 export function encodeNonce(salt: string, deadline: number, start: number, random: Uint8Array = randomBytes(7)): Buffer {
@@ -210,13 +210,14 @@ export function privateSessions(deps: { fetch?: typeof fetch; chain?: Chain; now
       await change(id!, (s) => ({ ...s, rehearsal: request }));
     },
 
-    /** Passes only if the key that signed in also signed the exact test shown here. One attempt. The signature isn't kept. */
+    /** Passes only if the key that signed in also signed the exact test shown here. One attempt. The signature isn't kept, only that this key passed. */
     async checkRehearsal(id: string | undefined, account: unknown, answer: { publicKey: unknown; signature: unknown }): Promise<void> {
       await mine(id, account);
       let shown: LoginRequest | undefined;
       const s = await change(id!, ({ rehearsal, ...rest }) => ((shown = rehearsal), rest));
       if (!shown) throw new SessionError("challenge_expired");
       if (signedData(shown, answer).public_key !== s.publicKey) throw new SessionError("bad_signature");
+      await saveTested(s.account, s.publicKey, now());
     },
 
     /** Forgets the tokens here, and cancels a sign-in still being checked. The provider documents no way to revoke tokens, so they lapse there on their own. */

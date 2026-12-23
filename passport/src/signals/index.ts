@@ -46,7 +46,7 @@ export interface AccountSignal {
   previousCodeHash?: string;
 }
 
-export function accountSignal(n: Network, id: string) {
+export function accountSignal(n: Network, id: string, save = true) {
   return run<AccountSignal>(
     "account_state",
     rpcSource(n),
@@ -56,7 +56,7 @@ export function accountSignal(n: Network, id: string) {
       const implicit = IMPLICIT_RE.test(id) || id.startsWith("0x");
       if (!v) return { exists: false, implicit, isContract: false };
       const isContract = v.code_hash !== EMPTY_CODE_HASH;
-      const prev = isContract ? recordCodeHash(n, id, v.code_hash) : undefined;
+      const prev = isContract ? recordCodeHash(n, id, v.code_hash, save) : undefined;
       return {
         exists: true,
         implicit,
@@ -278,9 +278,10 @@ export function policyListSignal(n: Network, recipient: string, policy: Policy):
   });
 }
 
-export async function collectSignals(req: PaymentRequest, policy: Policy): Promise<SignalResult[]> {
+/** `privateCredit`: the money lands in a private NEAR Intents balance, which needs no token storage, and nothing about the check is written down. */
+export async function collectSignals(req: PaymentRequest, policy: Policy, privateCredit = false): Promise<SignalResult[]> {
   const n = req.network;
-  const acct = await accountSignal(n, req.recipient);
+  const acct = await accountSignal(n, req.recipient, !privateCredit);
   const isContract = acct.status === "ok" && (acct.data as AccountSignal).isContract;
   const exists = acct.status === "ok" && (acct.data as AccountSignal).exists;
   const skipped = (name: string, why: string, source: Source): SignalResult => ({
@@ -302,6 +303,6 @@ export async function collectSignals(req: PaymentRequest, policy: Policy): Promi
     reportsSignal(n, req.recipient),
     policyListSignal(n, req.recipient, policy),
   ]);
-  if (req.asset !== "NEAR" && exists) rest.push(await tokenRegistrationSignal(n, req.asset, req.recipient));
+  if (req.asset !== "NEAR" && exists && !privateCredit) rest.push(await tokenRegistrationSignal(n, req.asset, req.recipient));
   return [acct, ...rest];
 }

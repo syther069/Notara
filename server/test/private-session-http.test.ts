@@ -37,14 +37,20 @@ const ask = (path: string, body: unknown, headers: Record<string, string> = {}, 
 
 test("private session over HTTP: off by default, then sign in, read and sign out without exposing a token", async (t) => {
   t.after(() => host.close());
+  // Requests are counted per ten minutes by the clock, so don't start right before a new ten minutes.
+  const untilNext = 600_000 - (Date.now() % 600_000);
+  if (untilNext < 15_000) await new Promise((r) => setTimeout(r, untilNext));
   for (const path of ["/challenge", "", "/balance", "/withdrawal", "/withdrawal/test", "/end"]) assert.equal((await post(path, { account: "alice.near" })).status, 404);
 
   process.env.NOTARA_CONFIDENTIAL = "1";
   for (const path of ["/session/challenge", "/session", "/client/challenge", "/invoices/list"]) assert.equal((await ask(path, { account: "alice.near" })).status, 503, "no storage key, no private payments");
   process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
   const real = globalThis.fetch;
-  t.after(() => { globalThis.fetch = real; delete process.env.NOTARA_CONFIDENTIAL; });
+  t.after(() => { globalThis.fetch = real; for (const k of ["NOTARA_CONFIDENTIAL", "NOTARA_PAUSE_DEPOSITS", "ONECLICK_JWT"]) delete process.env[k]; });
+  delete process.env.NOTARA_PAUSE_DEPOSITS;
+  process.env.ONECLICK_JWT = "SYNTHETIC-PARTNER-KEY";
   const views: string[] = [];
+  const quotes: { body: any; key: string }[] = [];
   let registered = false;
   globalThis.fetch = (async (url: any, init: any) => {
     const u = String(url);
@@ -53,9 +59,14 @@ test("private session over HTTP: off by default, then sign in, read and sign out
       const p = body.params;
       views.push(p.method_name ?? p.request_type);
       if (p.request_type === "view_access_key") return Response.json({ result: { permission: "FullAccess" } });
+      if (p.request_type === "view_account") return Response.json({ result: { amount: "1", code_hash: "11111111111111111111111111111111", storage_usage: 1, block_height: 1 } });
       assert.equal(p.account_id, "intents.near");
       const value = p.method_name === "current_salt" ? "e110f317" : registered;
       return Response.json({ result: { result: [...Buffer.from(JSON.stringify(value))] } });
+    }
+    if (u.endsWith("/v0/quote")) {
+      quotes.push({ body, key: init.headers["x-api-key"] });
+      return Response.json({ message: "CANARY-provider" });
     }
     if (u.endsWith("/auth/authenticate")) return Response.json({ accessToken: "ACCESS-SECRET", refreshToken: "REFRESH-SECRET", expiresIn: 3600, refreshExpiresIn: 2_592_000 });
     return Response.json({ balances: [{ tokenId: NEAR_USDC.assetId, available: "12345678901234567890", source: "private" }] });
@@ -188,6 +199,47 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   assert.doesNotMatch(listed.text, /signature|token|nonce/i, "not in the list either");
   const [due] = await rows("select delete_at from private_invoices where id = $1", [fresh]);
   assert.equal(Date.parse(due.delete_at) - Date.parse(full.expires), 30 * 86_400_000);
+  // A quote: only for the signed-in client, only for their invoice, and only on the merchant's signed terms.
+  const { countUse, saveTested } = await import("../private-store.ts");
+  const enter = async (id: string) => (await clientStart(id)).opened.cookie.split(";")[0];
+  const buyer = await enter(fresh);
+  const price = (body: object = {}, headers: Record<string, string> = { cookie: buyer }) => ask("/invoices/quote", { address, id: fresh, ...body }, headers);
+  const paused = await price();
+  assert.deepEqual([paused.status, paused.json.code], [503, "paused"], "off until deposits are switched on");
+  process.env.NOTARA_PAUSE_DEPOSITS = "0";
+  const early = await price();
+  assert.deepEqual([early.status, early.json.code], [409, "not_ready"], "the merchant hasn't passed the withdrawal test");
+  await saveTested("alice.near", key.getPublicKey().toString(), Date.now());
+  for (const r of [await price({ id: own }), await price({ id: foreign }), await price({ id: undefined }), await ask("/invoices/quote", { account: "alice.near", id: fresh }, { cookie })])
+    assert.deepEqual([r.status, r.text], [404, nothing.text], "someone else's invoice, or the merchant asking");
+  assert.equal((await price({}, {})).status, 401);
+  assert.equal((await price({}, { cookie: buyer, origin: "https://evil.example" })).status, 403);
+  assert.equal(quotes.length, 0, "none of that reached the provider");
+  const plain = await price();
+  const stuffed = await price({
+    amount: "1", merchant: "thief.near", recipient: "thief.near", refundTo: "0x1111111111111111111111111111111111111111", maxInput: "9".repeat(30), dry: false, confidentiality: "public",
+    destinationAsset: "nep141:thief.near", slippageTolerance: 10000, terms: { amount: "1" }, state: "unpaid", signed: true, ready: true, deadline: "2030-01-01T00:00:00.000Z",
+  });
+  for (const r of [plain, stuffed]) {
+    assert.deepEqual([r.status, r.json.code], [502, "malformed"], "the fake provider's reply is not a quote");
+    assert.doesNotMatch(r.text + JSON.stringify(r.headers), /PARTNER|CANARY/);
+  }
+  assert.equal(quotes.length, 2);
+  const [asked, askedAgain] = quotes.map(({ body: { deadline: _, ...rest }, key: k }) => ({ ...rest, k }));
+  assert.deepEqual(asked, askedAgain, "nothing in the request changes what is asked for");
+  assert.deepEqual([asked.dry, asked.amount, asked.recipient, asked.refundTo.toLowerCase(), asked.confidentiality, asked.k], [true, "12500000", "alice.near", address, "basic", "SYNTHETIC-PARTNER-KEY"]);
+  assert.ok(Math.abs(Date.parse(quotes[1].body.deadline) - Date.parse(quotes[0].body.deadline)) < 60_000);
+
+  // Twenty quotes in ten minutes, however many browsers ask.
+  let tries = 3; // not_ready, plain and stuffed
+  let last = plain;
+  while (last.status !== 429 && tries < 50) last = (tries++, await price());
+  assert.deepEqual([last.status, tries], [429, 21]);
+  assert.match(last.json.error, /ten minutes/);
+  assert.equal(quotes.length, 19, "a refused request never reaches the provider");
+  assert.equal((await price({}, { cookie: buyer, "x-forwarded-for": "198.51.100.7", "x-real-ip": "198.51.100.7" })).status, 429, "the wallet is counted too");
+  assert.equal(await countUse("quote", "everyone", Date.now()), 21, "someone over their own limit doesn't use up everyone's");
+  delete process.env.NOTARA_PAUSE_DEPOSITS;
   // None of it reaches anything public.
   for (const path of ["/api/invoices", "/api/invoices?merchant=alice.near", "/api/invoices.csv", "/api/invoices.csv?merchant=alice.near", "/api/merchants/alice.near"]) {
     const res = await real(`http://127.0.0.1:${port}${path}`);
@@ -220,6 +272,26 @@ test("private session over HTTP: off by default, then sign in, read and sign out
 
   assert.equal((await post("/balance", { account: "alice.near" }, { cookie, origin: "https://evil.example" })).status, 403);
   assert.equal((await post("/balance", { account: "alice.near" })).status, 401);
+  // Withdrawal previews and sign-ins are limited too, before anything outside is asked.
+  const preview = () => post("/withdrawal", { account: "alice.near", destination: "0x1", amount: "1" }, { cookie });
+  let previews = 1; // the one above
+  while ((await preview()).status !== 429 && previews < 50) previews++;
+  assert.equal(previews, 20);
+  assert.equal((await post("/balance", { account: "alice.near" }, { cookie })).status, 200, "the balance still works");
+  const elsewhere = { "x-real-ip": "198.51.100.8" };
+  for (const [path, body] of [["/session/challenge", { account: "carol.near" }], ["/client/challenge", { address, id: fresh }]] as const) {
+    let n = 0;
+    while (n < 100 && (await ask(path, body, elsewhere)).status === 200) n++;
+    if (path === "/session/challenge") assert.equal(n, 60);
+    else assert.equal(n, 0, "both sign-ins share one count");
+  }
+  const looked = views.length;
+  const stopped = await ask("/session/challenge", { account: "carol.near" }, elsewhere);
+  assert.deepEqual([stopped.status, stopped.cookie, views.length], [429, "", looked]);
+  assert.equal((await ask("/session/challenge", { account: "carol.near" }, { "x-real-ip": "198.51.100.9" })).status, 200, "other visitors are not affected");
+  delete process.env.VERCEL;
+  assert.equal((await ask("/session/challenge", { account: "carol.near" }, elsewhere)).status, 200, "outside Vercel that header is only a claim, so it isn't used");
+  process.env.VERCEL = "1";
   const ended = await post("/end", {}, { cookie });
   assert.equal(ended.status, 200);
   assert.match(ended.cookie, /Max-Age=0/);

@@ -7,6 +7,7 @@ import { KeyPair, baseEncode } from "near-api-js";
 import { signedText } from "../nep413.ts";
 import { NEAR_USDC } from "../oneclick.ts";
 import { encodeNonce, loginMessage, privateSessions, signedData, type Chain } from "../private-session.ts";
+import { testedKey } from "../private-store.ts";
 
 // Everything here is synthetic: throwaway keys, a fake provider, a fake chain and an empty database. No network.
 delete process.env.DATABASE_URL;
@@ -130,7 +131,9 @@ test("a withdrawal rehearsal counts only for the merchant, key and text it was i
     await assert.rejects(w.sessions.checkRehearsal(id, "alice.near", bad), { code: "bad_signature" });
   }
   await w.sessions.rehearse(id, "alice.near", shown);
+  assert.equal(await testedKey("alice.near", w.now), undefined, "a failed test isn't remembered");
   await w.sessions.checkRehearsal(id, "alice.near", good);
+  assert.equal(await testedKey("alice.near", w.now), key.getPublicKey().toString(), "a passed one is");
   await assert.rejects(w.sessions.checkRehearsal(id, "alice.near", good), { code: "challenge_expired" });
   await assert.rejects(w.sessions.checkRehearsal(id, "bob.near", good), { code: "signed_out" });
 });

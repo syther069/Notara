@@ -21,13 +21,13 @@ function load(): Store {
   }
 }
 
-/** Records the hash and returns the previously recorded one (if any). */
-export function recordCodeHash(network: Network, account: string, codeHash: string): string | undefined {
+/** Records the hash and returns the previously recorded one (if any). `save: false` only looks, and writes no name down. */
+export function recordCodeHash(network: Network, account: string, codeHash: string, save = true): string | undefined {
   if (process.env.PASSPORT_NO_CACHE === "1") return undefined;
   const store = load();
   const key = `${network}:${account}`;
   const prev = store[key]?.codeHash;
-  if (prev !== codeHash) {
+  if (save && prev !== codeHash) {
     store[key] = { codeHash, seenAt: new Date().toISOString() };
     mkdirSync(DIR, { recursive: true });
     writeFileSync(FILE, JSON.stringify(store, null, 2));

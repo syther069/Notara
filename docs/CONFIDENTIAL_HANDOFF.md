@@ -6,8 +6,8 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00 to CP-03 are on main. The owner merged PR #3 and PR #4 on 23 December 2026, main is at `c6c6dfb`, and both CI jobs passed there, including the Sandbox smoke test. Only CP-00 is tagged. CP-04 has a branch, `cp-04-bsc-checkout`, with no code yet. |
-| Next action | Start CP-04.1 when the owner says so. The [CP-01 exit checks](#cp-01--exit-checks) passed on 23 December 2026, except that switching accounts was not tested with a real wallet. See [the visibility result](#visibility-check--results) and [the wallet results](#dry-quotes-and-wallet-sign-in--results). CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. The tags for CP-01 to CP-03 are the owner's decision. |
+| Stage | CP-00 to CP-03 are on main. The owner merged PR #3 and PR #4 on 23 December 2026, main is at `c6c6dfb`, and both CI jobs passed there, including the Sandbox smoke test. Only CP-00 is tagged. CP-04.1 is built on `cp-04-bsc-checkout`: who may get a private price, and request limits. Prices are dry quotes, so nobody can pay yet. |
+| Next action | CP-04.2, the live quote and its deposit address. See [CP-04.1](#cp-041--who-may-get-a-price). The [CP-01 exit checks](#cp-01--exit-checks) passed on 23 December 2026, except that switching accounts was not tested with a real wallet. See [the visibility result](#visibility-check--results) and [the wallet results](#dry-quotes-and-wallet-sign-in--results). CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. The tags for CP-01 to CP-03 are the owner's decision. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -25,7 +25,8 @@ The owner asked whether this really builds what the NEAR track wants, then appro
 - **First real payment moves from CP-07 to CP-04.4.** 1–2 USDC, run locally, with a search of the public explorer afterwards. The visibility check covers only an unpaid quote and only `/v0/status`, so it can't replace this.
 - **Receipt sharing (CP-06.3) is required.** It was first to be cut. It is the most original part.
 - **Added.** Request limits in CP-04.1, a withdrawal warning in CP-06.1, and paying from a private balance as a stretch goal in CP-06.4.
-- **Waiting on the owner.** Confirm registration on HackQuest. The owner reported on 23 December 2026 that the organizer said "it is allowed". Confirm that this covers a project from before the event as well as AI tools.
+- **Waiting on the owner.** Confirm registration on HackQuest. The owner reported on 23 December 2026 that the organizer allows both AI tools and a project from before 15 December.
+- **Rust for critical rules.** Owner decision on 23 December 2026. New rules about money or access go in `crates/payment-core`. TypeScript gathers facts, stores and displays.
 - **One author.** From 23 December 2026 every commit, PR and merge has the owner, `syther069`, as its only author, with no co-author lines. Before opening or merging a PR, check with `git log origin/main..HEAD --format='%an %ae%n%B'`. Earlier commits with another author stay on main, because history is not rewritten.
 
 ## Phase ledger
@@ -38,7 +39,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | CP-01 | [x] Adapter | [x] Wallet | [x] Exit path | Passed, except switching accounts with a real wallet | [#2](https://github.com/syther069/Notara/pull/2) and [#3](https://github.com/syther069/Notara/pull/3) / `9309fc5` for step 1 / not tagged |
 | CP-02 | [x] Types | [x] Rules | [x] WASM | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-03 | [x] Private tables | [x] Auth | [x] Views | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
-| CP-04 | [ ] Policy | [ ] Quote | [ ] BSC | Pending. Step 4, first real payment, also open | — |
+| CP-04 | [x] Policy | [ ] Quote | [ ] BSC | Step 1 passed locally, CI pending. Step 4, first real payment, also open | — |
 | CP-05 | [ ] Polling | [ ] Reconcile | [ ] Receipt | Pending | — |
 | CP-06 | [ ] Preview | [ ] Withdraw | [ ] Grants | Pending | — |
 | CP-07 | [ ] Rehearse | [ ] Pilot | [ ] Exposure | Pending | — |
@@ -202,7 +203,7 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - **Change from the plan.** It asked for a maintained SIWE verifier. Those parse a text the browser sends. Here the server writes the text and gets back only a signature, so checking it needs only the installed `@noble/curves`. A test pins the text and signature to viem 2.58.15.
 - Signed terms. `privateTerms` checks what the merchant entered and `privateTermsMessage` writes the text to sign, version 1. It binds merchant, client, amount, description, due date, expiry, network, mode and both assets. `verifyPrivateTerms` accepts it for ten minutes and returns the nonce. The invoice id comes from that nonce, so sending a signature twice makes one invoice. The client, amount, 200 USDC ceiling and expiry are checked by the new core operation `invoice`. An invoice can be paid until 30 days after its due date, or after it was made if it has none.
 - Evidence. 292 shared vectors. Every guard was removed in turn. Tests caught 41 of 43 in TypeScript, and the other two are covered by a second check. They caught 8 of 8 in Rust. On a PostgreSQL 16 server, 300 sign-ins raced against sign-out and no session outlived it.
-- **Not proven.** No real MetaMask or Rabby has signed the text. Sign-in has not run on Neon or on Vercel. Contract wallets (EIP-1271) can't sign in. Sign-in still has no rate limit, so add one at the host before launch.
+- **Not proven.** No real MetaMask or Rabby has signed the text. Sign-in has not run on Neon or on Vercel. Contract wallets (EIP-1271) can't sign in. CP-04.1 added the sign-in limit.
 
 ### CP-03.3 · Create, locked link and details
 
@@ -216,6 +217,24 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - **Exit check.** Met with synthetic wallets on SQLite and Postgres, wrong key included. Not yet done with real wallets, on Neon or on a deployed preview.
 - Limits. An invoice can't be edited or cancelled. The merchant sees their newest 100. One browser opens one client invoice at a time.
 - First CP-04 test. A quote needs the signed-in client, that invoice's stored terms and an unexpired invoice, and nothing from the request may change the amount, merchant or refund address.
+
+## CP-04 · BSC checkout
+
+### CP-04.1 · Who may get a price
+
+- New paths are `crates/payment-core/src/payable.rs` and `limit.rs`, `server/private-quote.ts` and its test. Changed are the core's `lib.rs`, `quote.rs`, `units.rs` and `vectors.json`, `server/index.ts`, `private-invoice.ts`, `private-session.ts` and `private-store.ts`, four test files, and in `passport/src` the `check.ts`, `signals/index.ts` and `signals/codeHashCache.ts` files. No dependency added and no web code changed.
+- `POST /api/confidential/invoices/quote` with `address` and `id`, for the signed-in client of that one invoice. Everyone else gets the same "Not found" as for an unknown invoice. It answers 503 unless `NOTARA_PAUSE_DEPOSITS=0`. **It is still a dry quote, with no deposit address, and no page uses it yet.**
+- **The rule is in Rust.** The new operation `payable` takes the stored terms and the facts the server gathered, and returns a refusal or the exact route to ask for. Nothing else from the request goes in, so it can't change the amount, merchant, refund address, price cap or privacy mode.
+- It requires all of these. The invoice is unpaid with no open attempt, at most 200 USDC, and valid until the quote ends (30 minutes, never under 10). The merchant's signature is over exactly these terms with a key that is still theirs. The merchant is ready. The risk check is about this payment and isn't BLOCK.
+- **Ready** means the merchant passed the withdrawal test in the last 90 days, and NEAR Intents still accepts the key that passed it. The test's result was not saved before this step, so **every merchant, the owner included, must run it once more.**
+- **Price cap.** The invoice amount plus 2% plus 0.50 USDT. A dry quote for 10 USDC asked for about 1.1% more. Check the cap against live 1 USDC and 200 USDC quotes before CP-04.4.
+- **Warnings** come back with the price, and CP-04.3 must show them before the client pays. A failed check is named as unknown. Mainnet has no report registry, so every mainnet price carries at least that warning. A BSC wallet has no NEAR history, so above 5 USDC the client is told that Notara can't tell whether they paid this business before.
+- The private risk check skips public token storage, which a private credit doesn't need, and doesn't write the merchant's name to the code-hash file. The public check is unchanged.
+- **Request limits**, per ten minutes, in the new operation `limit`. Sign-ins 60 per address. Prices and withdrawal previews 20 per address and per wallet, and 300 for everyone together, which protects the partner key's quota. The counts are one atomic database write, so they hold across several copies of the server. Someone over their own limit does not add to the total. If counting fails, the request fails.
+- The visitor's address is Vercel's `x-real-ip` there, and the connection's own address anywhere else. Behind another proxy all visitors would share one count.
+- Two tables added, `private_tested` and `private_counts`, both holding keyed hashes and removed when due.
+- Evidence. 355 shared vectors, 63 of them new with answers written by hand. Every new guard was removed in turn. Tests caught 21 of 21 in Rust and 21 of 22 in TypeScript. The last makes no difference, because old counts are deleted in the same call.
+- **Not proven.** No real partner-key quote has gone through this route, and the limits have not run on Neon or on Vercel. The provider's real quota is unknown. The balance has no limit of its own, and it uses the merchant's session, not the partner key.
 
 ## Evidence carried forward
 

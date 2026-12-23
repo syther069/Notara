@@ -10,6 +10,10 @@ const MAX_SKEW_MS: u64 = 30_000;
 /// The product's hard ceiling for one payment, 200 USDC. The risk policy can only be stricter.
 pub const MAX_PAYMENT: u128 = 200_000_000;
 const MAX_SLIPPAGE_BPS: u32 = 100;
+/// The most a client can be asked for above the invoice amount: 2%, plus 0.50 USDT for flat network costs.
+/// A dry quote for 10 USDC asked for about 1.1% more, most of it the slippage allowance.
+const MARGIN_BPS: u128 = 200;
+const MARGIN_FLAT: u128 = 500_000_000_000_000_000;
 
 macro_rules! names {
     ($name:ident { $($variant:ident),+ }) => {
@@ -60,7 +64,7 @@ struct Route {
 }
 
 /// What the quote is for. Each purpose allows one route only.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -100,6 +104,45 @@ pub struct QuoteCheck {
     signature_verified: bool,
     route: Route,
     reply: Value,
+}
+
+/// The only route a client can pay an invoice by, and what the quote for it is bound to.
+pub fn deposit(
+    merchant: &str,
+    payer: &str,
+    amount: u128,
+    deadline: &str,
+) -> Result<(Value, Value), Refusal> {
+    let scale = 10u128.pow(Asset::BscUsdt.decimals() - Asset::NearUsdc.decimals());
+    let max_input = amount
+        .checked_mul(scale * (10_000 + MARGIN_BPS))
+        .and_then(|n| (n / 10_000).checked_add(MARGIN_FLAT))
+        .ok_or(Refusal::UnsafeAmount)?;
+    let route = Route {
+        swap_type: SwapType::ExactOutput,
+        slippage_tolerance: MAX_SLIPPAGE_BPS,
+        origin_asset: Asset::BscUsdt.id().into(),
+        deposit_type: From::OriginChain,
+        destination_asset: Asset::NearUsdc.id().into(),
+        amount: amount.to_string(),
+        refund_to: payer.into(),
+        refund_type: From::OriginChain,
+        recipient: merchant.into(),
+        recipient_type: To::ConfidentialIntents,
+        deadline: deadline.into(),
+        confidentiality: Mode::Basic,
+    };
+    let bound = Some(Bound::Deposit {
+        merchant: merchant.into(),
+        payer: payer.into(),
+        max_input: max_input.to_string(),
+    });
+    route.check(Purpose::Pay, &bound)?;
+    let value = |v: serde_json::Result<Value>| v.map_err(|_| Refusal::BadRequest);
+    Ok((
+        value(serde_json::to_value(&route))?,
+        value(serde_json::to_value(&bound))?,
+    ))
 }
 
 /// The same route rules, before anything is sent to the provider.

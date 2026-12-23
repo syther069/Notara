@@ -29,6 +29,10 @@ const SCHEMA = [
   `create table if not exists private_sessions (
     challenge text primary key, id text unique, until text not null, state text not null check (state in ('opening', 'open', 'ended')), sealed text,
     check ((state = 'open') = (id is not null)), check ((state = 'open') = (sealed is not null)))`,
+  // Merchants who proved they can sign a withdrawal, and with which key.
+  "create table if not exists private_tested (merchant text primary key, until text not null, sealed text not null)",
+  // How many requests came from one caller. The id is a hash of the action, the caller and the ten minutes it is for.
+  "create table if not exists private_counts (id text primary key, until text not null, used integer not null)",
 ];
 
 export type State = "awaiting" | "incomplete" | "processing" | "unclear" | "review" | "settled" | "refunded" | "failed";
@@ -221,9 +225,37 @@ export async function endSession(door: Door, id: string): Promise<void> {
   await sql("update private_sessions set state = 'ended', id = null, sealed = null where challenge = $1 or id = $1", [sessionRef(door, id)]);
 }
 
-/** Removes provider data that is due, old sign-ins, then invoices that are due, except while a payment on them is unresolved. */
+// ---- merchants who passed the withdrawal test
+
+const TESTED_MS = 90 * 24 * 3_600_000;
+const testedPlace = (merchant: string) => ["tested", ref("merchant", merchant)];
+/** Remembers which key passed. A later test replaces it. */
+export async function saveTested(merchant: string, publicKey: string, now: number): Promise<void> {
+  await sql("insert into private_tested (merchant, until, sealed) values ($1, $2, $3) on conflict (merchant) do update set until = excluded.until, sealed = excluded.sealed",
+    [ref("merchant", merchant), iso(now + TESTED_MS), seal(testedPlace(merchant), publicKey)]);
+}
+/** The key that passed in the last 90 days. The caller checks that NEAR Intents still accepts it. */
+export async function testedKey(merchant: string, now: number): Promise<string | undefined> {
+  const [r] = await sql("select sealed from private_tested where merchant = $1 and until > $2", [ref("merchant", merchant), iso(now)]);
+  return r && open(testedPlace(merchant), r.sealed);
+}
+
+// ---- request limits
+
+/** The limits in crates/payment-core/src/limit.rs are for this long. */
+const COUNT_MS = 10 * 60_000;
+/** Counts one request and returns how many this caller has made, this one included, in the current ten minutes. */
+export async function countUse(action: string, caller: string, now: number): Promise<number> {
+  await sql("delete from private_counts where until <= $1", [iso(now)]);
+  const slot = Math.floor(now / COUNT_MS);
+  const [r] = await sql("insert into private_counts (id, until, used) values ($1, $2, 1) on conflict (id) do update set used = private_counts.used + 1 returning used",
+    [ref("count", JSON.stringify([action, caller, slot])), iso((slot + 1) * COUNT_MS)]);
+  return Number(r.used);
+}
+
+/** Removes provider data that is due, old sign-ins, tests and counts, then invoices that are due, except while a payment on them is unresolved. */
 export async function expire(now = Date.now()): Promise<void> {
-  await sql("delete from private_sessions where until <= $1", [iso(now)]);
+  for (const table of ["private_sessions", "private_tested", "private_counts"]) await sql(`delete from ${table} where until <= $1`, [iso(now)]);
   await sql("update private_attempts set quote = null where quote is not null and quote_until <= $1", [iso(now)]);
   await sql(
     `delete from private_invoices where delete_at <= $1 and not exists

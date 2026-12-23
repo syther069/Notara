@@ -27,11 +27,13 @@ import { accountFromKey, hasKey } from "../agent/src/keys.ts";
 import { llmConfigured } from "../agent/src/agent.ts";
 import { LOCAL_ONLY, refuseReason, runOnce } from "./guard.ts";
 import { confidentialAccess } from "./confidential.ts";
+import { decide } from "./core.ts";
 import { OneClickError } from "./oneclick.ts";
 import { privateClients } from "./private-client.ts";
 import { createPrivateInvoice, privateInvoiceView, privateTerms, privateTermsMessage, TermsError } from "./private-invoice.ts";
 import { privateSessions, SessionError } from "./private-session.ts";
-import { expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady } from "./private-store.ts";
+import { quotePrivateInvoice, QuoteError } from "./private-quote.ts";
+import { countUse, expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady } from "./private-store.ts";
 import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
 import { fetchTx, receivedInTx } from "./nearpay.ts";
@@ -516,6 +518,17 @@ const clients = privateClients();
 /** The merchant's and the client's sign-ins are separate cookies, so one browser can hold both. */
 const cookieOf = (req: IncomingMessage, name: string) => req.headers.cookie?.match(new RegExp(`(?:^|;\\s*)${name}=([\\w-]{43,2000})(?:;|$)`))?.[1];
 const isLocal = (req: IncomingMessage) => /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host ?? "");
+/** Vercel sets x-real-ip itself. Anywhere else a visitor could send any address in it.
+ * shortcut: one IPv6 visitor can hold many addresses, count them by /64 if someone uses that. */
+const addressOf = (req: IncomingMessage) => String((process.env.VERCEL && req.headers["x-real-ip"]) || req.socket.remoteAddress);
+/** Counts this request against the caller's address, their account and everyone together. The limits are in crates/payment-core/src/limit.rs. */
+async function limit(req: IncomingMessage, action: "signIn" | "quote" | "withdrawalPreview", account?: string) {
+  const count = (caller: string) => countUse(action, caller, Date.now());
+  const callers = await Promise.all([`address ${addressOf(req)}`, ...(account ? [`account ${account}`] : [])].map(count));
+  const allowed = (total: number) => decide({ op: "limit", action, callers, total }).ok;
+  // Someone over their own limit must not use up everyone's.
+  if (!allowed(0) || !allowed(await count("everyone"))) throw new HttpError(429, "Too many requests. Wait ten minutes and try again.");
+}
 const setCookie = (req: IncomingMessage, res: ServerResponse, name: string, value: string, maxAge: number) =>
   res.setHeader("set-cookie", `${name}=${value}; Path=/api/confidential; HttpOnly; SameSite=Strict; Max-Age=${maxAge}${isLocal(req) ? "" : "; Secure"}`);
 
@@ -531,6 +544,7 @@ async function confidential(req: IncomingMessage, res: ServerResponse, path: str
     // The cookie stays: another tab may have replaced it by now, and an ended id opens nothing.
     if (e instanceof SessionError) return send(res, e.status, { error: e.message, code: e.code });
     if (e instanceof TermsError) return send(res, 400, { error: e.message });
+    if (e instanceof QuoteError) return send(res, 409, { error: e.message, code: e.code });
     if (e instanceof WithdrawalError) return send(res, 400, { error: e.message, code: e.code });
     if (e instanceof OneClickError) return send(res, 502, { error: "NEAR Intents couldn't answer that. Try again in a minute.", code: e.code });
     // Database errors can quote rows, so only the kind of error is logged.
@@ -545,8 +559,14 @@ async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: 
   // Who is asking comes before any lookup, so a stranger learns nothing from the answer or its timing.
   if (b.address !== undefined) {
     const { address, invoice } = await clients.signedIn(cookieOf(req, CLIENT_COOKIE), b.address);
-    const found = step === "/read" && b.id === invoice ? await readPrivateInvoice(invoice, { payer: address }) : undefined;
+    const found = (step === "/read" || step === "/quote") && b.id === invoice ? await readPrivateInvoice(invoice, { payer: address }) : undefined;
     if (!found) throw new HttpError(404, "Not found");
+    if (step === "/quote") {
+      if (!confidentialAccess("deposit")) return send(res, 503, { error: "Paying isn't available right now", code: "paused" });
+      await limit(req, "quote", address);
+      // Nothing else from the request goes in.
+      return send(res, 200, await quotePrivateInvoice(found, address, { partnerKey: process.env.ONECLICK_JWT }));
+    }
     return send(res, 200, privateInvoiceView(found));
   }
   const merchant = await sessions.signedIn(cookieOf(req, SESSION_COOKIE), b.account);
@@ -565,6 +585,7 @@ async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: 
 async function privateClient(req: IncomingMessage, res: ServerResponse, step: string, b: any) {
   const id = cookieOf(req, CLIENT_COOKIE);
   if (step === "/challenge" && typeof b.id === "string" && /^cp_[\w-]{43}$/.test(b.id)) {
+    await limit(req, "signIn");
     const c = await clients.challenge(b.address, b.id, `${isLocal(req) ? "http" : "https"}://${req.headers.host}`, id);
     setCookie(req, res, CLIENT_COOKIE, c.id, 300);
     return send(res, 200, { message: c.message });
@@ -594,6 +615,7 @@ function fromScheduler(req: IncomingMessage): boolean {
 async function privateSession(req: IncomingMessage, res: ServerResponse, step: string, b: any) {
   const id = cookieOf(req, SESSION_COOKIE);
   if (step === "/challenge") {
+    await limit(req, "signIn");
     const { id: next, ...request } = await sessions.challenge(b.account, id);
     setCookie(req, res, SESSION_COOKIE, next, 300);
     return send(res, 200, request);
@@ -605,6 +627,7 @@ async function privateSession(req: IncomingMessage, res: ServerResponse, step: s
   }
   if (step === "/balance") return send(res, 200, await sessions.balance(id, b.account));
   if (step === "/withdrawal") {
+    await limit(req, "withdrawalPreview", await sessions.signedIn(id, b.account));
     const { account, available } = await sessions.balance(id, b.account);
     const preview = await previewWithdrawal({ account, available, destination: b.destination, amount: b.amount }, { partnerKey: process.env.ONECLICK_JWT });
     await sessions.rehearse(id, account, preview.request);
