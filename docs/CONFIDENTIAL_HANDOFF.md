@@ -25,7 +25,7 @@ The owner asked whether this really builds what the NEAR track wants, then appro
 - **First real payment moves from CP-07 to CP-04.4.** 1–2 USDC, run locally, with a search of the public explorer afterwards. The visibility check covers only an unpaid quote and only `/v0/status`, so it can't replace this.
 - **Receipt sharing (CP-06.3) is required.** It was first to be cut. It is the most original part.
 - **Added.** Request limits in CP-04.1, a withdrawal warning in CP-06.1, and paying from a private balance as a stretch goal in CP-06.4.
-- **Waiting on the owner.** Confirm registration on HackQuest. The owner reported on 23 December 2026 that the organizer allows both AI tools and a project from before 15 December.
+- **Waiting on the owner.** Confirm registration on HackQuest. The owner reported on 23 December 2026 that the organizer allows both AI tools and a project from before 15 December. Run the withdrawal test on `/private` once more before CP-04.4, because its result is only saved since CP-04.1.
 - **Rust for critical rules.** Owner decision on 23 December 2026. New rules about money or access go in `crates/payment-core`. TypeScript gathers facts, stores and displays.
 - **One author.** From 23 December 2026 every commit, PR and merge has the owner, `syther069`, as its only author, with no co-author lines. Before opening or merging a PR, check with `git log origin/main..HEAD --format='%an %ae%n%B'`. Earlier commits with another author stay on main, because history is not rewritten.
 
@@ -39,7 +39,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | CP-01 | [x] Adapter | [x] Wallet | [x] Exit path | Passed, except switching accounts with a real wallet | [#2](https://github.com/syther069/Notara/pull/2) and [#3](https://github.com/syther069/Notara/pull/3) / `9309fc5` for step 1 / not tagged |
 | CP-02 | [x] Types | [x] Rules | [x] WASM | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-03 | [x] Private tables | [x] Auth | [x] Views | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
-| CP-04 | [x] Policy | [ ] Quote | [ ] BSC | Step 1 passed locally, CI pending. Step 4, first real payment, also open | — |
+| CP-04 | [x] Policy | [ ] Quote | [ ] BSC | Step 1 passed on a clean local copy. CI runs only when a PR opens. Step 4, first real payment, also open | — |
 | CP-05 | [ ] Polling | [ ] Reconcile | [ ] Receipt | Pending | — |
 | CP-06 | [ ] Preview | [ ] Withdraw | [ ] Grants | Pending | — |
 | CP-07 | [ ] Rehearse | [ ] Pilot | [ ] Exposure | Pending | — |
@@ -230,11 +230,11 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - **Price cap.** The invoice amount plus 2% plus 0.50 USDT. A dry quote for 10 USDC asked for about 1.1% more. Check the cap against live 1 USDC and 200 USDC quotes before CP-04.4.
 - **Warnings** come back with the price, and CP-04.3 must show them before the client pays. A failed check is named as unknown. Mainnet has no report registry, so every mainnet price carries at least that warning. A BSC wallet has no NEAR history, so above 5 USDC the client is told that Notara can't tell whether they paid this business before.
 - The private risk check skips public token storage, which a private credit doesn't need, and doesn't write the merchant's name to the code-hash file. The public check is unchanged.
-- **Request limits**, per ten minutes, in the new operation `limit`. Sign-ins 60 per address. Prices and withdrawal previews 20 per address and per wallet, and 300 for everyone together, which protects the partner key's quota. The counts are one atomic database write, so they hold across several copies of the server. Someone over their own limit does not add to the total. If counting fails, the request fails.
+- **Request limits**, per ten minutes, in the new operation `limit`. Sign-ins 60 per address. Prices and withdrawal previews 20 per address and per wallet, and 300 for everyone together, which protects the partner key's quota from these private routes. The counts are one atomic database write, so they hold across several copies of the server. Someone over their own limit does not add to the total. If counting fails, the request fails.
 - The visitor's address is Vercel's `x-real-ip` there, and the connection's own address anywhere else. Behind another proxy all visitors would share one count.
 - Two tables added, `private_tested` and `private_counts`, both holding keyed hashes and removed when due.
-- Evidence. 355 shared vectors, 63 of them new with answers written by hand. Every new guard was removed in turn. Tests caught 21 of 21 in Rust and 21 of 22 in TypeScript. The last makes no difference, because old counts are deleted in the same call.
-- **Not proven.** No real partner-key quote has gone through this route, and the limits have not run on Neon or on Vercel. The provider's real quota is unknown. The balance has no limit of its own, and it uses the merchant's session, not the partner key.
+- Evidence. 355 shared vectors, 63 of them new with answers written by hand. Every new guard was removed in turn. Tests caught 21 of 21 in Rust and 22 of 23 in TypeScript. The last makes no difference, because old counts are deleted in the same call.
+- **Not proven.** No real partner-key quote has gone through this route, and the limits have not run on Neon or on Vercel. The provider's real quota is unknown. One person with 15 wallets and invoices could use up the shared 300 prices and lock everyone out for ten minutes. Raise or split that limit once the quota is known. The older public checkout uses the same partner key and has no limit, so it can still use up the quota. Decide before launch whether to limit it too. The balance has no limit of its own, and it uses the merchant's session, not the partner key.
 
 ## Evidence carried forward
 
