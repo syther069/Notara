@@ -2,15 +2,13 @@
 // which can open real deposit addresses: this module always sends `dry: true` and refuses any reply that
 // carries deposit instructions. The official SDK supplies the types and the signature check. Its HTTP client
 // is not used because it keeps one global token and has no timeout.
-// shortcut: these checks live in TypeScript, move the route and amount rules to crates/payment-core in CP-02.
+// Which quotes are acceptable is decided in crates/payment-core.
 
 import { QuoteRequest, verifyQuoteSignature, type Quote, type QuoteResponse } from "@defuse-protocol/one-click-sdk-typescript";
 import { USDC_MAINNET } from "../passport/src/assets.ts";
+import { decide } from "./core.ts";
 
 const API = "https://1click.chaindefuser.com/v0";
-const MAX_AGE_MS = 120_000;
-const MAX_SKEW_MS = 30_000;
-const U128_MAX = 2n ** 128n - 1n;
 
 const REASONS = {
   unauthorized: "The quote provider refused the credentials",
@@ -19,12 +17,14 @@ const REASONS = {
   timeout: "The quote provider did not answer in time",
   malformed: "The quote provider sent an unreadable reply",
   bad_signature: "The quote signature is not valid",
+  route_not_allowed: "This payment route is not allowed",
   route_mismatch: "The quote is for a different route",
   mode_mismatch: "The quote has a different confidentiality mode",
   unexpected_field: "The quote adds terms that were not requested",
   unexpected_deposit: "A dry quote returned deposit instructions",
   stale: "The quote or its deadline is out of date",
   unsafe_amount: "The quote amounts are not safe to use",
+  too_expensive: "The quote costs more than the agreed maximum",
   token_mismatch: "The provider's token details do not match this route",
 } as const;
 
@@ -45,58 +45,27 @@ const ROUTE_FIELDS = [
 /** Everything that decides where money goes. There is no `dry` field to set: every request here is dry. */
 export type DryRoute = Pick<QuoteRequest, (typeof ROUTE_FIELDS)[number] | "deadline"> & Required<Pick<QuoteRequest, "confidentiality">>;
 
-// Echoed fields that identify the caller and never change the payment.
-const ECHO_INFO = new Set(["correlationId", "partnerId", "userAccountId", "sessionId", "connectedWallets", "quoteWaitingTimeMs"]);
-const QUOTE_FIELDS = new Set([
-  "amountIn", "amountInFormatted", "amountInUsd", "minAmountIn", "amountOut", "amountOutFormatted", "amountOutUsd", "minAmountOut",
-  "timeEstimate", "refundFee", "withdrawFee",
-]);
-const DEPOSIT_FIELDS = ["depositAddress", "depositMemo", "chainDepositAddresses", "deadline", "timeWhenInactive"];
+/** The one payment a quote is for. Without it a quote is a price comparison and must never lead to a payment. */
+export type Bound =
+  | { kind: "deposit"; merchant: string; payer: string; maxInput: string }
+  | { kind: "withdrawal"; merchant: string; destination: string };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-/** False for the ways the provider can say "not set", including the documented defaults. */
-const isSet = (key: string, v: unknown) =>
-  !(v === undefined || v === null || v === "" || v === false || (Array.isArray(v) && v.length === 0) || (key === "depositMode" && v === "SIMPLE"));
 
-function units(v: unknown): bigint {
-  need(typeof v === "string" && /^[1-9]\d{0,38}$/.test(v), "unsafe_amount");
-  const n = BigInt(v as string);
-  need(n <= U128_MAX, "unsafe_amount");
-  return n;
+function allow(op: "route" | "quote", route: DryRoute, bound: Bound | undefined, rest: object) {
+  const answer = decide({ op, purpose: bound ? "pay" : "compare", bound, route, ...rest });
+  // The core also refuses values it doesn't know, such as another swap type. That is not an allowed route either.
+  if (!answer.ok) throw new OneClickError(Object.hasOwn(REASONS, answer.code) ? (answer.code as keyof typeof REASONS) : "route_not_allowed");
 }
 
 /**
  * Accepts a reply only if 1Click signed it for exactly this route, dry, now. The signature leaves out the
- * confidentiality mode, fees and (for dry quotes) any deposit address, so those are compared here. A match
+ * confidentiality mode, fees and (for dry quotes) any deposit address, so the core compares those too. A match
  * shows what the provider offered. It does not prove that a later payment would settle privately.
  */
-export function checkDryQuote(route: DryRoute, body: unknown, opts: { now?: number; managerKey?: string } = {}): Quote {
-  const now = opts.now ?? Date.now();
-  need(isObject(body) && isObject(body.quoteRequest) && isObject(body.quote), "malformed");
-  const reply = body as unknown as QuoteResponse;
-  need(typeof reply.signature === "string" && typeof reply.timestamp === "string", "malformed");
-  const echo = reply.quoteRequest as unknown as Record<string, unknown>;
-  const quote = reply.quote as unknown as Record<string, unknown>;
-
-  need(echo.dry === true && !DEPOSIT_FIELDS.some((k) => isSet(k, quote[k])), "unexpected_deposit");
-  need(verifyQuoteSignature(reply, opts.managerKey), "bad_signature");
-  need(ROUTE_FIELDS.every((k) => echo[k] === route[k]), "route_mismatch");
-  need(echo.confidentiality === route.confidentiality, "mode_mismatch");
-  const expected = new Set<string>([...ROUTE_FIELDS, "dry", "deadline", "confidentiality"]);
-  need(Object.keys(echo).every((k) => expected.has(k) || ECHO_INFO.has(k) || !isSet(k, echo[k])), "unexpected_field");
-  need(Object.keys(quote).every((k) => QUOTE_FIELDS.has(k) || !isSet(k, quote[k])), "unexpected_field");
-
-  const deadline = Date.parse(route.deadline);
-  need(Date.parse(String(echo.deadline)) === deadline, "route_mismatch");
-  const age = now - Date.parse(reply.timestamp);
-  need(deadline > now && age <= MAX_AGE_MS && age >= -MAX_SKEW_MS, "stale");
-
-  const wanted = units(route.amount);
-  const [amountIn, minIn, amountOut, minOut] = [quote.amountIn, quote.minAmountIn, quote.amountOut, quote.minAmountOut].map(units);
-  need(minIn <= amountIn && minOut <= amountOut, "unsafe_amount");
-  if (route.swapType === QuoteRequest.swapType.EXACT_OUTPUT) need(amountOut === wanted && minOut === wanted, "unsafe_amount");
-  else if (route.swapType === QuoteRequest.swapType.EXACT_INPUT) need(amountIn === wanted, "unsafe_amount");
-  else need(false, "route_mismatch");
+export function checkDryQuote(route: DryRoute, body: unknown, opts: { now?: number; managerKey?: string; bound?: Bound } = {}): Quote {
+  const reply = body as QuoteResponse;
+  allow("quote", route, opts.bound, { now: opts.now ?? Date.now(), signatureVerified: verifyQuoteSignature(reply, opts.managerKey), reply: body ?? null });
   return reply.quote;
 }
 
@@ -139,14 +108,13 @@ export async function call(path: string, init: RequestInit, opts: CallOptions): 
 }
 
 /** One dry quote. A failure is final: it never retries in a different mode or falls back to a public route. */
-export async function dryQuote(route: DryRoute, opts: CallOptions & { managerKey?: string } = {}): Promise<Quote> {
-  if (route.confidentiality !== QuoteRequest.confidentiality.PUBLIC) need(opts.partnerKey, "unauthorized");
-  units(route.amount);
-  need(Date.parse(route.deadline) > Date.now(), "stale");
-  const { deadline, confidentiality } = route;
-  const fields = Object.fromEntries(ROUTE_FIELDS.map((k) => [k, route[k]]));
-  const body = JSON.stringify({ ...fields, deadline, confidentiality, dry: true });
-  return checkDryQuote(route, await call("/quote", { method: "POST", body }, opts), { managerKey: opts.managerKey });
+export async function dryQuote(input: DryRoute, opts: CallOptions & { managerKey?: string; bound?: Bound } = {}): Promise<Quote> {
+  const { deadline, confidentiality } = input;
+  const route = { ...Object.fromEntries(ROUTE_FIELDS.map((k) => [k, input[k]])), deadline, confidentiality } as DryRoute;
+  if (confidentiality !== QuoteRequest.confidentiality.PUBLIC) need(opts.partnerKey, "unauthorized");
+  allow("route", route, opts.bound, { now: Date.now() });
+  const body = JSON.stringify({ ...route, dry: true });
+  return checkDryQuote(route, await call("/quote", { method: "POST", body }, opts), opts);
 }
 
 const BSC_USDT_CONTRACT = "0x55d398326f99059ff775485246999027b3197955";

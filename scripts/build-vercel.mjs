@@ -11,6 +11,7 @@ const out = ".vercel/output";
 const fn = join(out, "functions", "api.func");
 rmSync(out, { recursive: true, force: true });
 
+execSync("node scripts/build-core.mjs", { stdio: "inherit" });
 execSync("npm run build", { stdio: "inherit", cwd: "web" });
 cpSync("web/dist", join(out, "static"), { recursive: true });
 
@@ -21,13 +22,13 @@ await build({
   platform: "node",
   format: "esm",
   target: "node22",
-  // Some dependencies are CommonJS and call require(); give the ESM bundle one.
-  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  // Some dependencies are CommonJS and call require(); give the ESM bundle one. The odd name can't clash with an import in our code.
+  banner: { js: "import { createRequire as bannerRequire } from 'node:module'; const require = bannerRequire(import.meta.url);" },
   logLevel: "warning",
 });
 
 // Files the backend reads at runtime, relative to NOTARA_ROOT (the function's own folder). Never keys/.
-for (const f of ["passport/policy.json", "deployment.testnet.json", "deployment.mainnet.json", "demo/inbox"])
+for (const f of ["passport/policy.json", "deployment.testnet.json", "deployment.mainnet.json", "demo/inbox", "crates/payment-core/pkg"])
   if (existsSync(f)) {
     mkdirSync(join(fn, f, ".."), { recursive: true });
     cpSync(f, join(fn, f), { recursive: true }); // demo/inbox: the invoices the public agent reads

@@ -73,6 +73,7 @@ pub(crate) fn need(ok: bool, why: Refusal) -> Result<(), Refusal> {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Request {
+    Route(quote::RouteCheck),
     Quote(quote::QuoteCheck),
     WithdrawalInput(withdrawal::Input),
     WithdrawalIntent(withdrawal::IntentCheck),
@@ -88,6 +89,7 @@ fn answer(request: &str) -> Result<Value, Refusal> {
         Refusal::UnsupportedVersion,
     )?;
     match serde_json::from_value(body).map_err(|_| Refusal::BadRequest)? {
+        Request::Route(r) => r.check().map(|()| Value::Null),
         Request::Quote(r) => r.check().map(|()| Value::Null),
         Request::WithdrawalInput(r) => r.check().map(|units| json!(units.to_string())),
         Request::WithdrawalIntent(r) => r.check().map(|()| Value::Null),
@@ -97,6 +99,7 @@ fn answer(request: &str) -> Result<Value, Refusal> {
 }
 
 /// Answers one request. Always returns valid JSON: `{"v":1,"ok":true,"result":…}` or `{"v":1,"ok":false,"code":"…"}`.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
 pub fn decide(request: &str) -> String {
     match answer(request) {
         Ok(Value::Null) => json!({ "v": VERSION, "ok": true }),

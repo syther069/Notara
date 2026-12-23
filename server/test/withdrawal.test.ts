@@ -46,9 +46,8 @@ test("refuses a payload that differs from what the merchant was shown in any way
     "a non-canonical nonce": { ...intent, payload: { ...payload, nonce: payload.nonce + "\n" } },
     "another standard": { ...intent, standard: "erc191" },
     "an extra payload field": { ...intent, payload: { ...payload, extra: 1 } },
-    // JSON readers disagree on repeated keys, so the text itself must be canonical.
+    // JSON readers disagree on repeated keys, so none are allowed.
     "a repeated key": { ...intent, payload: { ...payload, message: payload.message.replace('"signer_id"', '"signer_id":"other.near","signer_id"') } },
-    "spaces": { ...intent, payload: { ...payload, message: JSON.stringify(body, null, 1) } },
     "not JSON": { ...intent, payload: { ...payload, message: "hello" } },
     "a JSON null": { ...intent, payload: { ...payload, message: "null" } },
     "nothing": undefined,

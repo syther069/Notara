@@ -102,6 +102,24 @@ pub struct QuoteCheck {
     reply: Value,
 }
 
+/// The same route rules, before anything is sent to the provider.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RouteCheck {
+    purpose: Purpose,
+    #[serde(default)]
+    bound: Option<Bound>,
+    now: u64,
+    route: Route,
+}
+
+impl RouteCheck {
+    pub fn check(&self) -> Result<(), Refusal> {
+        let (deadline, _) = self.route.check(self.purpose, &self.bound)?;
+        need(deadline > self.now, Refusal::Stale)
+    }
+}
+
 /// Echoed fields that identify the caller and never change the payment.
 const ECHO_INFO: [&str; 6] = [
     "correlationId",
@@ -144,16 +162,7 @@ fn is_set(key: &str, v: &Value) -> bool {
 
 impl QuoteCheck {
     pub fn check(&self) -> Result<(), Refusal> {
-        let deadline = utc_ms(&self.route.deadline, false).ok_or(Refusal::BadRequest)?;
-        let wanted = base_units(&self.route.amount).ok_or(Refusal::UnsafeAmount)?;
-        for id in [&self.route.origin_asset, &self.route.destination_asset] {
-            Asset::by_id(id).ok_or(Refusal::BadRequest)?;
-        }
-        match (self.purpose, &self.bound) {
-            (Purpose::Compare, None) => {}
-            (Purpose::Pay, Some(bound)) => self.route.allowed_for(bound, wanted)?,
-            _ => return Err(Refusal::BadRequest),
-        }
+        let (deadline, wanted) = self.route.check(self.purpose, &self.bound)?;
 
         let part = |k: &str| {
             self.reply
@@ -254,6 +263,21 @@ impl QuoteCheck {
 }
 
 impl Route {
+    /// Returns the deadline and the amount of a route that may be used for this purpose.
+    fn check(&self, purpose: Purpose, bound: &Option<Bound>) -> Result<(u64, u128), Refusal> {
+        let deadline = utc_ms(&self.deadline, false).ok_or(Refusal::BadRequest)?;
+        let amount = base_units(&self.amount).ok_or(Refusal::UnsafeAmount)?;
+        for id in [&self.origin_asset, &self.destination_asset] {
+            Asset::by_id(id).ok_or(Refusal::BadRequest)?;
+        }
+        match (purpose, bound) {
+            (Purpose::Compare, None) => {}
+            (Purpose::Pay, Some(bound)) => self.allowed_for(bound, amount)?,
+            _ => return Err(Refusal::BadRequest),
+        }
+        Ok((deadline, amount))
+    }
+
     fn allowed_for(&self, bound: &Bound, amount: u128) -> Result<(), Refusal> {
         let assets = (
             Asset::by_id(&self.origin_asset),

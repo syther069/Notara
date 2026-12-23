@@ -107,7 +107,7 @@ Contracts on NEAR testnet: vault [`spend-vault.agentspend-1104-p6zw.testnet`](ht
 
 ## Getting started
 
-Requires **Node.js 22.13 or later** (npm comes with it) and Git. Rust is only needed to rebuild the contracts.
+Requires **Node.js 22.13 or later** (npm comes with it) and Git. [Rust](https://rustup.rs) is needed to rebuild the contracts and to run the tests, which build the payment rules in `crates/payment-core`.
 
 ```bash
 git clone https://github.com/syther069/Notara.git
@@ -127,6 +127,7 @@ web/         website and documentation
 server/      backend API
 passport/    account checks and verdict signing
 contracts/   vault and registry contracts (Rust)
+crates/      confidential payment rules (Rust, run by the server as WASM)
 agent/       demo AI agent and attack demo
 scripts/     contract build, testnet setup, owner commands
 docs/        architecture and logo
