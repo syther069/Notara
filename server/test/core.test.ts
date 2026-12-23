@@ -35,7 +35,8 @@ test("a missing, broken or incompatible build turns confidential payments off an
     const s = createServer(app).listen(0, "127.0.0.1", async () => {
       const at = (path, init) => fetch("http://127.0.0.1:" + s.address().port + path, init).then((r) => r.status);
       console.log(JSON.stringify([await at("/v1/health"), await at("/api/confidential/session/challenge", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })]));
-      process.exit();
+      s.close();
+      s.closeAllConnections(); // not process.exit(), which crashes Node on Windows while fetch is closing its sockets
     });`;
   try {
     mkdirSync(join(root, "passport"));

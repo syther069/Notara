@@ -49,7 +49,8 @@ const probe = `
   const s = require("node:http").createServer(handler).listen(0, "127.0.0.1", async () => {
     const at = (path, init) => fetch("http://127.0.0.1:" + s.address().port + path, init).then((r) => r.status);
     console.log(JSON.stringify([await at("/v1/health"), await at("/api/confidential/session/challenge", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })]));
-    process.exit();
+    s.close();
+    s.closeAllConnections(); // not process.exit(), which crashes Node on Windows while fetch is closing its sockets
   });`;
 const cold = () => JSON.parse(execFileSync(process.execPath, ["-e", `(async () => {${probe}})()`], {
   cwd: alone, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...config.environment, VERCEL: "1", NOTARA_CONFIDENTIAL: "1", NOTARA_DATA_KEY: Buffer.alloc(32, 7).toString("base64") },

@@ -133,6 +133,8 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - The owner approved a change to what counts as a pass. Our key now asks before and after the stranger. `PASS` needs both of those to work and the stranger to get 401, 403 or 404 in between. A leak now also gives a failing exit code. Only `scripts/check-oneclick.ts` and `server/test/check-oneclick.test.ts` changed.
 - The run also showed that the live API accepts our partner key in `X-API-Key` and echoes the confidential route we asked for, which CP-01.1 had left open. No signature was checked and no dry group ran, so exit check 2 is still needed.
 - Not covered. Someone with a different partner key may see more than a stranger with no key. A paid quote may show more, so CP-07 repeats this.
+- Windows. On Windows 11 with Node 24.15, five private payment tests and `scripts/check-bundle.mjs` failed before this change too. The causes were deleting an open SQLite file, importing a Windows path, and `process.exit()` during a `fetch`. Only the tests and that script were fixed.
+- Evidence from a clean copy on that machine. Type check, 175 tests, both audits, web and Vercel builds, the package check, rustfmt, Clippy, the Rust tests and both contract builds pass. **Not run:** the Sandbox smoke test, which needs Linux with Node. No Rust or contract file changed. CI runs it once there is a PR.
 
 ## CP-02 · Rust payment core
 
