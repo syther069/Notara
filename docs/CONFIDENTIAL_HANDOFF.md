@@ -7,7 +7,7 @@ This is the continuation record for Codex, Claude or a human maintainer. Update 
 | Item | Current state |
 |---|---|
 | Stage | CP-00 to CP-03 are on main. The owner merged PR #3 and PR #4 on 23 December 2026, main is at `c6c6dfb`, and both CI jobs passed there, including the Sandbox smoke test. Only CP-00 is tagged. CP-04.1 to CP-04.3 are built on `cp-04-bsc-checkout`: who may get a private price, request limits, the rules for a real deposit address, and the client's payment screen. Real addresses have their own switch, which is off everywhere, so nobody can pay yet. |
-| Next action | The owner decides whether a basic payment-status check moves from CP-05 to before CP-04.4, the first real payment. It is recommended, see [CP-04.3](#cp-043--the-payment-screen) and [CP-04.2](#cp-042--the-real-quote). The [CP-01 exit checks](#cp-01--exit-checks) passed on 23 December 2026, except that switching accounts was not tested with a real wallet. See [the visibility result](#visibility-check--results) and [the wallet results](#dry-quotes-and-wallet-sign-in--results). CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. The tags for CP-01 to CP-03 are the owner's decision. |
+| Next action | CP-04.4, one real payment of 1–2 USDC, only with the owner's clear approval of the wallets, the amount and the fees. The [payment status check](#payment-status-check--before-cp-044) it was waiting for is built. The owner also reruns the withdrawal test on `/private` first. The [CP-01 exit checks](#cp-01--exit-checks) passed on 23 December 2026, except that switching accounts was not tested with a real wallet. See [the visibility result](#visibility-check--results) and [the wallet results](#dry-quotes-and-wallet-sign-in--results). CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. The tags for CP-01 to CP-03 are the owner's decision. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -39,7 +39,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | CP-01 | [x] Adapter | [x] Wallet | [x] Exit path | Passed, except switching accounts with a real wallet | [#2](https://github.com/syther069/Notara/pull/2) and [#3](https://github.com/syther069/Notara/pull/3) / `9309fc5` for step 1 / not tagged |
 | CP-02 | [x] Types | [x] Rules | [x] WASM | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-03 | [x] Private tables | [x] Auth | [x] Views | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
-| CP-04 | [x] Policy | [x] Quote | [x] BSC | Steps 1 to 3 passed on a clean local copy. CI runs only when a PR opens. Open: step 4, first real payment, and the exit check "cold reload resumes safely" | — |
+| CP-04 | [x] Policy | [x] Quote | [x] BSC | Steps 1 to 3 passed on a clean local copy. CI runs only when a PR opens. Open: step 4, first real payment, which also has to prove the exit check "cold reload resumes safely" with a real provider | — |
 | CP-05 | [ ] Polling | [ ] Reconcile | [ ] Receipt | Pending | — |
 | CP-06 | [ ] Preview | [ ] Withdraw | [ ] Grants | Pending | — |
 | CP-07 | [ ] Rehearse | [ ] Pilot | [ ] Exposure | Pending | — |
@@ -251,7 +251,7 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - Each call counts against the limit of 20 prices per ten minutes, reloads included, so the page doesn't poll it.
 - A refused quote, or the second of two clicks at the same moment, leaves an unused address open at the provider. Nobody is shown it.
 - **Not proven.** No real quote was opened, so the rules rest on the SDK's types and docs. If the provider's real reply has a field we don't know, the client is refused with a fixed code and nothing is saved. The first try may need a small rule change.
-- **Fix before CP-04.4.** Nothing reads the payment status yet, so a client who already paid would still see the address after a reload and could pay twice.
+- A client who already paid would still have seen the address after a reload. The [payment status check](#payment-status-check--before-cp-044) closed that.
 - **Fix before hosted payments.** Attempts now hold provider data, and `GET /api/jobs/expire` still has no schedule. Reads refuse the data after 24 hours, but the encrypted copy stays until the job runs.
 - An attempt nobody paid keeps its invoice closed after the time is over, because a late deposit could still arrive. The client needs a new invoice until CP-05 can tell.
 
@@ -268,9 +268,23 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - Evidence. 203 app tests, 7 of them new for the sending rules, 50 Rust tests, 440 shared vectors, both audits, format, lint, web build, Vercel build and bundle check on a clean copy. The transfer data in the vectors was worked out separately. Every new guard was removed in turn. Tests caught 24 of 24 in TypeScript and 8 of 9 in Rust. The ninth can't be reached, because the amount was already checked before that line. Contract builds and the Sandbox test were not rerun, because no contract changed.
 - Tried by hand in the built-in Chromium at desktop width and 375 px, with a stand-in wallet and a stand-in server. Covered: wrong network, triple click, rejection, unclear answer, reopening after it, reload, another account, both kinds of pause, expiry, low USDT and BNB, a changed payment and a wrong address. Each sent nothing, or one correct transfer.
 - **Not proven.** No real wallet, real provider reply or real BSC node was used. MetaMask's docs name codes 4001 and 4902, but other wallets may answer differently. An unknown answer is treated as "may have been sent". The transaction names its network in `chainId`, which stops a last-second network change but isn't in MetaMask's docs. A wallet that refuses it sends nothing, and the page then says to check the wallet. This repo still has no automated screen tests, so CI covers the sending rules and not the page.
-- **Exit check still open: "cold reload resumes safely".** A reload shows the same address and first warns the client to check their wallet, but only that warning stops a second payment. **Read the payment status before CP-04.4.** That moves a small part of CP-05 forward and waits for the owner.
+- The exit check "cold reload resumes safely" was still open after this step. See the [payment status check](#payment-status-check--before-cp-044).
 - **For CP-05.** "Pay" asks `/pay` again, and that call can also open an address. Once an unpaid attempt can end, a press in an old tab must not open a new one.
 - A price, an address and each press of "Pay" all count towards the limit of 20 per ten minutes.
+
+### Payment status check · Before CP-04.4
+
+A small part of CP-05, moved forward with the owner's approval on 24 December 2026.
+
+- **An address that was opened earlier comes back only if the provider says, in the same request, that no money has arrived.** `/pay` asks `/v0/status` with our partner key, about the saved address and never one from the request. The page calls `/pay` after a reload and again right before the wallet opens, so both are covered. A brand-new address is shown without asking, because nobody has seen it.
+- **The rules were already in Rust.** The status word goes through `settle`, the result is saved, and `resume` decides whether the address may be shown. No new operation, route, table, switch or dependency was added. The core and its vectors are unchanged.
+- **Any other known word locks the invoice.** Money that was seen stays seen, even if the provider later says "pending" again. If two checks finish together, each answer is judged on top of the other, so neither is lost.
+- **No clear answer shows nothing and saves nothing.** That covers a timeout, any error code, an unreadable reply, an unknown word and a reply about another address. The client can try again.
+- **It can't mark an invoice paid.** Only the status word is used, so even `SUCCESS` ends as "in progress". The reply names no sender, so CP-05 still has to match the payment. `REFUNDED` and `FAILED` also stay locked until then, so the client needs a new invoice.
+- **The browser checks too.** Right before the wallet opens it reads how much USDT the one-time address holds. Anything above zero, or no answer, stops the payment. This is for the minutes before the provider notices a payment.
+- Evidence. 207 app tests, 4 of them new, 50 Rust tests, both audits, format, lint, web build, Vercel build and bundle check on a clean copy. Each of the 14 new guards was removed in turn and a test noticed every time. Tried in the built-in Chromium with a stand-in wallet and server: money already on the address, money seen after a reload, money seen between the last two clicks, and an outage. No second payment was sent.
+- **What is left of the gap.** A payment that was sent but isn't in a BSC block yet is invisible to both checks. A client who reloads in those seconds sees the warning "You already started this payment" and has to press "I haven't sent it" to go on. In the same tab the page refuses by itself.
+- **Not proven.** The real `/v0/status` was not called. CP-04.4 should note how long the provider takes to notice a payment, which words it uses, and whether a reload during that time is refused.
 
 ## Evidence carried forward
 
