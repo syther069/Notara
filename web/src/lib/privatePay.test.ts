@@ -15,12 +15,13 @@ const payment = (over: Partial<PrivatePayment> = {}): PrivatePayment => {
     payBy: "2026-12-24T12:25:00.000Z", warnings: ["careful"], ...over,
   };
 };
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const refuse = (code: number) => Object.assign(new Error("wallet says no"), { code });
 
 /** A stand-in wallet that is already on BNB Smart Chain and has money. */
-let w: { accounts: string[]; chain: string; knowsBsc: boolean; asked: string[]; sent: any[]; answer: () => Promise<unknown>; reads: Record<string, unknown> };
+let w: { accounts: string[]; chain: string; knowsBsc: boolean; asked: string[]; sent: any[]; answer: () => Promise<unknown>; reads: Record<string, unknown>; held: unknown };
 beforeEach(() => {
-  w = { accounts: [payer.toLowerCase()], chain: "0x38", knowsBsc: true, asked: [], sent: [], answer: async () => hash, reads: { eth_call: "0x8c4caabecd03b000", eth_estimateGas: "0xea60", eth_gasPrice: "0x5f5e100", eth_getBalance: "0x574fbde6000" } };
+  w = { accounts: [payer.toLowerCase()], chain: "0x38", knowsBsc: true, asked: [], sent: [], answer: async () => hash, reads: { eth_call: "0x8c4caabecd03b000", eth_estimateGas: "0xea60", eth_gasPrice: "0x5f5e100", eth_getBalance: "0x574fbde6000" }, held: "0x" + "0".repeat(64) };
   (globalThis as any).window = { ethereum: { request: async ({ method, params }: { method: string; params?: any[] }) => {
     w.asked.push(method);
     if (method === "eth_accounts") return w.accounts;
@@ -31,6 +32,12 @@ beforeEach(() => {
       return null;
     }
     if (method === "eth_sendTransaction") return w.sent.push(params![0]), w.answer();
+    // How much USDT the one-time address holds. The address in the question is the last 40 letters.
+    if (method === "eth_call" && params![0].to === USDT && !same(params![0].data.slice(-40), payer.slice(2))) {
+      assert.match(params![0].data, /^0x70a082310{24}c{30,}/);
+      if (w.held instanceof Error) throw w.held;
+      return w.held;
+    }
     if (method in w.reads) { if (w.reads[method] instanceof Error) throw w.reads[method]; return w.reads[method]; }
     throw new Error(`unexpected ${method}`);
   } } };
@@ -106,6 +113,18 @@ test("the wrong account or network stops the payment, even when it changes at th
   w.chain = "0x1";
   assert.equal(await payPrivate(p, payer, async () => p), hash, "a wallet on another network is asked to switch first");
   assert.ok(w.asked.indexOf("wallet_switchEthereumChain") < w.asked.indexOf("eth_sendTransaction"));
+});
+
+test("an address that already holds USDT is never paid again, nor one nobody could check", async () => {
+  for (const [held, message] of [["0x1", /already holds USDT/], ["0x8c4caabecd03b000", /already holds USDT/], ["0x", /couldn't check/], [null, /couldn't check/], [new Error("node is busy"), /couldn't check/]] as const) {
+    const p = payment();
+    w.held = held;
+    await assert.rejects(payPrivate(p, payer, async () => p), (e: Error) => e instanceof NotSent && message.test(e.message));
+    assert.equal(w.sent.length, 0);
+  }
+  const p = payment();
+  w.held = "0x0";
+  assert.equal(await payPrivate(p, payer, async () => p), hash);
 });
 
 test("a rejected request can be tried again, but an unclear answer never is", async () => {

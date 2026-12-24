@@ -19,7 +19,7 @@ const Warnings = ({ list }: { list: string[] }) =>
     </Notice>
   );
 
-export function PrivatePay({ invoice, onStarted, onSignedOut }: { invoice: PrivateInvoice; onStarted: () => void; onSignedOut: () => void }) {
+export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: PrivateInvoice; onChanged: () => Promise<void>; onSignedOut: () => void }) {
   const { id, state, terms: { payer } } = invoice;
   const [price, setPrice] = useState<PrivatePrice | null>(null);
   const [pay, setPay] = useState<PrivatePayment | null>(null);
@@ -43,12 +43,15 @@ export function PrivatePay({ invoice, onStarted, onSignedOut }: { invoice: Priva
     } catch (e: any) {
       if (e instanceof MaybeSent) setSent({});
       else if (e instanceof ApiError && e.code === "signed_out") onSignedOut();
-      else setError({ message: asSentence(String(e?.message ?? e)), code: e?.code });
+      else {
+        setError({ message: asSentence(String(e?.message ?? e)), code: e?.code });
+        if (e?.code === "already_open") await onChanged();
+      }
     } finally {
       running.current = false;
       setBusy(false);
     }
-  }, [onSignedOut]);
+  }, [onChanged, onSignedOut]);
 
   const open = useCallback(async () => {
     const { resumed, ...payment } = await api.clientPay(payer, id);
@@ -58,8 +61,8 @@ export function PrivatePay({ invoice, onStarted, onSignedOut }: { invoice: Priva
     const { resumed, payment } = await open();
     setResumed(resumed);
     setPay(payment);
-    onStarted();
-  }), [run, open, onStarted]);
+    await onChanged();
+  }), [run, open, onChanged]);
   const load = useCallback(() => (state === "unpaid" ? run(async () => setPrice(await api.clientPrice(payer, id))) : start()), [run, start, state, payer, id]);
 
   // Once per opened page. Each request counts towards a limit, so never on a timer.
@@ -86,7 +89,7 @@ export function PrivatePay({ invoice, onStarted, onSignedOut }: { invoice: Priva
     );
   }
   if (sent) return <Notice tone="danger" title="Check your wallet first">Your wallet didn't say whether it sent the payment. Look at its activity. If the payment is there, don't send it again. If it isn't, reload this page.</Notice>;
-  if (state !== "unpaid" && state !== "awaiting") return <Notice tone="warning" title="A payment was already started">Don't send another one for this invoice.</Notice>;
+  if (state !== "unpaid" && state !== "awaiting") return <Notice tone="warning" title="A payment was already started">NEAR Intents has seen a payment for this invoice, so don't send another one. Notara can't show the final result yet.</Notice>;
 
   const problem = error && (error.code === "paused"
     ? <Notice tone="warning" title="Paying isn't available right now">You can read this invoice, but don't send money for it to any address.</Notice>
@@ -118,7 +121,7 @@ export function PrivatePay({ invoice, onStarted, onSignedOut }: { invoice: Priva
   if (resumed) {
     return (
       <Notice tone="warning" title="You already started this payment" action={<Button size="sm" variant="secondary" onClick={() => setResumed(false)}>I haven't sent it</Button>}>
-        Look at your wallet's activity first. If it already sent this payment, don't send it again. Notara can't see that yet.
+        NEAR Intents hasn't seen it yet, but a new payment can take a few minutes to show. Look at your wallet's activity first. If it already sent this payment, don't send it again.
       </Notice>
     );
   }

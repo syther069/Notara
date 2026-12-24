@@ -41,7 +41,12 @@ function Locked({ id }: { id: string }) {
     await api.clientEnd().catch(() => setError("Notara's server didn't confirm the sign-out. Check your connection, then close this tab."));
   }, []);
 
-  const started = useCallback(() => setInvoice((i) => i && { ...i, state: "awaiting" }), []);
+  /** Reads the invoice again after something changed its state. If that fails, the page keeps what it has. */
+  const changed = useCallback(async () => {
+    const mine = turn.current;
+    const found = await api.clientInvoice(who.current!, id).catch(() => null);
+    if (found && mine === turn.current) setInvoice(found);
+  }, [id]);
 
   useEffect(() => {
     // After a reload the wallet may still be signed in. This never opens a wallet window.
@@ -101,7 +106,7 @@ function Locked({ id }: { id: string }) {
       {invoice ? (
         <>
           <Card><PrivateInvoiceDetails invoice={invoice} /></Card>
-          <PrivatePay invoice={invoice} onStarted={started} onSignedOut={lock} />
+          <PrivatePay invoice={invoice} onChanged={changed} onSignedOut={lock} />
           <PrivacyNote />
           <Button variant="secondary" onClick={lock} className="self-start">Lock this page</Button>
         </>

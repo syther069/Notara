@@ -223,7 +223,7 @@ export const api = {
   clientInvoice: (address: string, id: string) => post<PrivateInvoice>("/api/confidential/invoices/read", { address, id }),
   /** A price only. Asking opens nothing and commits to nothing. */
   clientPrice: (address: string, id: string) => post<PrivatePrice>("/api/confidential/invoices/quote", { address, id }),
-  /** Opens the invoice's one real deposit address, or returns the open one. Call it only when the client asks to pay. */
+  /** Opens the invoice's one real deposit address, or returns the open one after checking that no money arrived. Call it only when the client asks to pay. */
   clientPay: (address: string, id: string) => post<PrivatePayment & { resumed: boolean }>("/api/confidential/invoices/pay", { address, id }),
   clientEnd: () => post<object>("/api/confidential/client/end", {}),
   health: () => req<{ ok: boolean; deployed: boolean; agentMode: string; signerPublicKey: string | null }>("/v1/health"),

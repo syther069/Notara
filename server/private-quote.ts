@@ -7,10 +7,10 @@ import { check } from "../passport/src/check.ts";
 import { loadPolicy } from "../passport/src/config.ts";
 import { confidentialAccess } from "./confidential.ts";
 import { decide } from "./core.ts";
-import { dryQuote, liveQuote, NEAR_USDC, OneClickError, type Bound, type CallOptions, type DryRoute, type Instructions } from "./oneclick.ts";
+import { dryQuote, liveQuote, NEAR_USDC, OneClickError, paymentStatus, type Bound, type CallOptions, type DryRoute, type Instructions } from "./oneclick.ts";
 import { signedTermsKey, type PrivateTerms } from "./private-invoice.ts";
 import { fromChain, mainnet } from "./private-session.ts";
-import { currentAttempt, openAttempt, PROVIDER_DATA_MS, testedKey, type PrivateInvoice } from "./private-store.ts";
+import { currentAttempt, openAttempt, PROVIDER_DATA_MS, readAttempt, saveStanding, testedKey, type Attempt, type PrivateInvoice, type Standing } from "./private-store.ts";
 
 const QUOTE_MS = 30 * 60_000;
 
@@ -45,19 +45,19 @@ export async function quotePrivateInvoice(i: PrivateInvoice, payer: string, opts
 /**
  * Where and how much the signed-in client pays. The first call opens one real deposit address and saves it. Every
  * answer comes from what was saved, so a reload or a second click shows the same address and never opens another.
- * `resumed` says it was opened earlier, so the client may already have paid.
- * shortcut: nothing asks the provider yet whether money arrived, so after a reload only a warning stops a client who
- * already paid from paying twice. Fix that before anyone pays for real.
+ * `resumed` says it was opened earlier, so the client may already have paid. Such an address is shown only after the
+ * provider says, in this same request, that no money has arrived.
+ * shortcut: the provider needs time to notice a payment. Until then only the browser's own checks stop a second one.
  */
 export async function payPrivateInvoice(i: PrivateInvoice, payer: string, opts: Options = {}) {
-  const open = await savedInstructions(i, payer);
+  const open = await savedInstructions(i, payer, opts);
   if (open) return { ...open, resumed: true };
   const { route, bound, warnings } = await approve(i, payer);
   needPayments();
   const { pay, reply } = await liveQuote(route, { ...opts, bound }).catch(priced);
   const opened = await openAttempt({ invoiceId: i.id, depositAddress: pay.attempt.depositAddress, quote: { pay, warnings, reply }, standing: pay.standing, quoteUntil: Date.now() + PROVIDER_DATA_MS });
   // Not saved and nothing else is open: this address belongs to an older payment.
-  const saved = await savedInstructions(i, payer);
+  const saved = await savedInstructions(i, payer, opened ? undefined : opts);
   if (!saved) throw new OneClickError("bad_deposit");
   return { ...saved, resumed: !opened };
 }
@@ -66,16 +66,36 @@ const needPayments = () => {
   if (!confidentialAccess("pay")) throw new QuoteError("paused");
 };
 
-async function savedInstructions(i: PrivateInvoice, payer: string) {
-  const now = Date.now();
-  const saved = await currentAttempt(i.id, now);
+/** `opts` asks the provider about the money first. Left out only for an address that nobody has seen yet. */
+async function savedInstructions(i: PrivateInvoice, payer: string, opts?: Options) {
+  const saved = await currentAttempt(i.id, Date.now());
   if (!saved) return undefined;
   const quote = saved.quote as { pay: Instructions; warnings: string[] } | null;
-  const answer = decide({ op: "resume", now, payer, attempt: quote?.pay.attempt ?? null, standing: saved.standing });
+  if (opts) needPayments();
+  const standing = opts && quote ? await checkMoney(saved, quote.pay.attempt, opts) : saved.standing;
+  const answer = decide({ op: "resume", now: Date.now(), payer, attempt: quote?.pay.attempt ?? null, standing });
   if (!answer.ok) throw new QuoteError(answer.code);
   needPayments();
   const { pay: { transaction, amountIn, minAmountIn, refundFee, payBy, attempt }, warnings } = quote!;
   return { transaction, depositAddress: attempt.depositAddress, amountIn, minAmountIn, amountOut: attempt.amountOut, refundFee, payBy: new Date(payBy).toISOString(), warnings };
+}
+
+/**
+ * Asks the provider whether money arrived, and saves what the core makes of it. Without a clear answer it saves nothing
+ * and throws. Only the status word goes in, so the core can lock the invoice here but never call it paid.
+ */
+async function checkMoney(saved: Attempt, attempt: Instructions["attempt"], opts: Options): Promise<Standing> {
+  const at = Date.now();
+  const status = await paymentStatus(attempt.depositAddress, opts);
+  // Another check may save first. Then this answer is judged again on top of that one, so neither gets lost.
+  for (let tries = 0, now: Attempt | undefined = saved; now && tries < 5; tries++) {
+    const answer = decide({ op: "settle", now: Date.now(), attempt, standing: now.standing, evidence: { at, status } });
+    const next = answer.ok ? (answer.result as { standing: Standing; reason: string }) : undefined;
+    if (!next || next.reason === "noAnswer") throw new OneClickError("malformed");
+    if ((await saveStanding(now.id, now.version, next.standing)) === "saved") return next.standing;
+    now = await readAttempt(now.id);
+  }
+  throw new OneClickError("unavailable");
 }
 
 /** Whether this client may pay this invoice now, and by which route. */

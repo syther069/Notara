@@ -4,7 +4,7 @@
 // signature check. Its HTTP client is not used because it keeps one global token and has no timeout.
 // Which quotes are acceptable is decided in crates/payment-core.
 
-import { QuoteRequest, verifyQuoteSignature, type Quote, type QuoteResponse } from "@defuse-protocol/one-click-sdk-typescript";
+import { QuoteRequest, verifyQuoteSignature, type GetExecutionStatusResponse, type Quote, type QuoteResponse } from "@defuse-protocol/one-click-sdk-typescript";
 import { USDC_MAINNET } from "../passport/src/assets.ts";
 import { decide } from "./core.ts";
 import type { Standing } from "./private-store.ts";
@@ -139,6 +139,18 @@ export async function liveQuote(input: DryRoute, opts: CallOptions & { managerKe
   const { route, reply } = await ask(input, false, opts);
   const signatureVerified = verifyQuoteSignature(reply as QuoteResponse, opts.managerKey);
   return { pay: allow("live", route, opts.bound, { now: Date.now(), signatureVerified, reply: reply ?? null }) as Instructions, reply };
+}
+
+/**
+ * The provider's own word for where the payment to this address stands. What it means is decided in the core. Nothing
+ * else in the reply is used, and a reply about another address is no answer.
+ */
+export async function paymentStatus(depositAddress: string, opts: CallOptions): Promise<string | undefined> {
+  need(opts.partnerKey, "unauthorized");
+  const reply = (await call(`/status?${new URLSearchParams({ depositAddress })}`, {}, opts)) as Partial<GetExecutionStatusResponse> | null;
+  const about = reply?.quoteResponse?.quote?.depositAddress;
+  need(typeof about === "string" && about.toLowerCase() === depositAddress.toLowerCase(), "malformed");
+  return reply!.status;
 }
 
 async function ask(input: DryRoute, dry: boolean, opts: CallOptions & { bound?: Bound }) {

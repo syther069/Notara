@@ -52,6 +52,9 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   const views: string[] = [];
   const quotes: { body: any; key: string }[] = [];
   let providerSays = (_body: any): object => ({ message: "CANARY-provider" });
+  /** Addresses the provider was asked about, and what it says about their money. */
+  const checks: string[] = [];
+  let money = "PENDING_DEPOSIT";
   let registered = false;
   globalThis.fetch = (async (url: any, init: any) => {
     const u = String(url);
@@ -68,6 +71,11 @@ test("private session over HTTP: off by default, then sign in, read and sign out
     if (u.endsWith("/v0/quote")) {
       quotes.push({ body, key: init.headers["x-api-key"] });
       return Response.json(providerSays(body));
+    }
+    if (u.includes("/v0/status")) {
+      const depositAddress = new URL(u).searchParams.get("depositAddress")!;
+      checks.push(depositAddress);
+      return Response.json({ status: money, quoteResponse: { quote: { depositAddress, note: "CANARY-status" } } });
     }
     if (u.endsWith("/auth/authenticate")) return Response.json({ accessToken: "ACCESS-SECRET", refreshToken: "REFRESH-SECRET", expiresIn: 3600, refreshExpiresIn: 2_592_000 });
     return Response.json({ balances: [{ tokenId: NEAR_USDC.assetId, available: "12345678901234567890", source: "private" }] });
@@ -256,6 +264,7 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   assert.equal(shown.status, 200);
   assert.deepEqual(shown.json, { resumed: true, transaction: { to: "saved" }, depositAddress: saved.depositAddress, amountIn: instructions.amountIn, minAmountIn: instructions.minAmountIn, amountOut: "12500000", refundFee: null, payBy: new Date(instructions.payBy).toISOString(), warnings: ["careful"] });
   assert.equal(shown.headers["cache-control"], "no-store");
+  assert.deepEqual(checks, [saved.depositAddress], "the provider is asked about the saved address, not one from the request");
   for (const r of [await read(fresh), await ask("/invoices/list", { account: "alice.near" }, { cookie }), await ask("/invoices/read", { address, id: fresh }, { cookie: buyer })]) {
     assert.equal(r.status, 200);
     assert.match(r.text, /"state":"awaiting"/);
@@ -263,16 +272,27 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   }
   delete process.env.NOTARA_REAL_PAYMENTS;
   assert.equal((await pay()).status, 503);
-  assert.equal(quotes.length, 3);
+  assert.deepEqual([quotes.length, checks.length], [3, 1]);
+  // Once money was seen, the address is gone and both sides see that a payment is in progress.
+  process.env.NOTARA_REAL_PAYMENTS = "1";
+  money = "PROCESSING";
+  const taken = await pay();
+  assert.deepEqual([taken.status, taken.json.code], [409, "already_open"]);
+  assert.doesNotMatch(taken.text, /dddd|CANARY/);
+  for (const r of [await ask("/invoices/list", { account: "alice.near" }, { cookie }), await ask("/invoices/read", { address, id: fresh }, { cookie: buyer })]) {
+    assert.match(r.text, /"state":"processing"/);
+    assert.doesNotMatch(r.text, /dddd|CANARY-(status|reply)/);
+  }
+  delete process.env.NOTARA_REAL_PAYMENTS;
   await rows("delete from private_attempts where id = $1", [attemptId]);
 
   // Twenty quotes in ten minutes, however many browsers ask.
-  let tries = 5; // not_ready, plain, stuffed, forged and shown
+  let tries = 6; // not_ready, plain, stuffed, forged, shown and taken
   let last = plain;
   while (last.status !== 429 && tries < 50) last = (tries++, await price());
   assert.deepEqual([last.status, tries], [429, 21]);
   assert.match(last.json.error, /ten minutes/);
-  assert.equal(quotes.length, 18, "a refused request never reaches the provider");
+  assert.equal(quotes.length, 17, "a refused request never reaches the provider");
   assert.equal((await price({}, { cookie: buyer, "x-forwarded-for": "198.51.100.7", "x-real-ip": "198.51.100.7" })).status, 429, "the wallet is counted too");
   assert.equal(await countUse("quote", "everyone", Date.now()), 21, "someone over their own limit doesn't use up everyone's");
   delete process.env.NOTARA_PAUSE_DEPOSITS;

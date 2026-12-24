@@ -30,6 +30,8 @@ function transfer(p: PrivatePayment, payer: string) {
   return ours as Exclude<typeof ours, false>;
 }
 
+const balanceOf = (address: string) => request("eth_call", { to: USDT, data: `0x70a08231${address.slice(2).toLowerCase().padStart(64, "0")}` }, "latest").then(BigInt);
+
 /** The signed-in wallet, on BNB Smart Chain. Only reads, so nothing opens. */
 async function check(payer: string) {
   const [accounts, chain] = [await request("eth_accounts"), await request("eth_chainId")];
@@ -51,7 +53,7 @@ export async function walletFunds(p: PrivatePayment, payer: string) {
   const { chainId: _, ...tx } = transfer(p, payer);
   await toBsc(payer);
   const read = (method: string, ...params: unknown[]) => request(method, ...params).then(BigInt);
-  const usdt = await read("eth_call", { to: USDT, data: `0x70a08231${payer.slice(2).toLowerCase().padStart(64, "0")}` }, "latest").catch(() => {
+  const usdt = await balanceOf(payer).catch(() => {
     throw new NotSent("Your wallet couldn't read your USDT balance. Try again");
   });
   // The wallet shows its own fee before anyone confirms, so not knowing it here stops nothing.
@@ -62,7 +64,7 @@ export async function walletFunds(p: PrivatePayment, payer: string) {
 
 /**
  * Asks the wallet for this one payment and returns its transaction hash. `again` asks the server for the payment once
- * more, so its clock and its switches get the last word. Nothing here ever retries.
+ * more, so its clock, its switches and what the provider knows get the last word. Nothing here ever retries.
  */
 export async function payPrivate(p: PrivatePayment, payer: string, again: () => Promise<PrivatePayment>): Promise<string> {
   const id = String(p.depositAddress).toLowerCase();
@@ -72,6 +74,11 @@ export async function payPrivate(p: PrivatePayment, payer: string, again: () => 
     const tx = transfer(p, payer);
     await toBsc(payer);
     need(JSON.stringify(await again()) === JSON.stringify(p), "The payment details changed. Nothing was sent. Reload this page");
+    // The address is for this one payment, so money on it means it was paid, even if the provider hasn't noticed yet.
+    const held = await balanceOf(p.depositAddress).catch(() => {
+      throw new NotSent("Your wallet couldn't check the payment address. Nothing was sent. Try again");
+    });
+    need(held === 0n, "The payment address already holds USDT, so this may be paid. Nothing was sent. Check your wallet's activity");
     await check(payer);
     const hash = await request("eth_sendTransaction", tx).catch((e) => {
       throw e?.code === 4001 ? new NotSent("You closed the wallet request. Nothing was sent") : new MaybeSent();

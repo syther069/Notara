@@ -34,8 +34,17 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
   const key = KeyPair.fromRandom("ed25519");
   const w = { genuine: true, sent: [] as any[], asked: [] as string[], ownsKey: true, registered: true, contract: false, down: "", amountIn: "10109643000000000000", merchant, key,
     /** Changes to what the provider signs, and to its reply after signing. */
-    live: {} as Record<string, unknown>, tamper: (_reply: any) => {}, before: async () => {} };
+    live: {} as Record<string, unknown>, tamper: (_reply: any) => {}, before: async () => {},
+    /** What the provider says about money at an address, and who asked. */
+    status: "PENDING_DEPOSIT", checked: [] as any[], says: undefined as undefined | ((address: string) => unknown) };
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (url.includes("/v0/status")) {
+      const depositAddress = new URL(url).searchParams.get("depositAddress")!;
+      w.checked.push({ depositAddress, method: init.method ?? "GET", key: new Headers(init.headers).get("x-api-key") });
+      const said = await w.says?.(depositAddress);
+      if (said instanceof Response) return said;
+      return Response.json(said ?? { status: w.status, updatedAt: new Date().toISOString(), quoteResponse: { quote: { depositAddress } }, swapDetails: {} });
+    }
     const body = JSON.parse(String(init.body));
     if (url.includes("1click")) {
       w.sent.push({ url, body, key: new Headers(init.headers).get("x-api-key") });
@@ -173,10 +182,12 @@ test("paying opens one real quote, saves it first and shows exactly what was sav
   assert.deepEqual((saved.quote as any).pay.attempt, { depositAddress: reply.quote.depositAddress, depositMemo: null, merchant: w.merchant, payer, amountOut: "10000000", deadline });
   assert.ok((await currentAttempt(w.id, deadline + 3_600_000))?.quote);
   assert.doesNotMatch(JSON.stringify(await w.attempts()), new RegExp(`${reply.quote.depositAddress}|${w.merchant}|10109643`, "i"));
-  // A reload asks nobody and shows the same thing.
+  assert.equal(w.checked.length, 0, "nobody has seen a new address, so there is nothing to check");
+  // A reload shows the same thing, once the provider says no money has arrived.
   w.asked.length = 0;
   assert.deepEqual(await w.pay(), { ...p, resumed: true });
   assert.deepEqual([w.sent.length, w.asked.length, (await w.attempts()).length], [1, 0, 1]);
+  assert.deepEqual(w.checked, [{ depositAddress: reply.quote.depositAddress, method: "GET", key: opts.partnerKey }]);
   await assert.rejects(w.quote(), { code: "already_open" });
   await assert.rejects(w.pay("0x1111111111111111111111111111111111111111"), { code: "not_allowed" });
 });
@@ -187,6 +198,12 @@ test("two requests at once open one attempt and show the same address", async (t
   assert.deepEqual({ ...a, resumed: 0 }, { ...b, resumed: 0 });
   assert.deepEqual([a.resumed, b.resumed].sort(), [false, true], "the one who came second is told");
   assert.equal((await w.attempts()).length, 1);
+  // Whoever comes second asks about the money too, because the first may have paid by then.
+  const paid = await world(t);
+  paid.status = "PROCESSING";
+  const both = await Promise.allSettled([paid.pay(), paid.pay()]);
+  assert.ok(both.some((r) => r.status === "rejected" && r.reason.code === "already_open"));
+  assert.equal(paid.checked.length, 1);
 });
 
 test("a real quote that isn't exactly ours is never saved or shown", async (t) => {
@@ -235,7 +252,7 @@ test("switching real payments off hides an address, even one that is being fetch
   await assert.rejects(w.pay(), { code: "paused" });
   Object.assign(process.env, switches);
   assert.ok((await w.pay()).depositAddress, "it comes back when payments do");
-  assert.equal(w.sent.length, 1);
+  assert.deepEqual([w.sent.length, w.checked.length], [1, 1], "and the provider isn't asked while they are off");
   const off = await world(t);
   process.env.NOTARA_REAL_PAYMENTS = "";
   await assert.rejects(off.pay(), { code: "paused" });
@@ -256,6 +273,76 @@ test("an address is not shown again once money may have moved or the time is ove
   assert.equal(await saveStanding(id, 0, { ...standing, state: "processing", depositSeen: true }), "saved");
   await assert.rejects(seen.pay(), { code: "already_open" });
   assert.equal(seen.sent.length, 1, "and no second one is opened");
+});
+
+test("an address comes back only while the provider says no money has arrived", async (t) => {
+  const states = { PENDING_DEPOSIT: "awaiting", KNOWN_DEPOSIT_TX: "processing", PROCESSING: "processing", INCOMPLETE_DEPOSIT: "incomplete", SUCCESS: "unclear", REFUNDED: "unclear", FAILED: "unclear" };
+  for (const [status, state] of Object.entries(states)) {
+    const w = await world(t);
+    const { depositAddress } = await w.pay();
+    w.status = status;
+    if (status === "PENDING_DEPOSIT") assert.equal((await w.pay()).depositAddress, depositAddress);
+    else {
+      await assert.rejects(w.pay(), { code: "already_open" }, status);
+      w.status = "PENDING_DEPOSIT";
+      await assert.rejects(w.pay(), { code: "already_open" }, `${status}, then a different story`);
+    }
+    // Never "settled": this answer alone doesn't say who paid.
+    assert.equal((await w.invoice()).state, status === "PENDING_DEPOSIT" ? state : "unclear");
+    assert.deepEqual([w.sent.length, (await w.attempts()).length], [1, 1], `${status} opens no second address`);
+    const other = await world(t);
+    await other.pay();
+    other.status = status;
+    await other.pay().catch(() => {});
+    assert.equal((await other.invoice()).state, state, status);
+  }
+});
+
+test("without a clear answer about the money, no address is shown and nothing is saved", async (t) => {
+  const w = await world(t);
+  const { depositAddress } = await w.pay();
+  const [before] = await w.attempts();
+  const about = (address: unknown, status: unknown = "PENDING_DEPOSIT") => ({ status, quoteResponse: { quote: { depositAddress: address } } });
+  const cases: [string, string, (address: string) => unknown][] = [
+    ["no connection", "unavailable", () => { throw new TypeError("CANARY"); }],
+    ["not found", "rejected", () => new Response("CANARY", { status: 404 })],
+    ["refused", "unauthorized", () => new Response("CANARY", { status: 401 })],
+    ["broken", "unavailable", () => new Response("CANARY", { status: 500 })],
+    ["not JSON", "malformed", () => new Response("CANARY")],
+    ["empty", "malformed", () => ({})],
+    ["null", "malformed", () => Response.json(null)],
+    ["no status", "malformed", (a) => about(a, null)],
+    ["a new word", "malformed", (a) => about(a, "WAITING")],
+    ["another case", "malformed", (a) => about(a, "pending_deposit")],
+    ["another payment", "malformed", () => about("0x" + "b".repeat(40))],
+    ["no address", "malformed", () => about(undefined)],
+  ];
+  for (const [name, code, says] of cases) {
+    w.says = says;
+    await assert.rejects(w.pay(), (e: any) => (assert.deepEqual([e.code, /CANARY|0x/.test(e.message)], [code, false], name), true));
+    assert.deepEqual((await w.attempts())[0], before, name);
+  }
+  const asked = w.checked.length;
+  await assert.rejects(payPrivateInvoice(await w.invoice(), payer, { ...opts, partnerKey: undefined }), { code: "unauthorized" });
+  assert.equal(w.checked.length, asked, "never asked without our key, because anyone can ask that way");
+  // The same address in other letters is the same address.
+  w.says = (a) => about("0x" + a.slice(2).toUpperCase());
+  assert.equal((await w.pay()).depositAddress, depositAddress);
+});
+
+test("news that money moved isn't lost when two checks finish together", async (t) => {
+  const w = await world(t);
+  await w.pay();
+  // While this check waits for its answer, a later check saves "nothing yet".
+  w.says = async () => {
+    w.says = undefined;
+    const { id, version, standing } = (await currentAttempt(w.id, Date.now()))!;
+    assert.equal(await saveStanding(id, version, { ...standing, lastAt: Date.now() }), "saved");
+    w.status = "PROCESSING";
+  };
+  await assert.rejects(w.pay(), { code: "already_open" });
+  w.status = "PENDING_DEPOSIT";
+  await assert.rejects(w.pay(), { code: "already_open" }, "and it stays known");
 });
 
 test("a deposit address the provider used before is refused", async (t) => {
