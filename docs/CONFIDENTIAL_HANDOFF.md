@@ -284,7 +284,10 @@ A small part of CP-05, moved forward with the owner's approval on 24 December 20
 - **The browser checks too.** Right before the wallet opens it reads how much USDT the one-time address holds. Anything above zero, or no answer, stops the payment. This is for the minutes before the provider notices a payment.
 - Evidence. 207 app tests, 4 of them new, 50 Rust tests, both audits, format, lint, web build, Vercel build and bundle check on a clean copy. Each of the 14 new guards was removed in turn and a test noticed every time. Tried in the built-in Chromium with a stand-in wallet and server: money already on the address, money seen after a reload, money seen between the last two clicks, and an outage. No second payment was sent.
 - **What is left of the gap.** A payment that was sent but isn't in a BSC block yet is invisible to both checks. A client who reloads in those seconds sees the warning "You already started this payment" and has to press "I haven't sent it" to go on. In the same tab the page refuses by itself.
-- **Not proven.** The real `/v0/status` was not called. CP-04.4 should note how long the provider takes to notice a payment, which words it uses, and whether a reload during that time is refused.
+- **Not proven.** The real `/v0/status` was not called by this code, so a safe reload is more likely now but not proven.
+- **First thing to confirm in CP-04.4, before any money moves.** Every press of "Pay" now needs a status reply that names the address. The owner's visibility run got a reply for a new quote, but that the reply repeats the address rests on the docs. If it doesn't, nobody can pay and nothing is sent.
+- **Watch in CP-04.4.** Note how long the provider takes to notice a payment, which words it uses, and the address's USDT balance at the same moments. If the provider empties the address before its word changes, both checks would pass for a while.
+- **For CP-05.** After a real payment the page says "In progress", never "Paid". The proof in CP-04.4 is the merchant's private balance. The payment details are deleted after 24 hours and `settle` needs them, so an invoice that isn't settled by then stays "In progress", and cleanup keeps it. CP-05 must settle in time or keep the few fields it needs.
 
 ## Evidence carried forward
 
