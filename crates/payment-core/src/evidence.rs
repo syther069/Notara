@@ -428,6 +428,22 @@ mod tests {
             let d = with(path, value.clone());
             assert!(is_held(&d), "{path} {value}: {d:?}");
         }
+        // One digit short or long is not an address or an amount.
+        for path in [
+            "/chain/0/receipt/logs/0/topics/1",
+            "/chain/0/receipt/logs/0/data",
+        ] {
+            let good = paid().pointer(path).unwrap().as_str().unwrap().to_owned();
+            for bad in [good.replacen("0x0", "0x", 1), good.replacen("0x", "0x0", 1)] {
+                assert!(is_held(&with(path, json!(bad))), "{path} {bad}");
+            }
+        }
+        // A second transfer that can't be read could be a second payment.
+        let ours = log(BSC_USDT_CONTRACT, PAYER, TO, 5);
+        let mut unreadable = ours.clone();
+        unreadable["topics"][1] = json!("0x12");
+        let both = json!([mined(1, json!([ours, unreadable]))]);
+        assert!(is_held(&listed(&[1], both)));
     }
 
     #[test]
