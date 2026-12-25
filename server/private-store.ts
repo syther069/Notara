@@ -21,7 +21,7 @@ const SCHEMA = [
   `create table if not exists private_attempts (
     id text primary key, invoice_id text not null references private_invoices (id) on delete cascade, version integer not null default 0,
     state text not null check (state in ('awaiting', 'incomplete', 'processing', 'unclear', 'review', 'settled', 'refunded', 'failed')),
-    standing text not null, deposit text not null unique, settled_by text unique, quote text, quote_until text not null,
+    standing text not null, deposit text not null unique, settled_by text unique, quote text, quote_until text not null, paid_at text,
     check ((state = 'settled') = (settled_by is not null)))`,
   // One open or paid attempt per invoice.
   `create unique index if not exists private_attempts_open on private_attempts (invoice_id) where state not in ${ENDED}`,
@@ -95,7 +95,11 @@ function open(place: unknown[], sealed: string): any {
 let created: Promise<unknown> | undefined;
 async function sql(text: string, params: unknown[] = []) {
   subkey("text"); // no key, no tables
-  await (created ??= (async () => { for (const s of SCHEMA) await rows(s); })().catch((e) => { created = undefined; throw e; }));
+  await (created ??= (async () => {
+    for (const s of SCHEMA) await rows(s);
+    // Tables made before paid dates were kept. SQLite can't add a column "if not exists".
+    await rows("select paid_at from private_attempts limit 0").catch(() => rows("alter table private_attempts add column paid_at text"));
+  })().catch((e) => { created = undefined; throw e; }));
   return rows(text, params);
 }
 const newId = (prefix: string) => prefix + randomBytes(32).toString("base64url");
@@ -150,6 +154,16 @@ const attempt = (r: any, now: number): Attempt | undefined => r && {
   quote: r.quote !== null && r.quote_until > iso(now) ? open(["quote", r.id], r.quote) : null,
 };
 export const readAttempt = async (id: string, now = Date.now()) => attempt((await sql("select * from private_attempts where id = $1", [id]))[0], now);
+/** Payments that may still arrive and whose details we may still use: one invoice's, one merchant's, or all of them. */
+export async function pendingAttempts(now: number, which: { invoice?: string; merchant?: string }): Promise<Attempt[]> {
+  const [only, value] = which.invoice ? ["and i.id = $2", which.invoice] : which.merchant ? ["and i.merchant = $2", ref("merchant", which.merchant)] : ["", undefined];
+  const found = await sql(
+    `select a.* from private_attempts a join private_invoices i on i.id = a.invoice_id
+     where a.state in ('awaiting', 'incomplete', 'processing', 'unclear') and a.quote is not null and a.quote_until > $1 ${only}`,
+    value === undefined ? [iso(now)] : [iso(now), value],
+  );
+  return found.map((r) => attempt(r, now)!);
+}
 /** The invoice's attempt that is open or paid. There is at most one. */
 export const currentAttempt = async (invoiceId: string, now: number) =>
   attempt((await sql(`select * from private_attempts where invoice_id = $1 and state not in ${ENDED}`, [invoiceId]))[0], now);
@@ -157,14 +171,14 @@ export const currentAttempt = async (invoiceId: string, now: number) =>
 /**
  * Saves the core's decision, but only if nothing changed since `version` was read. On "conflict", read again and ask
  * the core again. A paid attempt can't become unpaid, and one deposit can't pay two invoices. Whoever gets "saved" for
- * a settling decision is the only one who does, so only they may act on it.
+ * a settling decision is the only one who does, so only they may act on it. The first one also dates the payment.
  */
-export async function saveStanding(id: string, version: number, standing: Standing): Promise<"saved" | "conflict"> {
+export async function saveStanding(id: string, version: number, standing: Standing, now = Date.now()): Promise<"saved" | "conflict"> {
   try {
     const r = await sql(
-      `update private_attempts set version = version + 1, state = $3, standing = $4, settled_by = $5
+      `update private_attempts set version = version + 1, state = $3, standing = $4, settled_by = $5, paid_at = coalesce(paid_at, $6)
        where id = $1 and version = $2 and (settled_by is null or settled_by = $5) returning id`,
-      [id, version, standing.state, seal(["standing", id, version + 1, standing.state], standing), settledRef(standing)],
+      [id, version, standing.state, seal(["standing", id, version + 1, standing.state], standing), settledRef(standing), standing.settledBy === null ? null : iso(now)],
     );
     return r.length ? "saved" : "conflict";
   } catch (e: any) {
@@ -256,13 +270,18 @@ export async function countUse(action: string, caller: string, now: number): Pro
   return Number(r.used);
 }
 
-/** Removes provider data that is due, old sign-ins, tests and counts, then invoices that are due, except while a payment on them is unresolved. */
+/** How long a paid invoice stays, counted from the payment. */
+const KEEP_PAID_MS = 365 * 24 * 3_600_000;
+/**
+ * Removes provider data that is due, old sign-ins, tests and counts, then invoices that are due, except while a payment
+ * on them is unresolved or was made within the last year.
+ */
 export async function expire(now = Date.now()): Promise<void> {
   for (const table of ["private_sessions", "private_tested", "private_counts"]) await sql(`delete from ${table} where until <= $1`, [iso(now)]);
   await sql("update private_attempts set quote = null where quote is not null and quote_until <= $1", [iso(now)]);
   await sql(
     `delete from private_invoices where delete_at <= $1 and not exists
-     (select 1 from private_attempts a where a.invoice_id = private_invoices.id and a.state in ('incomplete', 'processing', 'unclear', 'review'))`,
-    [iso(now)],
+     (select 1 from private_attempts a where a.invoice_id = private_invoices.id and (a.state in ('incomplete', 'processing', 'unclear', 'review') or a.paid_at > $2))`,
+    [iso(now), iso(now - KEEP_PAID_MS)],
   );
 }

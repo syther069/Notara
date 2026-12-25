@@ -55,10 +55,14 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   /** Addresses the provider was asked about, and what it says about their money. */
   const checks: string[] = [];
   let money = "PENDING_DEPOSIT";
+  /** The rest of a reply about a payment that arrived, and the chain's records of it. */
+  let arrived: (depositAddress: string) => object = () => ({});
+  const chain: Record<string, unknown> = {};
   let registered = false;
   globalThis.fetch = (async (url: any, init: any) => {
     const u = String(url);
     const body = init?.body ? JSON.parse(init.body) : {};
+    if (u.includes("bnbchain")) return Response.json({ result: chain[body.params[0]] ?? null });
     if (u.includes("rpc")) {
       const p = body.params;
       views.push(p.method_name ?? p.request_type);
@@ -75,7 +79,7 @@ test("private session over HTTP: off by default, then sign in, read and sign out
     if (u.includes("/v0/status")) {
       const depositAddress = new URL(u).searchParams.get("depositAddress")!;
       checks.push(depositAddress);
-      return Response.json({ status: money, quoteResponse: { quote: { depositAddress, note: "CANARY-status" } } });
+      return Response.json({ status: money, quoteResponse: { quote: { depositAddress, note: "CANARY-status" } }, ...(money === "SUCCESS" && arrived(depositAddress)) });
     }
     if (u.endsWith("/auth/authenticate")) return Response.json({ accessToken: "ACCESS-SECRET", refreshToken: "REFRESH-SECRET", expiresIn: 3600, refreshExpiresIn: 2_592_000 });
     return Response.json({ balances: [{ tokenId: NEAR_USDC.assetId, available: "12345678901234567890", source: "private" }] });
@@ -260,6 +264,7 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   const instructions = { attempt: saved, transaction: { to: "saved" }, amountIn: "12600000000000000000", minAmountIn: "12500000000000000000", refundFee: null, payBy: saved.deadline - 300_000 };
   const { openAttempt } = await import("../private-store.ts");
   const attemptId = await openAttempt({ invoiceId: fresh, depositAddress: saved.depositAddress, quote: { pay: instructions, warnings: ["careful"], reply: { secret: "CANARY-reply" } }, standing: { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null }, quoteUntil: Date.now() + 1000_000 });
+  const start0 = (await rows("select standing from private_attempts where id = $1", [attemptId]))[0].standing;
   const shown = await pay({ depositAddress: trap, amountIn: "1" });
   assert.equal(shown.status, 200);
   assert.deepEqual(shown.json, { resumed: true, transaction: { to: "saved" }, depositAddress: saved.depositAddress, amountIn: instructions.amountIn, minAmountIn: instructions.minAmountIn, amountOut: "12500000", refundFee: null, payBy: new Date(instructions.payBy).toISOString(), warnings: ["careful"] });
@@ -272,7 +277,7 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   }
   delete process.env.NOTARA_REAL_PAYMENTS;
   assert.equal((await pay()).status, 503);
-  assert.deepEqual([quotes.length, checks.length], [3, 1]);
+  assert.deepEqual([quotes.length, checks.length], [3, 4], "each of those looks asked once");
   // Once money was seen, the address is gone and both sides see that a payment is in progress.
   process.env.NOTARA_REAL_PAYMENTS = "1";
   money = "PROCESSING";
@@ -284,6 +289,42 @@ test("private session over HTTP: off by default, then sign in, read and sign out
     assert.doesNotMatch(r.text, /dddd|CANARY-(status|reply)/);
   }
   delete process.env.NOTARA_REAL_PAYMENTS;
+  // It arrives. Whoever looks next makes it paid, even while new payments are paused, and learns nothing else.
+  process.env.NOTARA_PAUSE_DEPOSITS = "1";
+  const tx = "0x" + "e".repeat(64);
+  const word = (a: string) => "0x" + a.slice(2).padStart(64, "0");
+  arrived = (depositAddress) => ({
+    quoteResponse: { quoteRequest: { ...quotes[2].body, note: "CANARY-status" }, quote: { depositAddress } },
+    swapDetails: { amountOut: "12500000", originChainTxHashes: [{ hash: tx }] },
+  });
+  chain[tx] = { transactionHash: tx, status: "0x1", blockHash: "0xb", logs: [{ address: "0x55d398326f99059ff775485246999027b3197955", topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", word(address), word(saved.depositAddress)], data: "0x" + "1".padStart(64, "0") }] };
+  chain["0xb"] = { hash: "0xb", timestamp: "0x" + Math.floor(Date.now() / 1000).toString(16) };
+  money = "SUCCESS";
+  const reopen = () => rows("update private_attempts set state = 'awaiting', settled_by = null, paid_at = null, version = 0, standing = $2 where id = $1", [attemptId, start0]);
+  const looks: [string, () => Promise<unknown>][] = [
+    ["the client", () => ask("/invoices/read", { address, id: fresh }, { cookie: buyer })],
+    ["the merchant's list", () => ask("/invoices/list", { account: "alice.near" }, { cookie })],
+    ["the merchant's invoice", () => read(fresh)],
+    ["the cleanup job, with nobody there", () => ask("/api/jobs/expire", {}, { authorization: "Bearer synthetic-cron-secret" }, "GET")],
+  ];
+  process.env.CRON_SECRET = "synthetic-cron-secret";
+  for (const [who, look] of looks) {
+    await reopen();
+    const r: any = await look();
+    assert.equal(r.status, 200);
+    if (r.json.ok !== true) assert.match(r.text, /"state":"settled"/, who);
+    assert.doesNotMatch(r.text, /dddd|eeee|CANARY-(status|reply)|settledBy|paid_at/, who);
+    assert.equal((await rows("select state from private_attempts where id = $1", [attemptId]))[0].state, "settled", who);
+  }
+  // The job looks before it deletes what it needs to look, and an outage doesn't stop the deleting.
+  await rows("update private_invoices set delete_at = '2020-01-01T00:00:00.000Z' where id = $1", [foreign]);
+  await reopen();
+  arrived = () => { throw new Error("CANARY-outage"); };
+  assert.equal(((await looks[3][1]()) as any).status, 200);
+  assert.equal((await rows("select id from private_invoices where id = $1", [foreign])).length, 0);
+  assert.equal((await rows("select state from private_attempts where id = $1", [attemptId]))[0].state, "awaiting");
+  delete process.env.CRON_SECRET;
+  process.env.NOTARA_PAUSE_DEPOSITS = "0";
   await rows("delete from private_attempts where id = $1", [attemptId]);
 
   // Twenty quotes in ten minutes, however many browsers ask.
@@ -325,7 +366,8 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   for (const auth of [undefined, "Bearer ", "Bearer undefined"]) assert.equal(await clean(auth), 404);
   process.env.CRON_SECRET = "synthetic-cron-secret";
   for (const auth of [undefined, "Bearer wrong", "synthetic-cron-secret"]) assert.equal(await clean(auth), 404);
-  await rows("update private_invoices set delete_at = '2020-01-01T00:00:00.000Z' where id = $1", [foreign]);
+  const old = await save("bob.near");
+  await rows("update private_invoices set delete_at = '2020-01-01T00:00:00.000Z' where id = $1", [old]);
   delete process.env.NOTARA_CONFIDENTIAL;
   assert.equal(await clean("Bearer synthetic-cron-secret"), 200);
   process.env.NOTARA_CONFIDENTIAL = "1";

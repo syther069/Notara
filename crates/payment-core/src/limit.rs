@@ -9,6 +9,8 @@ enum Action {
     SignIn,
     Quote,
     WithdrawalPreview,
+    /// Asking what became of one payment. The caller is the payment, whoever looks at it.
+    Check,
 }
 
 impl Action {
@@ -19,6 +21,7 @@ impl Action {
         match self {
             Action::SignIn => (60, u32::MAX),
             Action::Quote | Action::WithdrawalPreview => (20, 300),
+            Action::Check => (60, 600),
         }
     }
 }

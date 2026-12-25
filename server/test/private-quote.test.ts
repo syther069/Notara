@@ -17,7 +17,8 @@ const { check } = await import("../../passport/src/check.ts");
 const { BSC_USDT, NEAR_USDC } = await import("../oneclick.ts");
 const { createPrivateInvoice, privateTerms, privateTermsMessage } = await import("../private-invoice.ts");
 const { payPrivateInvoice, quotePrivateInvoice } = await import("../private-quote.ts");
-const { currentAttempt, openAttempt, readInvoice, saveStanding, saveTested } = await import("../private-store.ts");
+const { countUse, currentAttempt, openAttempt, readInvoice, saveStanding, saveTested } = await import("../private-store.ts");
+const { reconcile } = await import("../private-settle.ts");
 const { rows } = await import("../db.ts");
 
 const provider = KeyPair.fromRandom("ed25519");
@@ -36,7 +37,9 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
     /** Changes to what the provider signs, and to its reply after signing. */
     live: {} as Record<string, unknown>, tamper: (_reply: any) => {}, before: async () => {},
     /** What the provider says about money at an address, and who asked. */
-    status: "PENDING_DEPOSIT", checked: [] as any[], says: undefined as undefined | ((address: string) => unknown) };
+    status: "PENDING_DEPOSIT", checked: [] as any[], says: undefined as undefined | ((address: string) => unknown),
+    /** What BNB Smart Chain knows, by transaction or block hash, and what it was asked. */
+    chain: {} as Record<string, unknown>, chainAsked: [] as any[], chainDown: false };
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.includes("/v0/status")) {
       const depositAddress = new URL(url).searchParams.get("depositAddress")!;
@@ -46,6 +49,10 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
       return Response.json(said ?? { status: w.status, updatedAt: new Date().toISOString(), quoteResponse: { quote: { depositAddress } }, swapDetails: {} });
     }
     const body = JSON.parse(String(init.body));
+    if (url === "https://bsc-dataseed.bnbchain.org") {
+      w.chainAsked.push([body.method, body.params, [...new Headers(init.headers).keys()]]);
+      return w.chainDown ? new Response("CANARY", { status: 503 }) : Response.json({ jsonrpc: "2.0", id: body.id, result: w.chain[body.params[0]] ?? null });
+    }
     if (url.includes("1click")) {
       w.sent.push({ url, body, key: new Headers(init.headers).get("x-api-key") });
       await w.before();
@@ -74,7 +81,19 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
   if (o.tested !== false) await saveTested(merchant, key.getPublicKey().toString(), Date.now());
   w.asked.length = 0;
   const invoice = async () => (await readInvoice(id, { payer }))!;
-  return Object.assign(w, { id, invoice, quote: async (who = payer.toLowerCase()) => quotePrivateInvoice(await invoice(), who, opts),
+  /** From now on the provider says this payment arrived, and the chain shows the transfer. */
+  const arrives = (tx: string, from = payer) => {
+    const { dry: _, ...quoteRequest } = w.sent.at(-1).body;
+    const mine = `0x${String(addresses).padStart(40, "a")}`;
+    const word = (a: string) => `0x${a.slice(2).toLowerCase().padStart(64, "0")}`;
+    w.says = (depositAddress) => {
+      if (depositAddress !== mine) return undefined; // an older test's payment
+      w.chain[tx] = { transactionHash: tx, status: "0x1", blockHash: "0xb10c", logs: [{ address: BSC_USDT.contractAddress, topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", word(from), word(depositAddress)], data: `0x${"1".padStart(64, "0")}` }] };
+      w.chain["0xb10c"] = { hash: "0xb10c", timestamp: `0x${Math.floor(Date.now() / 1000).toString(16)}` };
+      return { status: "SUCCESS", quoteResponse: { quoteRequest, quote: { depositAddress } }, swapDetails: { amountOut: quoteRequest.amount, originChainTxHashes: [{ hash: tx, explorerUrl: "" }] } };
+    };
+  };
+  return Object.assign(w, { id, arrives, invoice, quote: async (who = payer.toLowerCase()) => quotePrivateInvoice(await invoice(), who, opts),
     pay: async (who = payer.toLowerCase()) => payPrivateInvoice(await invoice(), who, opts), attempts: () => rows("select * from private_attempts where invoice_id = $1", [id]) });
 }
 
@@ -343,6 +362,114 @@ test("news that money moved isn't lost when two checks finish together", async (
   await assert.rejects(w.pay(), { code: "already_open" });
   w.status = "PENDING_DEPOSIT";
   await assert.rejects(w.pay(), { code: "already_open" }, "and it stays known");
+});
+
+test("a payment that arrived makes the invoice paid once, whoever looks and however often", async (t) => {
+  const w = await world(t);
+  await w.pay();
+  const tx = "0x" + "c1".repeat(32);
+  w.arrives(tx);
+  // Paused deposits must not stop a payment that was already sent.
+  process.env.NOTARA_PAUSE_DEPOSITS = "1";
+  t.after(() => Object.assign(process.env, switches));
+  await Promise.all([reconcile({ invoice: w.id }, opts), reconcile({ merchant: w.merchant }, opts), reconcile({}, opts)]);
+  assert.equal((await w.invoice()).state, "settled");
+  const [paid] = await w.attempts();
+  assert.ok(Math.abs(Date.parse(paid.paid_at) - Date.now()) < 60_000);
+  assert.equal((await currentAttempt(w.id, Date.now()))!.standing.settledBy, tx);
+  assert.deepEqual(w.chainAsked.slice(0, 1), [["eth_getTransactionReceipt", [tx], ["content-type"]]], "the chain gets a public hash and no key");
+  assert.ok(w.checked.every((c) => c.key === opts.partnerKey));
+  const asked = w.checked.length;
+  await reconcile({ invoice: w.id }, opts);
+  assert.equal(w.checked.length, asked, "a paid invoice isn't asked about again");
+  assert.deepEqual((await w.attempts())[0], paid);
+  Object.assign(process.env, switches);
+  await assert.rejects(w.pay(), { code: "already_open" });
+  assert.equal(w.sent.length, 1);
+});
+
+test("the client's own press of Pay finds the payment too", async (t) => {
+  const w = await world(t);
+  await w.pay();
+  w.arrives("0x" + "c2".repeat(32));
+  await assert.rejects(w.pay(), { code: "already_open" });
+  assert.equal((await w.invoice()).state, "settled");
+});
+
+test("without the chain's answer a payment stays in progress, and settles once the answer is there", async (t) => {
+  const w = await world(t);
+  await w.pay();
+  const tx = "0x" + "c3".repeat(32);
+  w.arrives(tx);
+  w.chainDown = true;
+  await reconcile({ invoice: w.id }, opts);
+  assert.equal((await w.invoice()).state, "unclear");
+  w.chainDown = false;
+  const { says } = w;
+  w.says = (a) => { const reply = says!(a); delete w.chain[tx]; return reply; };
+  await reconcile({ invoice: w.id }, opts);
+  assert.equal((await w.invoice()).state, "unclear", "the chain doesn't know the transaction");
+  w.says = (a) => { const reply = says!(a); delete w.chain["0xb10c"]; return reply; };
+  await reconcile({ invoice: w.id }, opts);
+  assert.equal((await w.invoice()).state, "unclear", "nor its block");
+  w.says = says;
+  await reconcile({ invoice: w.id }, opts);
+  assert.equal((await w.invoice()).state, "settled");
+});
+
+test("a payment from another wallet is never called paid", async (t) => {
+  const w = await world(t);
+  await w.pay();
+  w.arrives("0x" + "c4".repeat(32), "0x2222222222222222222222222222222222222222");
+  await reconcile({ invoice: w.id }, opts);
+  assert.equal((await w.invoice()).state, "review");
+  w.arrives("0x" + "c5".repeat(32));
+  await reconcile({ invoice: w.id }, opts);
+  assert.equal((await w.invoice()).state, "review", "only a person can clear that");
+});
+
+test("one transaction can't pay two invoices", async (t) => {
+  const tx = "0x" + "c6".repeat(32);
+  const first = await world(t);
+  await first.pay();
+  first.arrives(tx);
+  await reconcile({ invoice: first.id }, opts);
+  const second = await world(t);
+  await second.pay();
+  second.arrives(tx);
+  await reconcile({ invoice: second.id }, opts);
+  assert.deepEqual([(await first.invoice()).state, (await second.invoice()).state], ["settled", "awaiting"]);
+});
+
+test("looking at a payment never fails the page, and asks no more than it may", async (t) => {
+  const w = await world(t);
+  await w.pay();
+  const [before] = await w.attempts();
+  const look = (o: object = opts) => reconcile({ invoice: w.id }, o);
+  for (const says of [() => { throw new TypeError("CANARY"); }, () => new Response("CANARY", { status: 500 }), () => ({}), () => Response.json(null)]) {
+    w.says = says;
+    await look();
+    assert.deepEqual((await w.attempts())[0], before);
+  }
+  const asked = w.checked.length;
+  await look({ managerKey: opts.managerKey });
+  process.env.NOTARA_CONFIDENTIAL = "0";
+  t.after(() => Object.assign(process.env, switches));
+  await look();
+  Object.assign(process.env, switches);
+  assert.equal(w.checked.length, asked, "not without our key, and not while private payments are off");
+  // Sixty times in ten minutes. A failed answer counts too, or an outage would be asked about without end.
+  t.mock.timers.enable({ apis: ["Date"], now: Math.ceil(Date.now() / 600_000) * 600_000 + 1000 });
+  w.says = () => new Response("", { status: 500 });
+  await look();
+  assert.equal(w.checked.length, asked + 1);
+  for (let n = 1; n < 60; n++) await countUse("check", before.id, Date.now());
+  w.arrives("0x" + "c7".repeat(32));
+  await look();
+  assert.deepEqual([w.checked.length, (await w.invoice()).state], [asked + 1, "awaiting"]);
+  t.mock.timers.tick(600_000);
+  await look();
+  assert.equal((await w.invoice()).state, "settled");
 });
 
 test("a deposit address the provider used before is refused", async (t) => {

@@ -14,6 +14,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateS
 function StateChip({ invoice: i }: { invoice: PrivateInvoice }) {
   const [tone, text, hint]: [Tone, string, string] =
     i.state === "settled" ? ["success", "Paid", "The payment arrived."]
+    : i.state === "review" ? ["danger", "Needs a look", "A payment doesn't match this invoice, so it isn't counted as paid."]
     : i.state !== "unpaid" ? ["warning", "In progress", "A payment was started and isn't finished."]
     : Date.parse(i.terms.expires) <= Date.now() ? ["neutral", "Expired", "It can't be paid any more."]
     : ["neutral", "Not paid", "No payment has been started."];
@@ -66,6 +67,12 @@ export function PrivateInvoices({ account, onSignedOut }: { account: string; onS
   const load = useCallback(async () => setList((await api.privateInvoices(account)).invoices), [account]);
   useEffect(() => void run(load), [run, load]);
   const close = useCallback(() => setOpen(null), []);
+  /** Reading the list makes the server look at payments in progress. */
+  const check = async () => {
+    setBusy(true);
+    await run(load);
+    setBusy(false);
+  };
 
   const set = (k: keyof typeof BLANK) => (e: { target: EventTarget }) => {
     const { value } = e.target as HTMLInputElement; // read now: React may run the update later
@@ -122,7 +129,10 @@ export function PrivateInvoices({ account, onSignedOut }: { account: string; onS
       </Card>
 
       <Card className="mt-5 max-w-[560px]">
-        <h2 className="text-[17px] font-bold tracking-[-0.02em]">Your private invoices</h2>
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="text-[17px] font-bold tracking-[-0.02em]">Your private invoices</h2>
+          {list?.some((i) => !["unpaid", "settled", "review"].includes(i.state)) && <Button size="sm" variant="secondary" busy={busy} onClick={check}>Check payments</Button>}
+        </div>
         {!list ? (
           error ? <Button size="sm" variant="secondary" className="mt-3" onClick={() => run(load)}>Try again</Button> : <Shimmer className="mt-3 h-11 w-full rounded-xl" />
         ) : list.length === 0 ? (

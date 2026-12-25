@@ -20,7 +20,7 @@ const Warnings = ({ list }: { list: string[] }) =>
   );
 
 export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: PrivateInvoice; onChanged: () => Promise<void>; onSignedOut: () => void }) {
-  const { id, state, terms: { payer } } = invoice;
+  const { id, state, terms: { payer, amount } } = invoice;
   const [price, setPrice] = useState<PrivatePrice | null>(null);
   const [pay, setPay] = useState<PrivatePayment | null>(null);
   /** It was opened earlier, so it may be paid already. */
@@ -79,17 +79,27 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
     return () => clearTimeout(timer);
   }, [pay]);
 
-  if (state === "settled") return null;
+  // Once money may be on its way, look again by itself for ten minutes. The server asks NEAR Intents each time.
+  const moving = state !== "settled" && state !== "review" && (!!sent || (state !== "unpaid" && state !== "awaiting"));
+  useEffect(() => {
+    if (!moving) return;
+    let left = 40;
+    const timer = setInterval(() => (left-- > 0 ? void onChanged() : clearInterval(timer)), 15_000);
+    return () => clearInterval(timer);
+  }, [moving, onChanged]);
+
+  if (state === "settled") return <Notice tone="success" title="This invoice is paid">{usdc(amount)} arrived in the business's private balance. There's nothing left to do.</Notice>;
+  if (state === "review") return <Notice tone="danger" title="This payment needs a person to look at it">Something about it doesn't match the invoice, so Notara won't call it paid. Don't send another one. Contact the business and keep your wallet's record of the payment.</Notice>;
   if (sent?.hash) {
     return (
       <Notice tone="success" title="Your wallet sent the payment">
-        Don't send it again. Notara can't confirm it by itself yet, so this invoice stays "In progress" for now.{" "}
+        Don't send it again. This page checks every few seconds and shows "Paid" once the payment is confirmed. That can take a few minutes. You can also close it and come back.{" "}
         <a href={`https://bscscan.com/tx/${sent.hash}`} target="_blank" rel="noopener noreferrer" className={link}>See it on BscScan</a>
       </Notice>
     );
   }
   if (sent) return <Notice tone="danger" title="Check your wallet first">Your wallet didn't say whether it sent the payment. Look at its activity. If the payment is there, don't send it again. If it isn't, reload this page.</Notice>;
-  if (state !== "unpaid" && state !== "awaiting") return <Notice tone="warning" title="A payment was already started">NEAR Intents has seen a payment for this invoice, so don't send another one. Notara can't show the final result yet.</Notice>;
+  if (state !== "unpaid" && state !== "awaiting") return <Notice tone="warning" title="A payment was already started">Don't send another one. This page checks every few seconds and shows "Paid" once the payment is confirmed. If that takes more than an hour, contact the business.</Notice>;
 
   const problem = error && (error.code === "paused"
     ? <Notice tone="warning" title="Paying isn't available right now">You can read this invoice, but don't send money for it to any address.</Notice>

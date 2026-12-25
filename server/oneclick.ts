@@ -142,15 +142,15 @@ export async function liveQuote(input: DryRoute, opts: CallOptions & { managerKe
 }
 
 /**
- * The provider's own word for where the payment to this address stands. What it means is decided in the core. Nothing
- * else in the reply is used, and a reply about another address is no answer.
+ * What the provider says about the payment to this address. What it means is decided in the core. A reply about another
+ * address is no answer.
  */
-export async function paymentStatus(depositAddress: string, opts: CallOptions): Promise<string | undefined> {
+export async function paymentStatus(depositAddress: string, opts: CallOptions): Promise<Partial<GetExecutionStatusResponse>> {
   need(opts.partnerKey, "unauthorized");
   const reply = (await call(`/status?${new URLSearchParams({ depositAddress })}`, {}, opts)) as Partial<GetExecutionStatusResponse> | null;
   const about = reply?.quoteResponse?.quote?.depositAddress;
   need(typeof about === "string" && about.toLowerCase() === depositAddress.toLowerCase(), "malformed");
-  return reply!.status;
+  return reply!;
 }
 
 async function ask(input: DryRoute, dry: boolean, opts: CallOptions & { bound?: Bound }) {

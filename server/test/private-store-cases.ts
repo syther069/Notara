@@ -143,8 +143,50 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     await s.expire(T + 48 * HOUR);
     assert.equal(await s.readInvoice(quiet.inv, { merchant }), undefined);
     assert.equal(await s.readAttempt(quiet.id, T), undefined);
-    assert.equal(await s.readInvoice(done.inv, { merchant }), undefined);
+    assert.equal((await s.readInvoice(done.inv, { merchant }))?.state, "settled", "a paid one stays longer");
     assert.equal((await s.readInvoice(doubt.inv, { merchant }))?.state, "review");
+  });
+
+  await t.test("a paid invoice is kept for one year after it was paid, and later news doesn't move that date", async () => {
+    const year = 365 * 24 * HOUR;
+    const inv = await invoice({ deleteAt: T + HOUR });
+    const id = (await attempt(inv))!;
+    assert.equal(await s.saveStanding(id, 0, { ...waiting, state: "processing", depositSeen: true }, T), "saved");
+    assert.equal((await raw(`select paid_at from private_attempts where id = '${id}'`))[0].paid_at, null, "not paid yet");
+    assert.equal(await s.saveStanding(id, 1, paid("0xtx-year"), T + HOUR), "saved");
+    assert.equal(await s.saveStanding(id, 2, { ...paid("0xtx-year"), lastAt: T + 9 * HOUR }, T + 9 * HOUR), "saved");
+    await s.expire(T + HOUR + year - 1);
+    assert.equal((await s.readInvoice(inv, { merchant }))?.state, "settled");
+    await s.expire(T + HOUR + year);
+    assert.equal(await s.readInvoice(inv, { merchant }), undefined);
+    const long = await invoice({ deleteAt: T + 2 * year });
+    assert.equal(await s.saveStanding((await attempt(long))!, 0, paid("0xtx-long"), T), "saved");
+    await s.expire(T + year + HOUR);
+    assert.equal((await s.readInvoice(long, { merchant }))?.state, "settled", "never earlier than an unpaid one");
+  });
+
+  await t.test("payments in progress are found by invoice, by merchant or all together, while they can still be checked", async () => {
+    const mine = { merchant: "pending.near" };
+    const states = ["awaiting", "incomplete", "processing", "unclear", "review", "refunded", "failed"] as const;
+    const made: Record<string, { inv: string; id: string }> = {};
+    for (const state of states) {
+      const inv = await invoice(mine);
+      const id = (await attempt(inv))!;
+      if (state !== "awaiting") assert.equal(await s.saveStanding(id, 0, { ...waiting, state, depositSeen: true }), "saved");
+      made[state] = { inv, id };
+    }
+    const done = await invoice(mine);
+    assert.equal(await s.saveStanding((await attempt(done))!, 0, paid("0xtx-pending")), "saved");
+    const ids = async (which: object, now = T) => (await s.pendingAttempts(now, which)).map((a: any) => a.id).sort();
+    const open = [made.awaiting, made.incomplete, made.processing, made.unclear].map((m) => m.id).sort();
+    assert.deepEqual(await ids(mine), open);
+    assert.deepEqual(await ids({ merchant: "other.near" }), []);
+    assert.deepEqual(await ids({ invoice: made.processing.inv }), [made.processing.id]);
+    for (const { inv } of [made.review, made.refunded, { inv: done }]) assert.deepEqual(await ids({ invoice: inv }), []);
+    const all = await ids({});
+    assert.ok(open.every((id) => all.includes(id)));
+    assert.deepEqual((await s.pendingAttempts(T, mine))[0].quote, { amountIn: "CANARY-quote" });
+    assert.deepEqual(await ids(mine, T + 24 * HOUR), [], "not after the provider's data is due");
   });
 
   await t.test("requests are counted for ten minutes, per action and caller, without naming anyone", async () => {
@@ -208,5 +250,16 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     }
     process.env.NOTARA_DATA_KEY = KEY;
     assert.ok(await s.readInvoice(id, { merchant }));
+  });
+
+  await t.test("a database made before paid dates were kept gets them on first use, and loses nothing", async () => {
+    const id = await invoice();
+    const at = (await attempt(id))!;
+    await raw("alter table private_attempts drop column paid_at");
+    // A second copy of the file stands in for the next start of the server.
+    const next: typeof s = await import(`../private-store.ts?${"next"}`);
+    assert.equal((await next.readInvoice(id, { merchant }))?.state, "awaiting");
+    assert.equal(await next.saveStanding(at, 0, paid("0xtx-old"), T), "saved");
+    assert.equal((await raw(`select paid_at from private_attempts where id = '${at}'`))[0].paid_at, new Date(T).toISOString());
   });
 }

@@ -7,10 +7,11 @@ import { check } from "../passport/src/check.ts";
 import { loadPolicy } from "../passport/src/config.ts";
 import { confidentialAccess } from "./confidential.ts";
 import { decide } from "./core.ts";
-import { dryQuote, liveQuote, NEAR_USDC, OneClickError, paymentStatus, type Bound, type CallOptions, type DryRoute, type Instructions } from "./oneclick.ts";
+import { dryQuote, liveQuote, NEAR_USDC, OneClickError, type Bound, type CallOptions, type DryRoute, type Instructions } from "./oneclick.ts";
 import { signedTermsKey, type PrivateTerms } from "./private-invoice.ts";
 import { fromChain, mainnet } from "./private-session.ts";
-import { currentAttempt, openAttempt, PROVIDER_DATA_MS, readAttempt, saveStanding, testedKey, type Attempt, type PrivateInvoice, type Standing } from "./private-store.ts";
+import { checkMoney } from "./private-settle.ts";
+import { currentAttempt, openAttempt, PROVIDER_DATA_MS, testedKey, type PrivateInvoice } from "./private-store.ts";
 
 const QUOTE_MS = 30 * 60_000;
 
@@ -72,30 +73,12 @@ async function savedInstructions(i: PrivateInvoice, payer: string, opts?: Option
   if (!saved) return undefined;
   const quote = saved.quote as { pay: Instructions; warnings: string[] } | null;
   if (opts) needPayments();
-  const standing = opts && quote ? await checkMoney(saved, quote.pay.attempt, opts) : saved.standing;
+  const standing = opts && quote ? await checkMoney(saved, opts) : saved.standing;
   const answer = decide({ op: "resume", now: Date.now(), payer, attempt: quote?.pay.attempt ?? null, standing });
   if (!answer.ok) throw new QuoteError(answer.code);
   needPayments();
   const { pay: { transaction, amountIn, minAmountIn, refundFee, payBy, attempt }, warnings } = quote!;
   return { transaction, depositAddress: attempt.depositAddress, amountIn, minAmountIn, amountOut: attempt.amountOut, refundFee, payBy: new Date(payBy).toISOString(), warnings };
-}
-
-/**
- * Asks the provider whether money arrived, and saves what the core makes of it. Without a clear answer it saves nothing
- * and throws. Only the status word goes in, so the core can lock the invoice here but never call it paid.
- */
-async function checkMoney(saved: Attempt, attempt: Instructions["attempt"], opts: Options): Promise<Standing> {
-  const at = Date.now();
-  const status = await paymentStatus(attempt.depositAddress, opts);
-  // Another check may save first. Then this answer is judged again on top of that one, so neither gets lost.
-  for (let tries = 0, now: Attempt | undefined = saved; now && tries < 5; tries++) {
-    const answer = decide({ op: "settle", now: Date.now(), attempt, standing: now.standing, evidence: { at, status } });
-    const next = answer.ok ? (answer.result as { standing: Standing; reason: string }) : undefined;
-    if (!next || next.reason === "noAnswer") throw new OneClickError("malformed");
-    if ((await saveStanding(now.id, now.version, next.standing)) === "saved") return next.standing;
-    now = await readAttempt(now.id);
-  }
-  throw new OneClickError("unavailable");
 }
 
 /** Whether this client may pay this invoice now, and by which route. */

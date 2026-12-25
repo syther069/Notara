@@ -6,6 +6,7 @@
 //! data on purpose: a receipt view, the units of an amount the merchant typed, the route to pay an invoice by and the
 //! deposit instructions of a real quote.
 
+mod evidence;
 mod invoice;
 mod limit;
 mod payable;
@@ -111,6 +112,7 @@ enum Request {
     WithdrawalInput(withdrawal::Input),
     WithdrawalIntent(withdrawal::IntentCheck),
     Settle(settlement::Step),
+    Reconcile(evidence::Report),
     Receipt(receipt::View),
 }
 
@@ -132,6 +134,7 @@ fn answer(request: &str) -> Result<Value, Refusal> {
         Request::WithdrawalInput(r) => r.check().map(|units| json!(units.to_string())),
         Request::WithdrawalIntent(r) => r.check().map(|()| Value::Null),
         Request::Settle(r) => r.next().map(|d| json!(d)),
+        Request::Reconcile(r) => r.next().map(|d| json!(d)),
         Request::Receipt(r) => r.fields().map(|f| json!(f)),
     }
 }

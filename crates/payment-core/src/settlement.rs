@@ -68,44 +68,44 @@ pub struct Standing {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Deposit {
-    tx: String,
-    sender: String,
-    at: u64,
+pub(crate) struct Deposit {
+    pub tx: String,
+    pub sender: String,
+    pub at: u64,
 }
 
 /// What the provider and the chain say. A field nobody could read stays empty, and empty never counts as a match.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
-struct Details {
-    deposit_address: Option<String>,
-    deposit_memo: Option<String>,
-    origin_asset: Option<String>,
-    destination_asset: Option<String>,
-    recipient: Option<String>,
-    recipient_type: Option<String>,
-    confidentiality: Option<String>,
-    amount_out: Option<String>,
-    deposits: Option<Vec<Deposit>>,
+pub(crate) struct Details {
+    pub deposit_address: Option<String>,
+    pub deposit_memo: Option<String>,
+    pub origin_asset: Option<String>,
+    pub destination_asset: Option<String>,
+    pub recipient: Option<String>,
+    pub recipient_type: Option<String>,
+    pub confidentiality: Option<String>,
+    pub amount_out: Option<String>,
+    pub deposits: Option<Vec<Deposit>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Evidence {
-    at: u64,
+pub(crate) struct Evidence {
+    pub at: u64,
     /// The provider's own word. An unknown one, or "UNAVAILABLE" for no answer, proves nothing.
-    status: String,
+    pub status: String,
     #[serde(default)]
-    details: Details,
+    pub details: Details,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
-    now: u64,
-    attempt: Attempt,
-    standing: Standing,
-    evidence: Evidence,
+    pub(crate) now: u64,
+    pub(crate) attempt: Attempt,
+    pub(crate) standing: Standing,
+    pub(crate) evidence: Evidence,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -145,9 +145,13 @@ impl Attempt {
 
     /// Compares every field that is present. Returns whether all of them were.
     fn matches(&self, d: &Details) -> Result<bool, Reason> {
-        let mut complete = true;
+        let mut complete = match &d.deposit_address {
+            Some(got) if !got.eq_ignore_ascii_case(&self.deposit_address) => {
+                return Err(Reason::EvidenceMismatch)
+            }
+            got => got.is_some(),
+        };
         for (got, want) in [
-            (&d.deposit_address, self.deposit_address.as_str()),
             (&d.origin_asset, Asset::BscUsdt.id()),
             (&d.destination_asset, Asset::NearUsdc.id()),
             (&d.recipient, self.merchant.as_str()),

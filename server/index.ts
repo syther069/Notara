@@ -33,6 +33,7 @@ import { privateClients } from "./private-client.ts";
 import { createPrivateInvoice, privateInvoiceView, privateTerms, privateTermsMessage, TermsError } from "./private-invoice.ts";
 import { privateSessions, SessionError } from "./private-session.ts";
 import { payPrivateInvoice, quotePrivateInvoice, QuoteError } from "./private-quote.ts";
+import { reconcile } from "./private-settle.ts";
 import { countUse, expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady } from "./private-store.ts";
 import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
@@ -568,10 +569,14 @@ async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: 
       // Nothing else from the request goes in.
       return send(res, 200, await (paying ? payPrivateInvoice : quotePrivateInvoice)(found, address, { partnerKey: process.env.ONECLICK_JWT }));
     }
-    return send(res, 200, privateInvoiceView(found));
+    await reconcile({ invoice: found.id }, { partnerKey: process.env.ONECLICK_JWT });
+    return send(res, 200, privateInvoiceView((await readPrivateInvoice(found.id, { payer: address })) ?? found));
   }
   const merchant = await sessions.signedIn(cookieOf(req, SESSION_COOKIE), b.account);
-  if (step === "/list") return send(res, 200, { invoices: (await listPrivateInvoices({ merchant })).map(privateInvoiceView) });
+  if (step === "/list") {
+    await reconcile({ merchant }, { partnerKey: process.env.ONECLICK_JWT });
+    return send(res, 200, { invoices: (await listPrivateInvoices({ merchant })).map(privateInvoiceView) });
+  }
   if (step === "/terms" || step === "/create") {
     const terms = privateTerms({ payer: b.payer, amount: b.amount, description: b.description, dueDate: b.dueDate, expires: b.expires }, merchant);
     if (step === "/terms") return send(res, 200, { message: privateTermsMessage(terms), expires: terms.expires });
@@ -579,7 +584,8 @@ async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: 
   }
   const found = step === "/read" && typeof b.id === "string" ? await readPrivateInvoice(b.id, { merchant }) : undefined;
   if (!found) throw new HttpError(404, "Not found");
-  return send(res, 200, privateInvoiceView(found));
+  await reconcile({ invoice: found.id }, { partnerKey: process.env.ONECLICK_JWT });
+  return send(res, 200, privateInvoiceView((await readPrivateInvoice(found.id, { merchant })) ?? found));
 }
 
 /** A client signs in with the BNB Smart Chain wallet their invoice names. The wrong wallet looks like a wrong link. */
@@ -659,6 +665,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   // Outside the switch below: data must still be deleted on time when private payments are off.
   if (m === "GET" && path === "/api/jobs/expire") {
     if (!fromScheduler(req) || !storeReady()) throw new HttpError(404, "Not found");
+    // First, because deleting the provider's data ends our chance to check a payment.
+    await reconcile({}, { partnerKey: process.env.ONECLICK_JWT });
     await expire();
     return send(res, 200, { ok: true });
   }
