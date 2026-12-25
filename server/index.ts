@@ -665,7 +665,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   // Outside the switch below: data must still be deleted on time when private payments are off.
   if (m === "GET" && path === "/api/jobs/expire") {
     if (!fromScheduler(req) || !storeReady()) throw new HttpError(404, "Not found");
-    // First, because deleting the provider's data ends our chance to check a payment.
+    // Finds payments whose page nobody opens again.
     await reconcile({}, { partnerKey: process.env.ONECLICK_JWT });
     await expire();
     return send(res, 200, { ok: true });

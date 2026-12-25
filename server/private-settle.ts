@@ -58,7 +58,7 @@ export async function checkMoney(saved: Attempt, opts: CallOptions): Promise<Sta
  * shortcut: ten per call, the longest unchecked first. Go through all of them once more than ten are open at a time.
  */
 export async function reconcile(which: { invoice?: string; merchant?: string }, opts: CallOptions): Promise<void> {
-  if (!confidentialAccess("reconcile") || !opts.partnerKey) return;
+  if (!confidentialAccess("reconcile")) return;
   try {
     const now = Date.now();
     const due = (await pendingAttempts(now, which)).sort((a, b) => a.standing.lastAt - b.standing.lastAt).slice(0, 10);

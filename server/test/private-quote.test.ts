@@ -446,6 +446,7 @@ test("looking at a payment never fails the page, and asks no more than it may", 
   await w.pay();
   const [before] = await w.attempts();
   const look = (o: object = opts) => reconcile({ invoice: w.id }, o);
+  const log = t.mock.method(console, "error", () => {});
   for (const says of [() => { throw new TypeError("CANARY"); }, () => new Response("CANARY", { status: 500 }), () => ({}), () => Response.json(null)]) {
     w.says = says;
     await look();
@@ -467,9 +468,17 @@ test("looking at a payment never fails the page, and asks no more than it may", 
   w.arrives("0x" + "c7".repeat(32));
   await look();
   assert.deepEqual([w.checked.length, (await w.invoice()).state], [asked + 1, "awaiting"]);
+  assert.equal(await countUse("check", "everyone", Date.now()), 2, "a payment over its own limit doesn't use up everyone's");
   t.mock.timers.tick(600_000);
   await look();
   assert.equal((await w.invoice()).state, "settled");
+  // Even storage that can't be read only gets a line in the log, without details.
+  const broken = await world(t);
+  await broken.pay();
+  await rows("update private_attempts set quote = 'CANARY' where invoice_id = $1", [broken.id]);
+  assert.equal(log.mock.callCount(), 0, "a look without an answer is nothing special, and doesn't stop the others");
+  await reconcile({ invoice: broken.id }, opts);
+  assert.deepEqual(log.mock.calls.map((c) => c.arguments), [["Checking private payments failed:", "Error"]]);
 });
 
 test("a deposit address the provider used before is refused", async (t) => {
