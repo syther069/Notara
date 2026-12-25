@@ -252,6 +252,19 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     assert.ok(await s.readInvoice(id, { merchant }));
   });
 
+  await t.test("tables in another file are made on first use, after the ones they refer to", async () => {
+    const next: typeof s = await import(`../private-store.ts?${"more"}`);
+    const sql = next.moreTables(["create table if not exists probe (id text primary key, invoice_id text not null references private_invoices (id) on delete cascade)"]);
+    const id = await invoice();
+    await Promise.all([sql("insert into probe (id, invoice_id) values ($1, $2)", ["a", id]), sql("select 1 as ok")]);
+    assert.deepEqual((await sql("select invoice_id from probe")).map((r) => r.invoice_id), [id]);
+    const key = process.env.NOTARA_DATA_KEY;
+    delete process.env.NOTARA_DATA_KEY;
+    await assert.rejects(sql("select 1 as ok"), { message: "Private storage isn't set up" });
+    process.env.NOTARA_DATA_KEY = key;
+    await raw("drop table probe");
+  });
+
   await t.test("a database made before paid dates were kept gets them on first use, and loses nothing", async () => {
     const id = await invoice();
     const at = (await attempt(id))!;

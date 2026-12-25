@@ -26,7 +26,7 @@ import type { Network } from "../passport/src/types.ts";
 import { accountFromKey, hasKey } from "../agent/src/keys.ts";
 import { llmConfigured } from "../agent/src/agent.ts";
 import { LOCAL_ONLY, refuseReason, runOnce } from "./guard.ts";
-import { confidentialAccess } from "./confidential.ts";
+import { confidentialAccess, PrivateError, type PrivateAsk } from "./confidential.ts";
 import { decide } from "./core.ts";
 import { OneClickError } from "./oneclick.ts";
 import { privateClients } from "./private-client.ts";
@@ -34,6 +34,8 @@ import { createPrivateInvoice, privateInvoiceView, privateTerms, privateTermsMes
 import { privateSessions, SessionError } from "./private-session.ts";
 import { payPrivateInvoice, quotePrivateInvoice, QuoteError } from "./private-quote.ts";
 import { reconcile } from "./private-settle.ts";
+import { expireReceipts, privateReceipts } from "./private-receipt.ts";
+import { expireWithdrawals, privateWithdrawals } from "./private-withdrawal.ts";
 import { countUse, expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady } from "./private-store.ts";
 import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
@@ -540,10 +542,14 @@ async function confidential(req: IncomingMessage, res: ServerResponse, path: str
     if (path.startsWith("/session")) return await privateSession(req, res, path.slice("/session".length), b);
     if (path.startsWith("/client")) return await privateClient(req, res, path.slice("/client".length), b);
     if (path.startsWith("/invoices/")) return await privateInvoices(req, res, path.slice("/invoices".length), b);
+    for (const [group, answer] of [["/receipts", privateReceipts], ["/withdrawals", privateWithdrawals]] as const) {
+      const found = path.startsWith(`${group}/`) && (await answer(path.slice(group.length), b, privateAsk(req, res, b)));
+      if (found) return send(res, 200, found);
+    }
   } catch (e: any) {
     if (e instanceof HttpError) throw e;
     // The cookie stays: another tab may have replaced it by now, and an ended id opens nothing.
-    if (e instanceof SessionError) return send(res, e.status, { error: e.message, code: e.code });
+    if (e instanceof SessionError || e instanceof PrivateError) return send(res, e.status, { error: e.message, code: e.code });
     if (e instanceof TermsError) return send(res, 400, { error: e.message });
     if (e instanceof QuoteError) return send(res, e.code === "paused" ? 503 : 409, { error: e.message, code: e.code });
     if (e instanceof WithdrawalError) return send(res, 400, { error: e.message, code: e.code });
@@ -553,6 +559,19 @@ async function confidential(req: IncomingMessage, res: ServerResponse, path: str
     return send(res, 500, { error: "Something went wrong with your private payments. Try again in a minute." });
   }
   throw new HttpError(404, "Not found");
+}
+
+function privateAsk(req: IncomingMessage, res: ServerResponse, b: any): PrivateAsk {
+  return {
+    merchant: () => sessions.signedIn(cookieOf(req, SESSION_COOKIE), b.account),
+    client: () => clients.signedIn(cookieOf(req, CLIENT_COOKIE), b.address),
+    balance: () => sessions.balance(cookieOf(req, SESSION_COOKIE), b.account),
+    limit: (action, account) => limit(req, action, account),
+    cookie: (name) => cookieOf(req, name),
+    setCookie: (name, value, maxAge) => void setCookie(req, res, name, value, maxAge),
+    origin: `${isLocal(req) ? "http" : "https"}://${req.headers.host}`,
+    partnerKey: process.env.ONECLICK_JWT,
+  };
 }
 
 /** Ids travel in the request body, so they stay out of addresses and access logs. */
@@ -668,6 +687,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     // Finds payments whose page nobody opens again.
     await reconcile({}, { partnerKey: process.env.ONECLICK_JWT });
     await expire();
+    await expireReceipts();
+    await expireWithdrawals({ partnerKey: process.env.ONECLICK_JWT });
     return send(res, 200, { ok: true });
   }
 

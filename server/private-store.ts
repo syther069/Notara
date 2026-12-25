@@ -105,6 +105,16 @@ async function sql(text: string, params: unknown[] = []) {
 const newId = (prefix: string) => prefix + randomBytes(32).toString("base64url");
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/** Runs SQL for private tables that live in another file. Their `schema` runs on first use, after the tables above. */
+export function moreTables(schema: string[]) {
+  let made: Promise<unknown> | undefined;
+  return async (text: string, params: unknown[] = []) => {
+    await (made ??= (async () => { await sql("select 1 as ok"); for (const s of schema) await rows(s); })().catch((e) => { made = undefined; throw e; }));
+    return sql(text, params);
+  };
+}
+export { iso, newId, open, ref, seal };
+
 /**
  * Saves an invoice and returns its id. The caller has checked the merchant's signature. The id comes from that
  * signature's nonce, so sending the same signature again finds the same invoice instead of making another.

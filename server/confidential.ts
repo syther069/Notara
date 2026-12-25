@@ -22,3 +22,27 @@ export function confidentialAccess(action: Action, env: NodeJS.ProcessEnv = proc
       return false;
   }
 }
+
+/** An answer other than 200. The message is shown to people, so it never holds private data. */
+export class PrivateError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+/** What a group of private routes may use of the request. Everything else about it stays in index.ts. */
+export interface PrivateAsk {
+  /** The signed-in merchant. Fails with 401 for anyone else. */
+  merchant(): Promise<string>;
+  /** The signed-in client and the one invoice they signed in for. Fails with 401 for anyone else. */
+  client(): Promise<{ address: string; invoice: string }>;
+  /** The signed-in merchant's private USDC. */
+  balance(): Promise<{ account: string; available: string }>;
+  /** Counts this request, and fails with 429 when there were too many. */
+  limit(action: "signIn" | "quote" | "withdrawalPreview", account?: string): Promise<void>;
+  cookie(name: string): string | undefined;
+  setCookie(name: string, value: string, maxAge: number): void;
+  /** Such as "https://notara.example". */
+  origin: string;
+  partnerKey: string | undefined;
+}

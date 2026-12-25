@@ -202,7 +202,8 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-const post = <T>(path: string, body: unknown) => req<T>(path, { method: "POST", body: JSON.stringify(body) });
+/** For private routes that have their own file next to this one. */
+export const post = <T>(path: string, body: unknown) => req<T>(path, { method: "POST", body: JSON.stringify(body) });
 
 export const api = {
   /** A merchant's private NEAR Intents session. The session itself is an HttpOnly cookie this code never sees. */
