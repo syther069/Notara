@@ -19,6 +19,12 @@ export function PaymentLinks() {
     <>
       <Lead>A Notara payment link names who gets paid, how much, and what for. The merchant's NEAR wallet signs those exact words, so a customer can check the link really came from that account.</Lead>
 
+      <Callout kind="note" title="An ordinary link is public">
+        <p>
+          Anyone who has the link can read it, and the payment shows in the merchant's public account. For an invoice only one client can open, see <A href="/docs/private-payments">Private payments</A>.
+        </p>
+      </Callout>
+
       <H2>What gets signed</H2>
       <P>
         When you press <strong>Create payment link</strong>, your wallet signs this text with NEP-413, NEAR's standard for signing a message without sending a transaction. It costs nothing and moves no money.
@@ -123,6 +129,11 @@ export function MainnetProof() {
       <Callout kind="success" title="Checked on-chain on 11 November 2026">
         <p>Each transaction below was looked up on its chain and matches what this page says. You can confirm it yourself without spending anything.</p>
       </Callout>
+      <Callout kind="limit" title="This shows public settlement only">
+        <p>
+          It was an ordinary link that paid a public NEAR account, before private payments were built. It says nothing about them. What is proven there is on <A href="/docs/private-payments#what-is-proven">Private payments</A>.
+        </p>
+      </Callout>
 
       <H2>The payment link</H2>
       <Facts
@@ -211,7 +222,7 @@ export function WebsiteProof() {
 export function InvoicesCsv() {
   return (
     <>
-      <Lead>Every link has a status, and both exports give an accountant one row per payment, with exact amounts and a link to check each payment on chain.</Lead>
+      <Lead>Every link has a status, and both exports give an accountant one row per payment, with exact amounts and a link to check each payment on chain. Private invoices are kept apart and are in neither export.</Lead>
 
       <H2>Link statuses</H2>
       <Table
@@ -366,7 +377,7 @@ export function Bookkeeping() {
         </li>
       </UL>
       <Callout kind="note" title="This is a prototype">
-        <p>Notara is a hackathon prototype and has not been audited. Check figures against the business's own account before relying on them.</p>
+        <p>Notara is a prototype and has not been audited. Check figures against the business's own account before relying on them.</p>
       </Callout>
     </>
   );

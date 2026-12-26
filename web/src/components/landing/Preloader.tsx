@@ -4,10 +4,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { NotaraMark } from "@/components/Layout";
-import { Link2, ShieldCheck, Wallet } from "@/components/icons";
+import { Coins, Lock, Wallet } from "@/components/icons";
 
 const COOKIE = "notara_intro";
-const LINES = ["Payment links signed by your wallet.", "Counterparties checked across 6 live signals.", "Enforced on-chain by your NEAR vault."];
+const LINES = ["Private invoices for one client.", "Paid from BNB Smart Chain.", "Credited to your private balance."];
 const COLS = 12;
 const ROWS = 12;
 let played = false;
@@ -98,7 +98,7 @@ export function Preloader({ onDone }: { onDone?: () => void }) {
 
   if (phase === "off") return null;
   const leaving = phase === "leave";
-  const Glyph = [null, Link2, Wallet, ShieldCheck][glyph];
+  const Glyph = [null, Lock, Wallet, Coins][glyph];
 
   return (
     <div role="status" aria-label="Notara is loading. Press any key to skip." className="nt fixed inset-0 z-[200] font-sans text-foreground" style={{ pointerEvents: leaving ? "none" : "auto" }}>
@@ -119,7 +119,7 @@ export function Preloader({ onDone }: { onDone?: () => void }) {
           <span className="inline-flex items-center gap-2">
             <span className="size-2 rounded-full bg-highlight" /> Notara · Built on NEAR
           </span>
-          <span className="font-mono text-[12px]">testnet &amp; mainnet read</span>
+          <span className="font-mono text-[12px]">Prototype, not audited</span>
         </div>
 
         <motion.div className="relative size-16 text-highlight" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} aria-hidden>
@@ -139,7 +139,7 @@ export function Preloader({ onDone }: { onDone?: () => void }) {
       </motion.div>
 
       <motion.div className="pointer-events-none absolute inset-x-6 bottom-6 flex items-center justify-between text-[13px] font-semibold text-muted sm:inset-x-10 sm:bottom-8" animate={{ opacity: leaving ? 0 : 1 }} transition={{ duration: 0.2 }} aria-hidden>
-        <span className="hidden sm:inline">6 live signals · On-chain vault</span>
+        <span className="hidden sm:inline">Confidential payments</span>
         <span className="mx-auto text-foreground sm:mx-0">
           Loading
           {[0, 1, 2].map((i) => (

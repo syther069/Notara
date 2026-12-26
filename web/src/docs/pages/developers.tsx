@@ -5,12 +5,14 @@ const BASE = "https://notara-sable.vercel.app";
 export function Architecture() {
   return (
     <>
-      <Lead>Notara is two NEAR contracts, a TypeScript service that checks accounts and signs verdicts, an agent wrapper, a backend for links and sends, and the website.</Lead>
+      <Lead>Notara is a website and a backend, one Rust module with the rules for private payments, a service that checks accounts and signs verdicts, an agent wrapper and two NEAR contracts.</Lead>
 
       <H2>Components</H2>
       <Table
         head={["Component", "Where", "What it does"]}
         rows={[
+          ["Payment rules", <C key="p">crates/payment-core</C>, "Decides about money in private payments: the route, amounts, limits, the text to sign and when an invoice is paid. Also who sees which receipt field. Rust, run by the server as WebAssembly. No network, no clock and no storage."],
+          ["Private payments", <C key="s">server/private-*.ts</C>, "Gathers facts for those rules, talks to NEAR Intents, and keeps encrypted records apart from ordinary links. Off unless it is switched on."],
           ["Vault contract", <C key="1">contracts/vault</C>, "Holds an agent's money. Pays only with a valid signed verdict, inside per-payment and daily caps. Parks WARN payments for the owner. Rust, near-sdk 5.30."],
           ["Registry contract", <C key="2">contracts/registry</C>, "Shared reports about accounts: a bond, an evidence link and hash, verifier rulings and disputes. Rust."],
           ["Notara service", <C key="3">passport/src</C>, "Reads the six signals, applies the policy, hashes the report and signs the verdict with ed25519. CLI and HTTP API."],
@@ -28,6 +30,8 @@ export function Architecture() {
           ["Owner key", "A human", "Approve or reject, set caps, pause, withdraw, hand over the vault", "Nothing outside the vault's own methods"],
           ["Vault full-access key", "Setup only", "Deploy or upgrade the vault", "Deleted by lock-vault for production"],
           ["Notara signer key", "The Notara service", "Sign verdicts", "Move money by itself"],
+          ["Storage key for private invoices", "The backend", "Read and write the private records", "Move money by itself. Losing it loses the private invoices"],
+          ["NEAR Intents partner key", "The backend", "Ask for prices, addresses and payment status", "Move money by itself"],
         ]}
       />
       <H3>Trust assumptions</H3>
@@ -35,6 +39,8 @@ export function Architecture() {
         <li>The Notara signer key isn't stolen. It's a local file when run locally and an environment variable on the public deploy; keeping it in a TEE is planned.</li>
         <li>A human holds the vault owner key, not the agent.</li>
         <li>FastNear and NEAR RPC return correct data. When they don't answer, the result is WARN.</li>
+        <li>For private payments, NEAR Intents delivers what it signed and reports it honestly. Notara also reads the client's deposit on BNB Smart Chain, but it can't see the private credit from outside.</li>
+        <li>A client who pays a private invoice relies on Notara's server for the right one-time address.</li>
       </UL>
 
       <H2>Data sources</H2>
@@ -45,7 +51,8 @@ export function Architecture() {
           ["FastNear Transactions API at tx.test.fastnear.com and tx.main.fastnear.com", "History, deploys, shared transactions", "Index gaps; scans are capped"],
           ["Notara registry contract (testnet)", "Reports", "Young, few reporters"],
           ["Notara vault contract (testnet)", "Payment history", "Only payments through this vault"],
-          ["NEAR Intents 1Click API", "Cross-chain quotes, deposit addresses and status", "Mainnet only"],
+          ["NEAR Intents 1Click API", "Cross-chain quotes, deposit addresses and status, and a merchant's private balance", "Mainnet only"],
+          ["A BNB Smart Chain RPC", "The client's deposit, after NEAR Intents reports a payment", "Public data only"],
         ]}
       />
     </>
@@ -208,6 +215,12 @@ export function Api() {
         <p>The vault's payments, newest first, each with its decision and report hash.</p>
       </Endpoint>
 
+      <H2>Private payments</H2>
+      {/* after-pilot */}
+      <P>
+        Everything under <C>/api/confidential</C> is for the site's own pages, and switched off on the public site, where it answers 404. An invoice's id is never accepted by the public endpoints above. See <A href="/docs/private-payments">Private payments</A>.
+      </P>
+
       <H2>Local only</H2>
       <P>
         These routes sign with the owner key or run the agent demo. They work when you run Notara yourself, and return 404 on the public site.
@@ -291,7 +304,7 @@ export function RunLocally() {
       <Lead>Run the website, the API and the contracts' tests on your own machine. Testnet setup is optional and costs about 7.5 testnet NEAR.</Lead>
       <Facts
         rows={[
-          ["Requires", "Node 20 or later. Rust with the wasm32-unknown-unknown target, only to rebuild the contracts."],
+          ["Requires", "Node 22.13 or later. Rust for the tests, which build the payment rules, and to rebuild the contracts. The website and API run without Rust."],
           ["Repository", <A key="r" href="https://github.com/syther069/Notara">github.com/syther069/Notara</A>],
         ]}
       />
@@ -304,12 +317,29 @@ npm run serve`}</Code>
       <P>
         Open <C>http://127.0.0.1:8787</C>. For live editing, run <C>npm run web:dev</C> while <C>npm run serve</C> is running, and open <C>http://localhost:5173</C>. By default the server listens on 127.0.0.1 only.
       </P>
+      <P>
+        The <A href="/private-demo">private payment simulation</A> works right away at <C>/private-demo</C>, with no key and no wallet.
+      </P>
+
+      <H2>Private payments on your machine</H2>
+      <P>They are off until you set these for the server. Without the first one, private payments answer "not found" and everything else keeps working.</P>
+      <Table
+        head={["Setting", "What it turns on"]}
+        rows={[
+          [<><C key="a">NOTARA_CONFIDENTIAL=1</C> and <C key="b">NOTARA_DATA_KEY</C></>, <>Sign-in, private balances and private invoices. The key is 32 random bytes in base64, from <C key="c">openssl rand -base64 32</C></>],
+          [<C key="d">NOTARA_PAUSE_DEPOSITS=0</C>, "Prices. They are practice quotes, with nothing to pay to"],
+          [<C key="e">NOTARA_REAL_PAYMENTS=1</C>, "Real one-time addresses, so real money can move. Leave it off"],
+        ]}
+      />
+      <P>
+        Prices also need a NEAR Intents partner key, and a merchant needs a real NEAR mainnet wallet. Build the rules first with <C>npm run build:core</C>.
+      </P>
 
       <H2>Tests</H2>
-      <Code title="No network, no keys" lang="bash">{`npm test
+      <Code title="No keys and no real payments" lang="bash">{`npm test
 cargo test`}</Code>
       <P>
-        <C>npm test</C> covers the policy table, the signing format, the wrapper, the backend guards, link signing, send-link keys and more. <C>cargo test</C> runs the contract unit tests for the vault and the registry.
+        <C>npm test</C> builds the payment rules, then covers private invoices, sign-in, prices, payment status, link signing, the policy table, the agent wrapper and more. <C>cargo test</C> runs the unit tests for the payment rules, the vault and the registry.
       </P>
 
       <H2>Check a real mainnet account</H2>

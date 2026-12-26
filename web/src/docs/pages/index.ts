@@ -7,6 +7,7 @@ import { Signals, Verdicts } from "./check";
 import { Api, Architecture, Contracts, RunLocally, VerdictFormat } from "./developers";
 import { Faq, Security } from "./trust";
 import { Hackathon } from "./hackathon";
+import { Privacy, PrivatePayments } from "./private";
 
 /** slug → page body. Every slug in nav.ts must be here. */
 export const PAGES: Record<string, ComponentType> = {
@@ -14,6 +15,8 @@ export const PAGES: Record<string, ComponentType> = {
   quickstart: Quickstart,
   networks: Networks,
   hackathon: Hackathon,
+  "private-payments": PrivatePayments,
+  privacy: Privacy,
   "payment-links": PaymentLinks,
   "any-chain": AnyChain,
   "mainnet-proof": MainnetProof,

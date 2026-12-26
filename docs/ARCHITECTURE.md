@@ -1,8 +1,57 @@
 # Architecture
 
-How Notara is put together: the contracts, the checking service, the agent, the backend and the website and how money and decisions flow between them. For a guided tour with every on-chain proof, see the [documentation site](https://notara-sable.vercel.app/docs).
+How Notara is put together, and how money and decisions flow through it. Private payments come first, then the older parts: ordinary links, the account check and the vault for AI agents. For a guided tour, see the [documentation site](https://notara-sable.vercel.app/docs).
 
-## Overview
+## Private payments
+
+<!-- after-pilot -->
+Built and tested with stand-ins, not proven with a real payment yet, and switched off on the public site.
+
+```
+ Agency (NEAR wallet)                                Client (BNB wallet)
+   │ signs the invoice, signs in                       │ signs in for one invoice, pays
+   ▼                                                   ▼
+┌──────────────── Website (web/): /private · /private-invoice#… ───────────────┐
+└───────────────┬───────────────────────────────────────────────┬──────────────┘
+                │ JSON over HTTPS, /api/confidential/*           │ one USDT transfer
+┌───────────────▼──────── Backend (server/private-*.ts) ───────┐ │
+│  gathers facts, stores encrypted records, shows the answer   │ │
+│   └─► crates/payment-core (Rust, as WebAssembly) decides     │ │
+└───────┬──────────────────────────────────┬───────────────────┘ │
+        │ prices, address, status, balance │ reads the deposit   │
+┌───────▼───────────────────┐   ┌──────────▼─────────────────────▼─────┐
+│ NEAR Intents (1Click API) │◄──│ BNB Smart Chain: USDT to a one-time  │
+│ swaps, and credits the    │   │ address. Public                      │
+│ agency's private balance  │   └──────────────────────────────────────┘
+└───────────────────────────┘
+```
+
+**The central idea:** TypeScript gathers facts, and one Rust module decides about money. It has no network, no clock and no storage, so every rule can be tested with fixed cases. The same cases run in Rust, in WebAssembly and in the packaged server. Without a working build of it, everything private is off and ordinary links keep working.
+
+| Step | What happens | Rule in Rust |
+|---|---|---|
+| Invoice | The agency's NEAR wallet signs client, amount, purpose, due date, expiry and network (NEP-413). It is stored encrypted, and its id is made from the signature's nonce | `invoice.rs` |
+| Opening it | The client signs a standard sign-in text (EIP-4361) for this one invoice. Any other wallet gets "not found", as for an unknown invoice. The id sits after `#` in the link, so browsers don't send it | none, a signature check in `private-client.ts` |
+| Price | Only for the signed-in client of that invoice, after an account check on the agency. 200 USDC at most, and at most 2% plus 0.50 USDT above the invoice | `payable.rs`, `quote.rs`, `limit.rs` |
+| Address | A signed quote from NEAR Intents is checked against the route, amounts, times and privacy mode. The rule returns the whole wallet transaction, which is saved first and then shown | `quote.rs` |
+| Payment | The browser builds the transfer a second time and stops if one field differs. It asks once and never sends again by itself | shared logic in `web/src/lib/privatePay.ts` |
+| Paid | NEAR Intents must report success for this exact payment, and the deposit must be on BNB Smart Chain, from the client, in time. Missing proof waits. Wrong proof goes to a person | `evidence.rs`, `settlement.rs` |
+| Receipt | Which fields the merchant, the client or an outsider may see. No screen in this version <!-- after-receipts --> | `receipt.rs` |
+| Withdrawal | A rehearsal: real terms and a signing test, nothing is sent <!-- after-withdrawals --> | `withdrawal.rs` |
+
+| File in `server/` | Job |
+|---|---|
+| `confidential.ts` | The switches. Everything is off by default, with separate switches for prices and for real addresses |
+| `private-session.ts`, `private-client.ts` | Sign-in for the merchant and for the client. Sessions are encrypted rows, and the browser holds a random cookie |
+| `private-invoice.ts`, `private-quote.ts`, `private-settle.ts` | Creating and reading invoices, prices and addresses, and checking payments |
+| `private-store.ts` | Encrypted tables (AES-256-GCM), apart from ordinary links. The database itself allows one open payment for each invoice and one invoice for each deposit |
+| `oneclick.ts`, `core.ts` | The NEAR Intents client, and the only door to the Rust module |
+
+**What each side can see** is on [Privacy and its limits](https://notara-sable.vercel.app/docs/privacy). In short: the BNB transfer and a withdrawal are public, NEAR Intents sees both sides and the amount, and Notara's server can read the invoice.
+
+**The simulation** at `/private-demo` is a page of its own. It uses made-up facts from `web/src/lib/privateDemo.ts`, and a test checks that its own files use no wallet, no server call and no browser storage.
+
+## Overview of the rest
 
 ```
 ┌──────────────────────────────── Browser ─────────────────────────────────┐
@@ -31,7 +80,7 @@ How Notara is put together: the contracts, the checking service, the agent, the 
                                           └─────────────────────────┘
 ```
 
-**The central idea:** the website and the checking service advise; the **vault contract decides**. If the agent, the wrapper or the website is bypassed, the vault still pays only with a valid signed verdict and within its own caps.
+**Its central idea:** the website and the checking service advise; the **vault contract decides**. If the agent, the wrapper or the website is bypassed, the vault still pays only with a valid signed verdict and within its own caps.
 
 ## Components
 
@@ -93,7 +142,7 @@ request ─► collect signals ─► evaluate policy ─► build report ─►
 
 ### Backend (`server/`)
 
-One request handler, used both by `npm run serve` and by the Vercel function (`server/vercel.ts`).
+One request handler, used both by `npm run serve` and by the Vercel function (`server/vercel.ts`). The files for private payments are listed [above](#private-payments).
 
 | File | Job |
 |---|---|
@@ -117,6 +166,8 @@ Vite, React 19 and Tailwind CSS v4. Wallets connect through NEAR Connect (`@hot-
 | Area | Routes |
 |---|---|
 | Landing | `/` |
+| Simulation | `/private-demo` |
+| Private payments | `/private` for the merchant, `/private-invoice#…` for the client |
 | App | `/dashboard`, `/get-paid`, `/send`, `/agents/vault`, `/agents/check`, `/transactions`, `/profile` |
 | Customer pages | `/pay/:id`, `/claim/:id`, `/m/:account`, `/invoices/:id` |
 | Documentation | `/docs` and its pages |
@@ -163,6 +214,8 @@ The vault rebuilds the same text and checks it with `env::ed25519_verify`. A sha
 | Vault owner | a person's wallet (or a local key for the demo vault) | approve and reject, caps, pause, withdraw | |
 | Vault full-access key | setup only | deploy and upgrade the vault | deleted on the demo vault on 2026-11-12; visitor vaults never have one |
 | Checking-service signer key | the backend | sign verdicts | move money by itself |
+| Storage key for private invoices | the backend | read and write the private records | move money by itself. Losing it loses the private invoices |
+| NEAR Intents partner key | the backend | ask for prices, addresses and payment status | move money by itself |
 | Send-link sponsor | the backend | pay gas and storage for send-link claims | move a link's USDC (only the link's key signs that) |
 
 Trust assumptions:
@@ -170,6 +223,8 @@ Trust assumptions:
 - The signer key is not stolen. On the public deploy it is an environment variable; keeping it in a TEE is planned.
 - The vault owner is a person, not the agent.
 - NEAR RPC and FastNear return correct data. When they don't answer, the decision is at least WARN.
+- For private payments, NEAR Intents delivers what it signed and reports it honestly. Notara also reads the deposit on BNB Smart Chain, but it can't see the private credit from outside.
+- The client relies on Notara's server for the right one-time address. The browser checks that the wallet pays exactly what the page shows, but it can't tell whether the server is honest.
 
 ## Data sources
 
@@ -179,14 +234,15 @@ Trust assumptions:
 | FastNear Transactions API | both | history, deployments, shared transactions | index gaps; scans are capped |
 | Registry contract | testnet | reports | few reporters so far |
 | Vault contract | testnet | payment history | only payments through that vault |
-| NEAR Intents 1Click | mainnet | quotes, deposit addresses, status | no testnet |
+| NEAR Intents 1Click | mainnet | quotes, deposit addresses, status, a merchant's private balance | no testnet |
+| BNB Smart Chain RPC | mainnet | the client's deposit, after NEAR Intents reports a payment | public data only |
 | NEAR AI Cloud | n/a | the agent's model and its TEE attestation | relayed models have no attestation |
 
 ## Deployment
 
 | Part | Where |
 |---|---|
-| Contracts | NEAR testnet, as subaccounts of the owner account (`npm run setup:testnet`). No contract on mainnet. |
+| Contracts | NEAR testnet, as subaccounts of the owner account (`npm run setup:testnet`). No contract on mainnet. Private payments need none. |
 | Website and backend | Vercel, in public mode (`NOTARA_PUBLIC=1`): the owner console and the local demo runner are off and `/v1/check` never returns a signed verdict. |
 | Storage | Neon Postgres on Vercel; SQLite locally. |
-| Mainnet | USDC payment links (NEAR wallet or NEAR Intents) and read-only account checks. |
+| Mainnet | USDC payment links (NEAR wallet or NEAR Intents) and read-only account checks. Private payments are off. <!-- after-pilot --> |

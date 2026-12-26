@@ -259,7 +259,7 @@ export function Endpoint({ method, path, children, local }: { method: "GET" | "P
 
 /** Numbered steps with a rail on the left. */
 export function Steps({ children }: { children: ReactNode }) {
-  return <ol className="mt-6 flex flex-col gap-6 border-l border-border pl-6 [counter-reset:step]">{children}</ol>;
+  return <ol className="ml-[13px] mt-6 flex flex-col gap-6 border-l border-border pl-6 [counter-reset:step]">{children}</ol>;
 }
 
 export function Step({ title, children }: { title: string; children: ReactNode }) {

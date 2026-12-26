@@ -4,11 +4,25 @@ export function Overview() {
   return (
     <>
       <Lead>
-        Notara is a payments layer built on NEAR. A merchant's wallet signs every payment link, so customers can see who they're paying. An account check reads the recipient before money moves. An on-chain vault lets an AI agent pay
-        only what a signed verdict allows.
+        Notara lets a small agency invoice a client in private. The client pays USDT from BNB Smart Chain, and the agency is credited USDC in its own private NEAR Intents balance. Notara also has ordinary payment links, an account check before you pay, and a vault that limits what an AI agent can
+        spend.
       </Lead>
 
-      <H2>Three products, one network</H2>
+      <H2>Private payments</H2>
+      {/* after-pilot */}
+      <P>
+        Outsiders see no private invoice, and can't see which business was paid or what for. The payment itself and any withdrawal stay public. This is built and tested with stand-ins, not proven with a real payment yet, and switched off on this site.
+      </P>
+      <CardGrid>
+        <DocCard to="/private-demo" title="Try the simulation">
+          One payment seen by a stranger, the client, the agency and a bystander. No wallet, no money, about two minutes.
+        </DocCard>
+        <DocCard to="/docs/private-payments" title="How it works">
+          The four steps, the limits, and what is proven so far.
+        </DocCard>
+      </CardGrid>
+
+      <H2>Also in Notara</H2>
       <CardGrid>
         <DocCard to="/docs/payment-links" title="Get paid">
           Payment links in USDC, signed by your NEAR wallet with NEP-413. Customers can pay from other chains through NEAR Intents.
@@ -25,7 +39,7 @@ export function Overview() {
       </CardGrid>
 
       <H2>Verified on-chain</H2>
-      <P>Every claim in these docs about something that happened on a chain links to the transaction. Two places to start:</P>
+      <P>These older results are about ordinary links and the vault. Each links to its transactions. They show public payments only.</P>
       <CardGrid>
         <DocCard to="/docs/mainnet-proof" title="NEAR Intents payment" badge={<NetBadge net="mainnet" />}>
           ETH on Arbitrum in, exactly 0.1 USDC out on NEAR, on 9 November 2026. All four transactions are linked.
@@ -38,24 +52,24 @@ export function Overview() {
       <H2>Key facts</H2>
       <Facts
         rows={[
-          ["Network", <>NEAR. Contracts and funds on testnet; mainnet for NEAR Intents payment links and read-only account checks.</>],
-          ["Settlement", "USDC on NEAR. Notara never holds a customer's money: a payment goes straight to the merchant."],
+          ["Network", <>NEAR and, for private invoices, BNB Smart Chain. Contracts are on NEAR testnet. NEAR Intents and read-only account checks use mainnet.</>],
+          ["Settlement", "USDC on NEAR. Notara never holds a customer's money: it goes to the merchant's own account or private balance."],
           ["Fees", "Notara adds no fee. Network fees and, for other chains, the NEAR Intents swap still apply."],
           ["Verdicts", "Signed with ed25519, valid for 5 minutes. The vault refuses any verdict older than 10 minutes."],
-          ["Status", <>A hackathon prototype. It has not been audited. See <A href="/docs/security">Security and limits</A>.</>],
+          ["Status", <>A prototype. It has not been audited. See <A href="/docs/security">Security and limits</A>.</>],
         ]}
       />
 
       <H2>Where to go next</H2>
       <UL>
         <li>
-          New here? Start with the <A href="/docs/quickstart">Quickstart</A>. It uses free test money.
+          Want to make a link yourself? The <A href="/docs/quickstart">Quickstart</A> uses free test money.
         </li>
         <li>
           Building with it? Read the <A href="/docs/architecture">Architecture</A> and the <A href="/docs/api">API reference</A>.
         </li>
         <li>
-          Judging it? The <A href="/docs/mainnet-proof">mainnet proof</A> and the <A href="/docs/attack-tests">attack tests</A> let you check the claims without spending anything.
+          Judging it? Start with the <A href="/private-demo">simulation</A>, then read <A href="/docs/hackathon">what is new for this event</A>.
         </li>
       </UL>
     </>
@@ -102,6 +116,17 @@ export function Quickstart() {
         </Step>
       </Steps>
 
+      <H2>If something doesn't work</H2>
+      <Table
+        head={["Problem", "What to do"]}
+        rows={[
+          ["The wallet doesn't open", "Allow pop-ups for the site, and make sure the wallet is on testnet"],
+          ["MetaMask says the request was declined", "It still has an earlier request open. Open MetaMask, close that one, then try again"],
+          ["The wallet signs messages, but its testnet payments fail", "Nightly did this in our testing. Use Intear Wallet"],
+          ["\"Waiting for your wallet\" doesn't end", "After two minutes the site stops waiting and says so. Try again"],
+        ]}
+      />
+
       <Callout kind="note" title="Try the agent vault next">
         <p>
           The <A href="/agents/vault">Vault Console</A> runs an AI agent against a testnet vault with a tampered invoice, so you can see what the vault refuses and the transaction that proves it. Background:{" "}
@@ -121,6 +146,8 @@ export function Networks() {
       <Table
         head={["Feature", "Testnet", "Mainnet"]}
         rows={[
+          // after-pilot
+          ["Private invoices, paid from BNB Smart Chain", "No: NEAR Intents has no testnet. The simulation needs no network", "Built, and switched off on this site"],
           ["Payment links in USDC", "Yes, Circle test USDC", "Yes, native USDC on NEAR"],
           ["Pay from other chains (NEAR Intents)", "No: NEAR Intents has no testnet", <NetBadge key="m" net="mainnet" />],
           ["Pay from a NEAR wallet", "Yes", "Yes"],
@@ -140,7 +167,7 @@ export function Networks() {
 
       <H3>Real money</H3>
       <Callout kind="warning" title="Mainnet moves real funds">
-        <p>Notara is a hackathon prototype and has not been audited. On mainnet, keep amounts small. The app shows a warning banner whenever you're connected to mainnet.</p>
+        <p>Notara is a prototype and has not been audited. On mainnet, keep amounts small. The app shows a warning banner whenever you're connected to mainnet.</p>
       </Callout>
 
       <H2>Switching networks</H2>
