@@ -7,7 +7,7 @@ This is the continuation record for whoever works on this next. Update after eac
 | Item | Current state |
 |---|---|
 | Stage | CP-00 to CP-03 are on main. The owner merged PR #3 and PR #4 on 23 December 2026, main is at `c6c6dfb`, and both CI jobs passed there, including the Sandbox smoke test. Only CP-00 is tagged. CP-04.1 to CP-04.3 are built on `cp-04-bsc-checkout`: who may get a private price, request limits, the rules for a real deposit address, and the client's payment screen. Real addresses have their own switch, which is off everywhere, so nobody can pay yet. CP-05.1 is built on `cp-05-reconciliation`, which starts from that branch: an invoice becomes paid once NEAR Intents and BNB Smart Chain both prove it. |
-| Next action | The rest is split into parallel streams, see [the sprint plan](CONFIDENTIAL_SPRINT.md): receipts, withdrawals and the judge story, each in its own worktree and with its own step file in `docs/steps`. Receipts don't wait for CP-04.4. A new attempt after a refund, a failure or an unpaid quote (CP-05.2) comes after CP-04.4, because it depends on what the provider really reports. The owner's BSC wallet isn't funded yet, so CP-04.4 is on hold. Follow the [safe order](#cp-051--showing-paid) for it. CP-04.4 is one real payment of 1–2 USDC, only with the owner's clear approval of the wallets, the amount and the fees. The [payment status check](#payment-status-check--before-cp-044) it was waiting for is built, and the [price cap](#cp-041--who-may-get-a-price) fits real prices for 1 to 200 USDC. The owner passed the withdrawal test again on 24 December 2026 and the result was saved. The [CP-01 exit checks](#cp-01--exit-checks) passed on 23 December 2026, except that switching accounts was not tested with a real wallet. See [the visibility result](#visibility-check--results) and [the wallet results](#dry-quotes-and-wallet-sign-in--results). CP-04 ends with [one small real payment](#plan-change--23-december-2026) that needs the owner's approval. The tags for CP-01 to CP-03 are the owner's decision. |
+| Next action | A schedule for the background job, a way to clear "Needs a look", and automatic screen tests. The first real payment (CP-04.4) waits for the owner's funded BSC wallet and approval. Follow the [safe order](#cp-051--showing-paid) for it. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -41,7 +41,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | CP-02 | [x] Types | [x] Rules | [x] WASM | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-03 | [x] Private tables | [x] Auth | [x] Views | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-04 | [x] Policy | [x] Quote | [x] BSC | Steps 1 to 3 passed on a clean local copy. CI runs only when a PR opens. Open: step 4, first real payment, which also has to prove the exit check "cold reload resumes safely" with a real provider | — |
-| CP-05 | [x] Polling | [ ] Reconcile | [x] Receipt | Built and on main with stand-ins, see [CP-05.1](#cp-051--showing-paid) and [receipts](steps/CP-05-receipts.md). Open: a schedule for the background job, new attempts, and proof with a real payment | — |
+| CP-05 | [x] Polling | [x] Reconcile | [x] Receipt | Built and on main with stand-ins, see [CP-05.1](#cp-051--showing-paid) and [receipts](steps/CP-05-receipts.md). Open: a schedule for the background job, and proof with a real payment | — |
 | CP-06 | [x] Preview | [x] Withdraw | [x] Grants | Built and on main with stand-ins, see [withdrawals](steps/CP-06-withdrawals.md) and [receipts](steps/CP-05-receipts.md). Real withdrawals are switched off and unproven | — |
 | CP-07 | [ ] Rehearse | [ ] Pilot | [ ] Exposure | Pending | — |
 | CP-08 | [x] Demo | [x] Docs | [ ] Submission readiness | See [the judge story](steps/CP-08-story.md). Sentences marked `after-pilot` change after the first real payment | — |
@@ -324,6 +324,17 @@ Branch `cp-05-reconciliation`, from the head of `cp-04-bsc-checkout`. Built on 2
 
 - The owner asked for several sessions in separate worktrees, planned so that they don't collide or build the same thing twice. [The sprint plan](CONFIDENTIAL_SPRINT.md) holds the shared rules, who owns which file, the order of PRs and the owner's open decisions.
 - `server/index.ts` now hands `/receipts/*` and `/withdrawals/*` to their own files, which answer "not found" until they are built. `moreTables` lets those files keep their own private tables, and the cleanup job calls both.
+
+### CP-05.2 · Paying again, and clearer screens
+
+Built on 26 December 2026 with stand-ins only. The owner asked for both.
+
+- **An unpaid payment ends** when its deadline was over for 15 minutes, NEAR Intents still says `PENDING_DEPOSIT`, and the one-time address holds no USDT on BNB Smart Chain. If one of the three is missing or unread, it stays open. The rule is in `evidence.rs`.
+- **`REFUNDED` and `FAILED` end a payment** when the reply names its address. The client is told which one it was, and a failed one warns them to check their wallet first.
+- **Another payment needs the client's own request.** They confirm how many payments have ended (`retry` in `settlement.rs`). An old tab, a reload, or the press that finds out never opens a new address. A double click opens one.
+- **Screens.** The client sees three steps, each something Notara really knows: sent, seen by NEAR Intents, paid. The payment screen shows the two amounts first and folds the rest. The merchant gets a list of what to do first, and "See what a stranger sees" on a new invoice.
+- **Not proven.** What NEAR Intents reports for an unpaid quote after its deadline, and what it does with money that arrives after an attempt ended. We expect `PENDING_DEPOSIT` and a refund to the client's wallet. If it answers something else for an unpaid quote, the payment just stays open.
+- **Still open.** An unpaid payment nobody looks at within 24 hours stays "in progress", because the details needed to check it are deleted. The background job needs a schedule.
 
 ## Evidence carried forward
 
