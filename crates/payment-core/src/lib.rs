@@ -114,6 +114,7 @@ enum Request {
     Settle(settlement::Step),
     Reconcile(evidence::Report),
     Receipt(receipt::View),
+    ReceiptLink(receipt::Link),
 }
 
 fn answer(request: &str) -> Result<Value, Refusal> {
@@ -136,6 +137,7 @@ fn answer(request: &str) -> Result<Value, Refusal> {
         Request::Settle(r) => r.next().map(|d| json!(d)),
         Request::Reconcile(r) => r.next().map(|d| json!(d)),
         Request::Receipt(r) => r.fields().map(|f| json!(f)),
+        Request::ReceiptLink(r) => r.check().map(|l| json!(l)),
     }
 }
 
