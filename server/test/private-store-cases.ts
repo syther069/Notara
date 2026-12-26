@@ -187,6 +187,14 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     assert.ok(open.every((id) => all.includes(id)));
     assert.deepEqual((await s.pendingAttempts(T, mine))[0].quote, { amountIn: "CANARY-quote" });
     assert.deepEqual(await ids(mine, T + 24 * HOUR), [], "not after the provider's data is due");
+    // One row that can't be read must not keep every other payment from being checked.
+    const [{ quote }] = await raw(`select quote from private_attempts where id = '${made.unclear.id}'`);
+    await raw(`update private_attempts set quote = 'CANARY-broken' where id = '${made.unclear.id}'`);
+    const log = t.mock.method(console, "error", () => {});
+    assert.deepEqual(await ids(mine), open.filter((id) => id !== made.unclear.id));
+    assert.deepEqual(log.mock.calls.map((c) => c.arguments), [["A private payment can't be read"]]);
+    log.mock.restore();
+    await raw(`update private_attempts set quote = '${quote}' where id = '${made.unclear.id}'`);
   });
 
   await t.test("requests are counted for ten minutes, per action and caller, without naming anyone", async () => {

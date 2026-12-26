@@ -478,7 +478,13 @@ test("looking at a payment never fails the page, and asks no more than it may", 
   await rows("update private_attempts set quote = 'CANARY' where invoice_id = $1", [broken.id]);
   assert.equal(log.mock.callCount(), 0, "a look without an answer is nothing special, and doesn't stop the others");
   await reconcile({ invoice: broken.id }, opts);
-  assert.deepEqual(log.mock.calls.map((c) => c.arguments), [["Checking private payments failed:", "Error"]]);
+  assert.deepEqual(log.mock.calls.map((c) => c.arguments), [["A private payment can't be read"]]);
+  await rows("alter table private_attempts rename to hidden_attempts");
+  t.after(() => rows("alter table hidden_attempts rename to private_attempts").catch(() => {}));
+  await reconcile({ invoice: broken.id }, opts);
+  await rows("alter table hidden_attempts rename to private_attempts");
+  assert.equal(log.mock.callCount(), 2);
+  assert.equal(log.mock.calls[1].arguments[0], "Checking private payments failed:");
 });
 
 test("a deposit address the provider used before is refused", async (t) => {

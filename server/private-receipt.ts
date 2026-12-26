@@ -176,7 +176,7 @@ async function openLink(b: any, ask: PrivateAsk, now: number) {
   const seen = f && shared(f, s, Date.parse(r.until), { revoked: r.ended_at !== null, browser, code: code !== undefined && codeRef(code) === s.code, tries: r.tries }, now);
   if (!seen || browser === "same") return seen;
   // Two people can type the code at the same moment. The first one gets the link.
-  const claimed = await sql("update private_receipt_links set browser = $2, opened_at = $3 where id = $1 and (browser is null or browser = $2) returning id", [id, mine, iso(now)]);
+  const claimed = await sql("update private_receipt_links set browser = $2, opened_at = $3 where id = $1 and ended_at is null and (browser is null or browser = $2) returning id", [id, mine, iso(now)]);
   return claimed.length ? seen : undefined;
 }
 

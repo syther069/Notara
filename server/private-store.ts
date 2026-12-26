@@ -172,7 +172,15 @@ export async function pendingAttempts(now: number, which: { invoice?: string; me
      where a.state in ('awaiting', 'incomplete', 'processing', 'unclear') and a.quote is not null and a.quote_until > $1 ${only}`,
     value === undefined ? [iso(now)] : [iso(now), value],
   );
-  return found.map((r) => attempt(r, now)!);
+  return found.flatMap((r) => {
+    try {
+      return [attempt(r, now)!];
+    } catch {
+      // One damaged row must not keep the others from being checked.
+      console.error("A private payment can't be read");
+      return [];
+    }
+  });
 }
 /** The invoice's attempt that is open or paid. There is at most one. */
 export const currentAttempt = async (invoiceId: string, now: number) =>
