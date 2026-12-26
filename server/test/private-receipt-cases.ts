@@ -253,6 +253,9 @@ export async function privateReceiptCases(t: TestContext, raw: (sql: string) => 
     const stored = JSON.stringify(row).toLowerCase();
     assert.doesNotMatch(stored, secrets);
     for (const known of [link, code, reader.cookies.notara_viewer]) assert.ok(!stored.includes(known.toLowerCase()), known);
+    const inside = JSON.stringify(store.open(["receipt link", row.id, row.invoice_id, row.until], row.sealed));
+    assert.match(inside, /CANARY-shop/);
+    assert.ok(!inside.includes(code) && !inside.includes(link), "not even inside the encrypted part");
     const end = (until: string) => raw(`update private_receipt_links set until = '${until}' where id = '${row.id}'`);
     await end(new Date(clock + 300 * DAY).toISOString());
     await assert.rejects(reader.ask("/shared", { link }), { message: "Private data can't be read" }, "a later end date written into the database");
