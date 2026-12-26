@@ -239,7 +239,7 @@ export function PrivateDemoPage() {
       <main id="main" className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 lg:px-[72px]">
         <h1 className="max-w-none text-[clamp(30px,2.4vw+16px,48px)] font-extrabold leading-[1.06] tracking-[-0.04em]">See one private payment from every side</h1>
         <p className="mt-4 max-w-[62ch] text-[16px] leading-relaxed text-muted">
-          This is a simulation. No money moves, no wallet opens and nothing is sent to a server. The people, the amounts and the addresses are made up. It takes about two minutes.
+          This is a simulation. No money moves, no wallet opens and nothing you do here is sent to a server. The people, the amounts and the addresses are made up. It takes about two minutes.
         </p>
 
         <nav aria-label="Views" className="mt-8">

@@ -1,5 +1,5 @@
-// The Notara landing page. Light (cream) throughout, with three canopy stages for contrast: the hero, the
-// agent vault and the close. Every visual is Notara's own UI; every illustration that could pass for live data
+// The Notara landing page. Private invoices are the main story, and the older products follow. Light (cream) throughout,
+// with three canopy stages for contrast: the hero, the agent vault and the close. Every visual is Notara's own UI; every illustration that could pass for live data
 // carries an "Example" tag. Every figure below is read from the code (passport/policy.json, the vault contract,
 // the send-link limits), never a usage number: Notara is a prototype and publishes no volume.
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -23,15 +23,17 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldX,
+  TriangleAlert,
   Wallet,
 } from "@/components/icons";
 import { Preloader } from "@/components/landing/Preloader";
 import { useGo } from "@/components/shell/MarketingShell";
 import { SmoothScroll } from "@/components/skiper/scroll";
 import { ExpandGroup } from "@/components/skiper/expand";
-import { PagePreview } from "@/components/app/preview";
 import { Button, EASE, Reveal, RevealItem } from "@/components/app/ui";
 import { NotaraMark } from "@/components/Layout";
+import { Bystander } from "@/components/landing/Bystander";
+import { PAYMENT, SCREEN, WHO, demoInvoice, shortAddress } from "@/lib/privateDemo";
 
 const WRAP = "mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-[72px]";
 const H2 = "text-[clamp(30px,2.4vw+18px,52px)] font-extrabold leading-[1.05] tracking-[-0.04em] [text-wrap:balance]";
@@ -84,16 +86,18 @@ function SectionHead({ eyebrow, title, lead, id, center, className }: { eyebrow:
 
 function Tick({ children }: { children: ReactNode }) {
   return (
-    <li className="flex items-start gap-3 text-[15.5px] leading-[1.55]">
+    <div className="flex items-start gap-3 text-[15.5px] leading-[1.55]">
       <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent-soft text-highlight">
         <Check size={14} aria-hidden />
       </span>
       <span>{children}</span>
-    </li>
+    </div>
   );
 }
 
 // ------------------------------------------------------------------ 1. hero
+
+const INVOICE = demoInvoice("unpaid").terms;
 
 function HeroVisual() {
   const reduce = useReducedMotion();
@@ -107,68 +111,62 @@ function HeroVisual() {
   return (
     // The product cards stay light (cream) on the canopy stage, like a printed card on a dark desk.
     <div ref={ref} data-theme="light" className="relative mx-auto h-[500px] w-full max-w-[520px] text-foreground sm:h-[540px]">
-      {/* back: the merchant's list of links */}
+      {/* back: the same link, opened by someone else */}
       <motion.div style={{ y: yBack }} className="absolute left-[-6%] top-10 w-[56%] max-sm:hidden">
         <motion.div {...rise(0.25)}>
           <Panel className="rotate-[-4deg] p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[12px] font-bold text-muted">Your payment links</p>
-              <Example />
-            </div>
-            <ul className="mt-3 flex flex-col gap-2 text-[12.5px]">
-              {[
-                ["Logo design, 2 rounds", "50", "Paid"],
-                ["Website copy, 3 pages", "120", "Waiting"],
-                ["October retainer", "400", "Paid"],
-              ].map(([what, amt, st]) => (
-                <li key={what} className="flex items-center justify-between gap-2 rounded-xl bg-surface-secondary px-3 py-2">
-                  <span className="truncate font-semibold">{what}</span>
-                  <span className="flex shrink-0 items-center gap-2">
-                    <span className="tnum font-bold">{amt} USDC</span>
-                    <span className={cn("rounded-full px-2 py-0.5 text-[10.5px] font-bold", st === "Paid" ? "bg-gold/25 text-gold-ink" : "bg-default text-muted")}>{st}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
+            <p className="text-[12px] font-bold text-muted">A stranger with the link</p>
+            <p className="mt-3 flex items-start gap-2 pr-[22%] text-[12.5px] font-semibold leading-snug">
+              <Lock size={15} aria-hidden className="mt-px shrink-0" /> This wallet can't open this link.
+            </p>
+            <p className="mt-2 pr-[22%] text-[12px] leading-snug text-muted">No amount, no names, no reason.</p>
+            <Example className="mt-3" />
           </Panel>
         </motion.div>
       </motion.div>
 
-      {/* main: the page a customer opens */}
+      {/* main: what the one client sees */}
       <motion.div {...rise(0.1)} className="absolute right-0 top-0 w-full sm:w-[64%]">
         <Panel className="overflow-hidden !shadow-pop">
-          <PagePreview
-            host="notara.xyz"
-            path="/pay/INV-0042"
-            who="design-studio.near"
-            website="design-studio.example"
-            forText="Logo design, 2 rounds"
-            emptyFor=""
-            amount="50.00"
-            unit="USDC"
-            checks={[
-              { state: "ok", text: "Signed by this account's wallet" },
-              { state: "ok", text: "No rule broken in the account check" },
-              { state: "wait", text: "Pay from NEAR, or from another chain" },
-            ]}
-            primary="Pay 50 USDC"
-            secondary="Pay from another chain"
-          />
+          <div className="flex items-center gap-2 border-b border-border bg-surface-secondary px-4 py-2.5 text-[12px] text-muted">
+            <Lock size={13} aria-hidden className="shrink-0" /> <span className="truncate font-mono">notara · /private-invoice#…</span>
+            <Example className="ml-auto" />
+          </div>
+          <div className="px-6 pb-7 pt-6">
+            <p className="text-[13px] font-semibold text-muted">Private invoice</p>
+            <p className="tnum mt-1 text-[48px] font-extrabold leading-none tracking-[-0.045em]">
+              {PAYMENT.receive} <span className="text-[16px] font-bold tracking-normal text-muted">USDC</span>
+            </p>
+            <p className="mt-3 text-[15px] font-semibold">{INVOICE.description}</p>
+            <dl className="mt-5 flex flex-col gap-2 border-t border-border pt-4 text-[13px]">
+              {[
+                ["From", WHO.agency],
+                ["Only for", shortAddress(WHO.client)],
+                ["You send", `${PAYMENT.send} USDT`],
+                ["Network", "BNB Smart Chain"],
+              ].map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-3">
+                  <dt className="text-muted">{k}</dt>
+                  <dd className="tnum font-semibold">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <span className="mt-6 flex h-11 items-center justify-center rounded-full bg-accent text-[14px] font-bold text-accent-foreground">{SCREEN.pay}</span>
+          </div>
         </Panel>
-        <Example className="absolute right-3 top-2.5 bg-surface" />
       </motion.div>
 
-      {/* front: what the signature and the check established */}
+      {/* front: where the money ends up */}
       <motion.div style={{ y: yFront }} className="absolute -bottom-2 left-2 w-[78%] sm:bottom-4 sm:left-[-4%] sm:w-[58%]">
         <motion.div {...rise(0.45)}>
           <Panel className="p-4">
             <div className="flex items-start gap-3">
               <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-success-soft text-success">
-                <ShieldCheck size={18} aria-hidden />
+                <Coins size={18} aria-hidden />
               </span>
               <div className="min-w-0">
-                <p className="text-[13.5px] font-bold leading-snug">Signature checks out</p>
-                <p className="mt-0.5 text-[12px] leading-snug text-muted">The amount, recipient and description were signed by design-studio.near's own key (NEP-413).</p>
+                <p className="text-[13.5px] font-bold leading-snug">Your private balance: {PAYMENT.receive} USDC</p>
+                <p className="mt-0.5 text-[12px] leading-snug text-muted">In your own NEAR Intents account. You see it after signing in.</p>
               </div>
             </div>
           </Panel>
@@ -190,32 +188,37 @@ function Hero({ ready }: { ready: boolean }) {
         <div className={cn(WRAP, "relative grid items-center gap-14 pb-16 pt-32 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pb-24 lg:pt-40")}>
           <div>
             <motion.p {...enter(0)} className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-canopy/40 px-3.5 py-1.5 text-[13px] font-semibold text-cream/90">
-              <span className="size-1.5 rounded-full bg-gold" aria-hidden /> Built on NEAR · prototype, not audited
+              <span className="size-1.5 shrink-0 rounded-full bg-gold" aria-hidden /> For small agencies whose clients pay from BNB Smart Chain
             </motion.p>
             <motion.h1 {...enter(0.08)} id="hero-h" className="mt-6 text-[clamp(42px,4.6vw+12px,80px)] font-extrabold leading-[0.98] tracking-[-0.045em] [text-wrap:balance]">
-              Payment links for people who invoice.
+              Private invoices, paid from BNB Smart Chain.
             </motion.h1>
             <motion.p {...enter(0.16)} className="mt-6 max-w-[52ch] text-[18px] leading-[1.6] text-cream/80 [text-wrap:pretty]">
-              Your NEAR wallet signs the link, so your client can see it's really you. They pay from the chain they already use, and exact USDC arrives in your
-              account. Notara never holds the money.
+              Your client pays in USDT. You're credited in USDC, in your own private NEAR Intents balance. Outsiders see no invoice, and can't see which business
+              was paid or what for.
+            </motion.p>
+            {/* after-pilot */}
+            <motion.p {...enter(0.2)} className="mt-4 max-w-[58ch] border-l-2 border-gold pl-4 text-[14.5px] leading-[1.6] text-cream/75 [text-wrap:pretty]">
+              The payment itself and any withdrawal stay public on BNB Smart Chain. Private invoices are built and tested with stand-ins. They aren't proven with a
+              real payment yet, so they are switched off on this site.
             </motion.p>
             <motion.div {...enter(0.24)} className="mt-9 flex flex-wrap items-center gap-3">
-              <Button size="lg" variant="mint" onClick={() => go("/get-paid")}>
-                Create a payment link <ArrowRight size={18} aria-hidden />
+              <Button size="lg" variant="mint" onClick={() => go("/private-demo")}>
+                Try the simulation <ArrowRight size={18} aria-hidden />
               </Button>
-              <Button size="lg" variant="secondary" className="!border-mint/30 !bg-transparent !text-cream hover:!bg-mint/10" onClick={() => go("/send")}>
-                <Send size={17} aria-hidden /> Send money with a link
+              <Button size="lg" variant="secondary" className="!border-mint/30 !bg-transparent !text-cream hover:!bg-mint/10" onClick={() => go("/docs/private-payments")}>
+                How it works
               </Button>
             </motion.div>
             <motion.ul {...enter(0.32)} className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] font-medium text-cream/70">
               <li className="flex items-center gap-2">
-                <Lock size={14} aria-hidden className="text-mint" /> Wallet-signed (NEP-413)
+                <CircleCheck size={14} aria-hidden className="text-mint" /> Simulation without wallet or money
               </li>
               <li className="flex items-center gap-2">
-                <Globe size={14} aria-hidden className="text-mint" /> Other chains through NEAR Intents
+                <Globe size={14} aria-hidden className="text-mint" /> Built on NEAR and NEAR Intents
               </li>
               <li className="flex items-center gap-2">
-                <Coins size={14} aria-hidden className="text-mint" /> Settles in USDC
+                <TriangleAlert size={14} aria-hidden className="text-mint" /> Prototype, not audited
               </li>
             </motion.ul>
           </div>
@@ -226,7 +229,114 @@ function Hero({ ready }: { ready: boolean }) {
   );
 }
 
-// ------------------------------------------------------------------ 2. facts (product facts, not usage figures)
+// ------------------------------------------------------------------ 2. private payments
+
+const PRIVATE_STEPS = [
+  { title: "Sign it for one wallet", body: "What it's for, the amount in USDC and your client's BNB address. Your NEAR wallet signs, and nothing moves.", icon: <Wallet size={20} aria-hidden /> },
+  { title: "Only that client opens it", body: "They sign a short message with that wallet. Anyone else who has the link sees nothing about the invoice.", icon: <Lock size={20} aria-hidden /> },
+  { title: "They pay in USDT", body: "From their own wallet, after seeing every amount. They don't need a NEAR account.", icon: <Send size={20} aria-hidden /> },
+  { title: "You're credited in private", body: "Exactly the amount you asked for. It shows Paid once NEAR Intents and BNB Smart Chain both prove it.", icon: <Coins size={20} aria-hidden /> },
+];
+
+/** What is ready, in three honest groups. after-pilot, after-receipts, after-withdrawals */
+const STANDING = [
+  {
+    title: "Built, tested with stand-ins",
+    icon: <CircleCheck size={18} aria-hidden />,
+    ink: "bg-success-soft text-success",
+    items: ["An invoice locked to one client's wallet", "Sign-in for both sides", "The payment screen", '"Paid" only when NEAR Intents and BNB Smart Chain both prove it'],
+  },
+  {
+    title: "Checked for real, without money",
+    icon: <Wallet size={18} aria-hidden />,
+    ink: "bg-accent-soft text-highlight",
+    items: ["A NEAR wallet signed in and read its private balance, which was 0", "The same wallet signed a practice withdrawal", "Real prices for 1 to 200 USDC, about 1.13% over the invoice"],
+  },
+  {
+    title: "Not proven yet",
+    icon: <Clock size={18} aria-hidden />,
+    ink: "bg-warning-soft text-warning",
+    items: ["A real payment, from start to finish", "What outsiders can find out about a real one", "A real withdrawal through Notara"],
+  },
+];
+
+function PrivateSections() {
+  const go = useGo();
+  return (
+    <>
+      <section id="private" aria-labelledby="private-h" className="scroll-mt-24 py-20 lg:py-28">
+        <div className={WRAP}>
+          <SectionHead
+            id="private-h"
+            eyebrow="01 · What outsiders see"
+            title="The same payment, seen from outside."
+            lead="A client's payment is public on BNB Smart Chain either way. A private invoice takes away the part that points to your business."
+          />
+          <div className="mt-12">
+            <Bystander />
+          </div>
+          {/* after-pilot */}
+          <p className="mt-6 max-w-[78ch] text-[14px] leading-[1.6] text-muted">
+            The private side is what we expect. It isn't proven with a real payment yet. Someone who compares amounts and times may still connect the two sides. NEAR Intents
+            carries out the payment, so it sees both. Notara's server can read the invoice, because it has to check the payment.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Button size="lg" onClick={() => go("/private-demo")}>
+              See it from every side <ArrowRight size={18} aria-hidden />
+            </Button>
+            <Button size="lg" variant="secondary" onClick={() => go("/docs/privacy")}>
+              Privacy and its limits
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="private-steps-h" className="bg-background-secondary py-20 lg:py-28">
+        <div className={WRAP}>
+          <SectionHead id="private-steps-h" eyebrow="02 · How it works" title="Four steps, with the wallet your client already has." lead="They open a link and pay. You sign in to see the credit." />
+          <Reveal as="ol" className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {PRIVATE_STEPS.map((s, i) => (
+              <RevealItem as="li" key={s.title}>
+                <div className="flex h-full flex-col rounded-3xl border border-border/80 bg-surface p-6 shadow-card">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex size-12 items-center justify-center rounded-2xl bg-accent-soft text-highlight">{s.icon}</span>
+                    <span className="font-mono text-[13px] font-semibold text-muted">0{i + 1}</span>
+                  </div>
+                  <h3 className="mt-7 text-[19px] font-extrabold leading-tight tracking-[-0.03em]">{s.title}</h3>
+                  <p className="mt-2.5 text-[15px] leading-[1.6] text-muted">{s.body}</p>
+                </div>
+              </RevealItem>
+            ))}
+          </Reveal>
+        </div>
+      </section>
+
+      <section aria-labelledby="standing-h" className="py-20 lg:py-28">
+        <div className={WRAP}>
+          <SectionHead id="standing-h" eyebrow="03 · Where it stands" title="What is ready, and what isn't yet." />
+          <Reveal className="mt-12 grid gap-5 lg:grid-cols-3">
+            {STANDING.map((g) => (
+              <RevealItem key={g.title}>
+                <div className="h-full rounded-3xl border border-border/80 bg-surface p-6 shadow-card">
+                  <h3 className="flex items-center gap-3 text-[16.5px] font-bold leading-snug">
+                    <span className={cn("inline-flex size-10 shrink-0 items-center justify-center rounded-xl", g.ink)}>{g.icon}</span> {g.title}
+                  </h3>
+                  <ul className="mt-5 flex flex-col gap-2.5 border-t border-border pt-5 text-[14.5px] leading-[1.55]">
+                    {g.items.map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
+                </div>
+              </RevealItem>
+            ))}
+          </Reveal>
+        </div>
+      </section>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------ 3. the older products, and facts about them (not usage figures)
 
 const FACTS = [
   { n: "6", label: "live signals read in every account check" },
@@ -237,21 +347,29 @@ const FACTS = [
 
 function Facts() {
   return (
-    <section aria-label="Product facts" className={cn(WRAP, "py-16 lg:py-24")}>
-      <Reveal as="ul" className="grid grid-cols-2 gap-y-10 lg:grid-cols-4">
-        {FACTS.map((f, i) => (
-          <RevealItem as="li" key={f.label} className={cn("px-2 sm:px-6", i > 0 && "lg:border-l lg:border-border", i % 2 === 1 && "max-lg:border-l max-lg:border-border")}>
-            <p className="tnum text-[clamp(40px,3vw+20px,64px)] font-extrabold leading-none tracking-[-0.045em]">{f.n}</p>
-            <p className="mt-3 max-w-[24ch] text-[14.5px] leading-[1.5] text-muted">{f.label}</p>
-          </RevealItem>
-        ))}
-      </Reveal>
-      <p className="mt-10 text-[13px] text-muted">Facts about how the product is built, read from its code. Notara is a prototype and doesn't publish usage figures.</p>
+    <section aria-labelledby="also-h" className="border-t border-border/70 bg-background-secondary py-20 lg:py-28">
+      <div className={WRAP}>
+        <SectionHead
+          id="also-h"
+          eyebrow="Also in Notara"
+          title="Ordinary links, account checks and a vault for AI agents."
+          lead="These came first and they work on this site today, most of them with free test money. Their payments are public."
+        />
+        <Reveal as="ul" className="mt-14 grid grid-cols-2 gap-y-10 lg:grid-cols-4">
+          {FACTS.map((f, i) => (
+            <RevealItem as="li" key={f.label} className={cn("px-2 sm:px-6", i > 0 && "lg:border-l lg:border-border", i % 2 === 1 && "max-lg:border-l max-lg:border-border")}>
+              <p className="tnum text-[clamp(40px,3vw+20px,64px)] font-extrabold leading-none tracking-[-0.045em]">{f.n}</p>
+              <p className="mt-3 max-w-[24ch] text-[14.5px] leading-[1.5] text-muted">{f.label}</p>
+            </RevealItem>
+          ))}
+        </Reveal>
+        <p className="mt-10 text-[13px] text-muted">Facts about how the product is built, read from its code. Notara is a prototype and doesn't publish usage figures.</p>
+      </div>
     </section>
   );
 }
 
-// ------------------------------------------------------------------ 3. get paid
+// ------------------------------------------------------------------ 4. ordinary links
 
 function GetPaidSection() {
   const go = useGo();
@@ -261,9 +379,9 @@ function GetPaidSection() {
         <div>
           <SectionHead
             id="getpaid-h"
-            eyebrow="01 · Get paid"
+            eyebrow="04 · Ordinary links"
             title="Ask for money in a way your client can trust."
-            lead="Write what it's for and how much. Your wallet signs it; nothing moves and there's no fee for signing. The link opens on a page that shows who is asking before anyone pays."
+            lead="Write what it's for and how much. Your wallet signs it; nothing moves and there's no fee for signing. The link opens on a page that shows who is asking before anyone pays. Anyone who has the link can read it."
           />
           <Reveal as="ul" className="mt-8 flex flex-col gap-3.5">
             <RevealItem as="li">
@@ -339,7 +457,7 @@ function GetPaidSection() {
   );
 }
 
-// ------------------------------------------------------------------ 4. three steps
+// ------------------------------------------------------------------ 5. three steps
 
 const STEPS = [
   { n: "1", title: "Write the link", body: "What it's for and how much, in USDC. Your client reads exactly this.", icon: <Link2 size={20} aria-hidden /> },
@@ -351,7 +469,7 @@ function StepsSection() {
   return (
     <section aria-labelledby="steps-h" className="bg-background-secondary py-20 lg:py-28">
       <div className={WRAP}>
-        <SectionHead id="steps-h" center eyebrow="How a link works" title="Three steps, about a minute." lead="No crypto words for your client to learn. The page they open tells them who you are and what they're paying for." />
+        <SectionHead id="steps-h" center eyebrow="How an ordinary link works" title="Three steps, about a minute." lead="No crypto words for your client to learn. The page they open tells them who you are and what they're paying for." />
         <Reveal as="ol" className="mt-14 grid gap-5 md:grid-cols-3">
           {STEPS.map((s) => (
             <RevealItem as="li" key={s.n}>
@@ -371,7 +489,7 @@ function StepsSection() {
   );
 }
 
-// ------------------------------------------------------------------ 5. send by link
+// ------------------------------------------------------------------ 6. send by link
 
 function SendSection() {
   const go = useGo();
@@ -424,7 +542,7 @@ function SendSection() {
         <div className="order-1 lg:order-2">
           <SectionHead
             id="send-h"
-            eyebrow="02 · Send money"
+            eyebrow="05 · Send money"
             title="Send USDC to anyone, even without a wallet yet."
             lead="Fund a link and share it. Whoever opens it claims the money into a NEAR account, and can get their own NEAR name on the way."
           />
@@ -451,7 +569,7 @@ function SendSection() {
   );
 }
 
-// ------------------------------------------------------------------ 6. agent vault (canopy stage)
+// ------------------------------------------------------------------ 7. agent vault (canopy stage)
 
 const OUTCOMES = [
   { d: "ALLOW", word: "Paid", body: "An onboarded merchant, within the caps: the vault checks the verdict's signature and pays.", icon: <ShieldCheck size={18} aria-hidden />, ink: "text-success", soft: "bg-success-soft" },
@@ -477,7 +595,7 @@ function VaultSection() {
         <div className={cn(WRAP, "relative py-20 lg:py-28")}>
           <SectionHead
             id="vault-h"
-            eyebrow="03 · AI agents"
+            eyebrow="06 · AI agents"
             title="Let an agent pay, without handing it the keys."
             lead="The agent can only ask a vault contract to pay. The vault pays within the limits you set, holds anything unusual for you, and refuses what Notara blocks. Those rules run on NEAR, so a tricked agent still can't get past them."
           />
@@ -576,7 +694,7 @@ function VaultSection() {
   );
 }
 
-// ------------------------------------------------------------------ 7. account check
+// ------------------------------------------------------------------ 8. account check
 
 const SIGNALS = [
   { name: "Account state", src: "Live · NEAR RPC", body: "Whether the account exists and holds a balance." },
@@ -607,7 +725,7 @@ function CheckSection() {
         <div>
           <SectionHead
             id="check-h"
-            eyebrow="04 · Account check"
+            eyebrow="07 · Account check"
             title="See who's asking before you pay."
             lead="Notara reads an account's history and shared scam reports, then answers green, amber or red with the evidence behind it. It never calls an account safe: it can't tell you whether someone will deliver."
           />
@@ -625,7 +743,7 @@ function CheckSection() {
                 spellCheck={false}
                 aria-invalid={!!err}
                 aria-describedby={err ? "landing-acct-err" : "landing-acct-note"}
-                className="h-12 min-w-0 flex-1 rounded-full border border-border bg-surface px-5 font-mono text-[16px] outline-none transition-colors placeholder:text-muted/60 focus:border-highlight"
+                className="h-12 min-w-0 rounded-full sm:flex-1 border border-border bg-surface px-5 font-mono text-[16px] outline-none transition-colors placeholder:text-muted/60 focus:border-highlight"
               />
               <Button size="lg" type="submit">
                 <Search size={17} aria-hidden /> Check account
@@ -664,18 +782,19 @@ function CheckSection() {
   );
 }
 
-// ------------------------------------------------------------------ 8. cost and limits
+// ------------------------------------------------------------------ 9. cost and limits
 
 function CostSection() {
   return (
     <section id="pricing" aria-labelledby="cost-h" className="scroll-mt-24 border-t border-border/70 bg-background-secondary py-20 lg:py-28">
       <div className={cn(WRAP, "grid gap-14 lg:grid-cols-2")}>
-        <SectionHead id="cost-h" eyebrow="05 · Cost and limits" title="Notara adds no fee." lead="You pay what the networks charge, nothing on top. And because it's a prototype, here is what it doesn't do yet." />
+        <SectionHead id="cost-h" eyebrow="08 · Cost and limits" title="Notara adds no fee." lead="You pay what the networks charge, nothing on top. And because it's a prototype, here is what it doesn't do yet." />
         <Reveal className="flex flex-col gap-5">
           <RevealItem>
             <dl className="divide-y divide-border rounded-3xl border border-border/80 bg-surface shadow-card">
               {[
                 ["Creating and signing a link", "Free: a signed message, not a transaction"],
+                ["Paying a private invoice", "The rate NEAR Intents quotes, shown before paying"],
                 ["Paying on NEAR", "The network's own fee"],
                 ["Paying from another chain", "The rate NEAR Intents quotes at checkout"],
                 ["Account checks", "Free, read-only"],
@@ -690,6 +809,8 @@ function CostSection() {
           <RevealItem>
             <ul className="flex flex-col gap-2.5 rounded-3xl border border-dashed border-border px-6 py-5 text-[14px] leading-[1.55] text-muted">
               <li>Not audited. Keep real-money amounts small.</li>
+              {/* after-pilot */}
+              <li>Private invoices are switched off here until a real payment has proven them.</li>
               <li>The agent vault and send links run on testnet only.</li>
               <li>A green answer means no rule was broken, not that a person is honest.</li>
             </ul>
@@ -700,12 +821,25 @@ function CostSection() {
   );
 }
 
-// ------------------------------------------------------------------ 9. questions
+// ------------------------------------------------------------------ 10. questions
 
 const FAQ_ITEMS = [
   {
+    title: "Who can see a private invoice?",
+    body: "You, your client and Notara's server, which has to check the payment. When it's paid, NEAR Intents sees who pays whom and how much, but not what it's for. Anyone else who has the link sees nothing about it.",
+  },
+  {
+    title: "Is the whole payment hidden?",
+    body: "No. The transfer on BNB Smart Chain is public: your client's wallet, the amount, the time and a one-time address. A later withdrawal is public too. Someone who compares amounts and times may still connect them.",
+  },
+  {
+    // after-pilot
+    title: "Can I send a private invoice today?",
+    body: "Not on this site yet. They are built and tested with stand-ins, and stay switched off here until a real payment has proven them. The simulation shows every step without money.",
+  },
+  {
     title: "Does Notara hold my money or my keys?",
-    body: "No. A payment link pays from your client's wallet straight to your account. A send link keeps its key in the part of the link after the #, which browsers never send to our server. An agent vault is a contract that moves money only by its own rules.",
+    body: "No. A private invoice credits your own NEAR Intents balance. A payment link pays from your client's wallet straight to your account. A send link keeps its key in the part of the link after the #, which browsers never send to our server. An agent vault is a contract that moves money only by its own rules.",
   },
   {
     title: "What does the wallet signature prove?",
@@ -721,7 +855,7 @@ const FAQ_ITEMS = [
   },
   {
     title: "What can I try for free?",
-    body: "Payment links, send links, account checks and the AI-agent vault all run on NEAR testnet with free test money. Paying from another chain needs mainnet.",
+    body: "The private payment simulation needs no wallet at all. Payment links, send links, account checks and the AI-agent vault all run on NEAR testnet with free test money. Paying from another chain needs mainnet.",
   },
 ];
 
@@ -752,7 +886,7 @@ function OpenLink() {
           placeholder="https://…/pay/INV-0042"
           aria-invalid={!!err}
           aria-describedby={err ? "open-link-err" : undefined}
-          className="h-12 min-w-0 flex-1 rounded-full border border-mint/25 bg-canopy/50 px-5 font-mono text-[16px] text-cream outline-none placeholder:text-cream/45 focus:border-mint"
+          className="h-12 min-w-0 rounded-full sm:flex-1 border border-mint/25 bg-canopy/50 px-5 font-mono text-[16px] text-cream outline-none placeholder:text-cream/45 focus:border-mint"
         />
         <Button size="lg" variant="secondary" type="submit" className="!border-mint/30 !bg-transparent !text-cream hover:!bg-mint/10">
           Open link <ArrowUpRight size={16} aria-hidden />
@@ -773,7 +907,7 @@ function FaqAndClose() {
     <>
       <section id="faq" aria-labelledby="faq-h" className="scroll-mt-24 py-20 lg:py-28">
         <div className={cn(WRAP, "grid gap-12 lg:grid-cols-[0.8fr_1.2fr]")}>
-          <SectionHead id="faq-h" eyebrow="06 · Questions" title="Questions, answered plainly." />
+          <SectionHead id="faq-h" eyebrow="09 · Questions" title="Questions, answered plainly." />
           <ExpandGroup items={FAQ_ITEMS} />
         </div>
       </section>
@@ -787,17 +921,17 @@ function FaqAndClose() {
                 <NotaraMark className="size-10 text-mint" />
               </RevealItem>
               <RevealItem as="h2" className="mt-8 text-[clamp(36px,3.6vw+14px,68px)] font-extrabold leading-[1.02] tracking-[-0.045em] [text-wrap:balance]">
-                <span id="close-h">Send your next invoice as a link.</span>
+                <span id="close-h">See one private payment from every side.</span>
               </RevealItem>
               <RevealItem as="p" className="mt-5 max-w-[46ch] text-[17px] leading-[1.6] text-cream/75">
-                It takes about a minute. Signing is free and moves no money.
+                Be the stranger, the client, the agency and the bystander. No wallet, no money, about two minutes.
               </RevealItem>
               <RevealItem className="mt-9 flex flex-wrap gap-3">
-                <Button size="lg" variant="mint" onClick={() => go("/get-paid")}>
-                  Create a payment link <ArrowRight size={18} aria-hidden />
+                <Button size="lg" variant="mint" onClick={() => go("/private-demo")}>
+                  Try the simulation <ArrowRight size={18} aria-hidden />
                 </Button>
-                <Button size="lg" variant="secondary" className="!border-mint/30 !bg-transparent !text-cream hover:!bg-mint/10" onClick={() => go("/dashboard")}>
-                  Open the dashboard
+                <Button size="lg" variant="secondary" className="!border-mint/30 !bg-transparent !text-cream hover:!bg-mint/10" onClick={() => go("/get-paid")}>
+                  Create an ordinary link
                 </Button>
               </RevealItem>
             </Reveal>
@@ -818,6 +952,7 @@ export function LandingPage() {
       <SmoothScroll />
       <Preloader onDone={() => setReady(true)} />
       <Hero ready={ready} />
+      <PrivateSections />
       <Facts />
       <GetPaidSection />
       <StepsSection />
