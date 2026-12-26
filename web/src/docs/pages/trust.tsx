@@ -6,7 +6,7 @@ export function Security() {
     <>
       <Lead>What Notara protects against, what it doesn't, and what is still planned.</Lead>
       <Callout kind="warning" title="Not audited">
-        <p>Notara is a hackathon prototype. Its contracts and services have not been audited. On mainnet, keep amounts small.</p>
+        <p>Notara is a prototype. Its contracts and services have not been audited. On mainnet, keep amounts small.</p>
       </Callout>
 
       <H2>What it protects</H2>
@@ -25,6 +25,9 @@ export function Security() {
           <strong>No custody.</strong> Payments go to the merchant directly, or through NEAR Intents. Notara never holds them.
         </li>
         <li>
+          <strong>A private invoice opens for one wallet.</strong> Everyone else gets the answer a made-up link gets. Who can see what is on <A href="/docs/privacy">Privacy and its limits</A>.
+        </li>
+        <li>
           <strong>Exports are safe to open</strong> in a spreadsheet: formula-like cells are neutralised.
         </li>
       </UL>
@@ -35,6 +38,7 @@ export function Security() {
         <li>The heuristics can be gamed on their own: account age can be bought and reports start empty. The design's value is that the vault enforces the decision and the caps even when the agent is compromised.</li>
         <li>The Notara signer key is a local file when you run Notara yourself, and an environment variable on the public deploy, where the server also holds the shared visitor-vault agent key and signs verdicts for visitor vaults. Whoever holds the key can sign any verdict.</li>
         <li>Whoever holds a vault's full-access key can change it, until that key is deleted with lock-vault. The shared demo vault was locked on 12 November 2026, and visitor vaults never have one.</li>
+        <li>Notara's server can read private invoices, because it has to check the payment. They are stored encrypted. Whoever holds the server's storage key can read them, and losing that key loses them.</li>
         <li>A send link is like cash: anyone holding it can claim it.</li>
         <li>A website proof shows control of a domain when it was checked, not who the business is.</li>
       </UL>
@@ -43,6 +47,12 @@ export function Security() {
       <Table
         head={["Area", "Status"]}
         rows={[
+          // after-pilot
+          ["Private invoices, client sign-in, the payment screen and \"Paid\" on full proof", "Built and tested with stand-ins. Not proven with a real payment, and switched off on this site"],
+          // after-withdrawals
+          ["Withdrawing a private balance to BNB Smart Chain", "Rehearsal only: real terms and a signing test, nothing is sent"],
+          // after-receipts
+          ["Receipts for private payments, and showing one to someone else", "The rule for who sees which field is built. No screen in this version"],
           ["Vault: verdict checks, caps, WARN parking, pause, NEAR and NEP-141 payouts, failure callback", "Built, testnet"],
           ["Registry: bonded reports, verifier rulings, disputes", "Built, testnet; redeployed 12 November 2026 with the open-report limit fix"],
           ["Agent with a real LLM through NEAR AI Cloud", "Built; ran on testnet on 9 November 2026"],
@@ -53,7 +63,7 @@ export function Security() {
           ["Agent's AI model in a TEE: attestation and reply signatures checked", "Built; NVIDIA GPU evidence and reply signatures verified on 12 November 2026. Intel TDX quote not verified yet"],
           ["Demo vault locked (no full-access key)", "Done, 12 November 2026"],
           ["Notara's verdict-signing key in a TEE", "Planned"],
-          ["Contract integration tests in near-sandbox", "Planned; unit tests today"],
+          ["Contract tests in NEAR Sandbox", "A smoke test of both contracts runs on every pull request. Wider tests are planned"],
           ["Gas-allowance monitoring for the agent key", "Planned"],
           ["Security audit", "Not done"],
         ]}
@@ -68,10 +78,14 @@ export function Security() {
 }
 
 const QA: [string, ReactNode][] = [
+  ["Who can see a private invoice?", <>You, the one client it was made for, and Notara's server, which has to check the payment. When it's paid, NEAR Intents sees who pays whom and how much, but not what it's for. See <A key="a" href="/docs/privacy">Privacy and its limits</A>.</>],
+  ["Is the whole payment hidden?", "No. The transfer on BNB Smart Chain is public: the client's wallet, the amount, the time and a one-time address. A later withdrawal is public too. Someone who compares amounts and times may still connect them."],
+  // after-pilot
+  ["Can I use private payments today?", <>Not on this site yet. They are built and tested with stand-ins, and stay switched off here until a real payment has proven them. The <A key="a" href="/private-demo">simulation</A> shows every step.</>],
   ["Is Notara a NEAR product?", "No. Notara is an independent project built on NEAR."],
-  ["Does Notara hold my money?", "No. A payment goes straight to the merchant's account, or through NEAR Intents to it. An agent's money sits in its own vault contract, which only its rules can move."],
+  ["Does Notara hold my money?", "No. A payment goes straight to the merchant's account, or through NEAR Intents to it. A private payment is credited to the merchant's own NEAR Intents balance. An agent's money sits in its own vault contract, which only its rules can move."],
   ["Does Notara charge a fee?", "Notara adds no fee. NEAR network fees still apply, and a payment from another chain includes the NEAR Intents swap costs in its quote."],
-  ["Which currency do merchants receive?", "USDC on NEAR. On mainnet that's native USDC; on testnet it's Circle's test USDC."],
+  ["Which currency do merchants receive?", "USDC on NEAR. On mainnet that's native USDC; on testnet it's Circle's test USDC. Private invoices are credited in the same USDC, in a private balance."],
   ["Can customers pay from Ethereum, Solana or Bitcoin?", <>On mainnet, yes, through NEAR Intents. The list of tokens comes live from the 1Click API. See <A key="a" href="/docs/any-chain">Pay from any chain</A>.</>],
   ["Is there a testnet for cross-chain payments?", <>No. NEAR Intents has no testnet, so the <A key="a" href="/docs/mainnet-proof">mainnet proof</A> page links a real, small payment instead.</>],
   ["What does ALLOW guarantee?", "Nothing beyond 'no configured rule was triggered by the evidence collected'. It is not a guarantee that a recipient is safe."],

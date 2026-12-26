@@ -11,14 +11,17 @@ export interface DocPage {
   mainnet?: boolean;
 }
 
-export const UPDATED = "12 November 2026";
+export const UPDATED = "26 December 2026";
 export const REPO = "https://github.com/syther069/Notara";
 
 export const DOCS: DocPage[] = [
-  { slug: "", group: "Get started", title: "What is Notara", file: "start.tsx", description: "Payment links signed by your wallet, account checks before you pay, and a spending vault for AI agents. Built on NEAR.", keywords: "overview introduction about" },
+  { slug: "", group: "Get started", title: "What is Notara", file: "start.tsx", description: "Private invoices paid from BNB Smart Chain, ordinary payment links, account checks and a spending vault for AI agents. Built on NEAR.", keywords: "overview introduction about" },
   { slug: "quickstart", group: "Get started", title: "Quickstart", file: "start.tsx", description: "Connect a wallet, get free test USDC, make a payment link and see it paid, in about five minutes.", keywords: "start begin tutorial testnet faucet" },
   { slug: "networks", group: "Get started", title: "Testnet and mainnet", file: "start.tsx", description: "What runs on each network, what moves real money, and what this prototype does not promise.", keywords: "mainnet testnet real money network" },
-  { slug: "hackathon", group: "Get started", title: "Hackathon tracks", file: "hackathon.tsx", description: "Every requirement of the AI Security & Defense, Real-World Money and Open Innovation tracks, how Notara meets it, and where to check.", keywords: "hackathon track requirements judges security realworld open submission" },
+  { slug: "hackathon", group: "Get started", title: "BNB Privacy Hackathon", file: "hackathon.tsx", description: "What the Confidential Payments track asks for, what is new since the event began, and what was there before.", keywords: "hackathon track requirements judges confidential payments new baseline compare" },
+
+  { slug: "private-payments", group: "Private payments", title: "Private payments", file: "private.tsx", description: "Invoice one client, be paid from BNB Smart Chain, and be credited in a private balance. What is built and what isn't proven yet.", keywords: "confidential private invoice bnb bsc usdt usdc near intents agency receipt withdrawal" },
+  { slug: "privacy", group: "Private payments", title: "Privacy and its limits", file: "private.tsx", description: "Who can see what, what stays public, what could still connect the two sides, and what is stored.", keywords: "privacy confidential public visible hidden limits data retention bystander" },
 
   { slug: "payment-links", group: "Get paid", title: "Payment links", file: "getpaid.tsx", description: "How a link is signed by the merchant's wallet with NEP-413, and how a customer can check it.", keywords: "invoice link nep-413 signature sign" },
   { slug: "any-chain", group: "Get paid", title: "Pay from any chain", file: "getpaid.tsx", description: "Customers pay from the chain they already use; NEAR Intents delivers exact USDC on NEAR.", keywords: "near intents 1click cross-chain ethereum arbitrum bitcoin solana", mainnet: true },
@@ -44,7 +47,7 @@ export const DOCS: DocPage[] = [
   { slug: "contracts", group: "Developers", title: "Contracts and accounts", file: "developers.tsx", description: "Vault and registry methods, deployed addresses and code hashes.", keywords: "contract rust methods address deployment" },
   { slug: "run-locally", group: "Developers", title: "Run it locally", file: "developers.tsx", description: "Set up the contracts, the server and the website on your own machine.", keywords: "install setup local run npm cargo" },
 
-  { slug: "security", group: "Trust", title: "Security and limits", file: "trust.tsx", description: "What Notara protects, what it does not, and what is still planned.", keywords: "security audit limits honest risk" },
+  { slug: "security", group: "Trust", title: "Security and limits", file: "trust.tsx", description: "What Notara protects, what it doesn't, and what is still planned.", keywords: "security audit limits honest risk" },
   { slug: "faq", group: "Trust", title: "FAQ", file: "trust.tsx", description: "Short answers to the questions people ask first.", keywords: "faq questions fees custody" },
 ];
 
