@@ -61,7 +61,7 @@ export function WithdrawalStatus({ w }: { w: Withdrawal }) {
       return (
         <Notice tone="warning" title="Sent once, waiting for NEAR Intents">
           <span className="break-all">{what}.</span> {w.accepted ? "NEAR Intents took your signature, but hasn't reported any money moving yet." : "NEAR Intents didn't clearly answer, so this may or may not be on its way."} Notara won't send it again. This page looks every few seconds.
-          {w.terms && ` If NEAR Intents says after ${clock(w.terms.knownBy)} that it still hasn't seen the money, it can't happen any more and you can start again.`}
+          {w.terms && !w.accepted && ` If NEAR Intents says after ${clock(w.terms.knownBy)} that it still hasn't seen the money, it can't happen any more and you can start again.`}
         </Notice>
       );
     case "moving":
@@ -79,7 +79,7 @@ export function WithdrawalStatus({ w }: { w: Withdrawal }) {
     case "failed":
       return <Notice tone="danger" title="NEAR Intents says this failed"><span className="break-all">{what}.</span> Check your private balance here and at {nearCom}, and your address on BNB Smart Chain, before you start another one.</Notice>;
     case "review":
-      return <Notice tone="danger" title="Look at this one yourself">Notara can't say how this withdrawal ended: <span className="break-all">{what}.</span> What NEAR Intents reported doesn't match the terms, or no clear answer came within a day. Check your address on BNB Smart Chain and your private balance at {nearCom} before you start another one.</Notice>;
+      return <Notice tone="danger" title="Look at this one yourself">Notara can't say how this withdrawal ended: <span className="break-all">{what}.</span> What NEAR Intents reported doesn't fit together or doesn't match the terms, or no clear answer came within a day. Check your address on BNB Smart Chain and your private balance at {nearCom} before you start another one.</Notice>;
     case "cancelled":
       return <Notice title="Cancelled">Nothing was sent.</Notice>;
     case "expired":

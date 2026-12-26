@@ -136,7 +136,7 @@ async function refresh(w: Withdrawal, opts: Options): Promise<Withdrawal> {
     const allowed = (total: number) => decide({ op: "limit", action: "check", callers, total }).ok;
     if (!allowed(0) || !allowed(await countUse("check", "everyone", at))) return w;
     const reply = await paymentStatus(w.details.terms.depositAddress, { ...opts, timeoutMs: LOOK_MS });
-    return await apply(w, { kind: "report", at, reply }, opts);
+    return await apply(w, { kind: "report", at, reply, accepted: w.details.accepted === true }, opts);
   } catch (e: any) {
     // Errors can quote rows or replies, so only the kind of error is logged.
     console.error("Checking a withdrawal failed:", e?.code ?? e?.name);

@@ -278,6 +278,8 @@ enum Event {
     Report {
         at: u64,
         reply: Value,
+        /// The provider answered that it took the signed text.
+        accepted: bool,
     },
 }
 
@@ -395,7 +397,11 @@ impl Step {
                 (s, None) if s.is_out() => State::Review,
                 (s, _) => s,
             }),
-            Event::Report { at, reply } => {
+            Event::Report {
+                at,
+                reply,
+                accepted,
+            } => {
                 need(at <= now, Refusal::BadRequest)?;
                 let Some(terms) = terms.filter(|_| state.is_out()) else {
                     return is(state);
@@ -414,7 +420,12 @@ impl Step {
                     "FAILED" => is(State::Failed),
                     "KNOWN_DEPOSIT_TX" | "PROCESSING" | "INCOMPLETE_DEPOSIT" => is(State::Moving),
                     "PENDING_DEPOSIT" if state == State::Sending && at >= terms.known_by => {
-                        is(State::NotSent)
+                        // It took the text but never saw the money. One of the two is wrong, so a person looks.
+                        is(if accepted {
+                            State::Review
+                        } else {
+                            State::NotSent
+                        })
                     }
                     _ => is(state),
                 }

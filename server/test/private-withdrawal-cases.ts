@@ -302,6 +302,12 @@ export async function privateWithdrawalCases(t: TestContext, raw: (sql: string) 
         assert.equal((await m.terms()).state, "ready", "now it can't happen any more, so a new one may start");
         assert.equal(m.provider.count("/submit-intent"), 1);
       }
+      // Taken by the provider, but the money was never seen. That contradicts itself, so it is never called "not sent".
+      const m = await merchant();
+      const w = await signed(m);
+      assert.equal((await m.send(w.id, w.answer)).accepted, true);
+      m.clock.now = T + 25 * MIN;
+      assert.equal((await m.current()).state, "review");
       assert.doesNotMatch(JSON.stringify(logged), /CANARY|merchant-|0x5a/);
     } finally {
       console.error = log;
