@@ -45,7 +45,7 @@ New files: `crates/payment-core/src/payout.rs`, `server/test/private-withdrawal*
 
 ## Not proven
 
-Only a real withdrawal can confirm these. Each one fails safely: nothing is signed, or the page keeps waiting.
+Only a real withdrawal can confirm these. If a guess is wrong, nothing is signed or the page keeps waiting, **except for points 6 and 8**. If either of those is wrong, the page could say "didn't go through" about a withdrawal that still happens, and the merchant could start a second one. Both would reach the merchant's own address.
 
 1. **The text NEAR Intents really returns.** The only published example shows `intents.near` and a `token_diff`, for a public balance. We expect `intents.far`, one `transfer` and the `imt:` token, which other pages of the documentation describe. If it has a `memo`, `msg` or `min_gas`, or spaces in the text, nobody can sign until the rule is changed.
 2. **When that text ends.** The documentation mentions up to 96 hours for some deposits. We refuse a text that ends after the one-time address or our own 15 minutes. If real texts last longer, this needs a decision and not just a wider limit, because a long-lived text could still run after Notara calls the withdrawal over.
