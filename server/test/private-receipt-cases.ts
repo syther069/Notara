@@ -257,6 +257,12 @@ export async function privateReceiptCases(t: TestContext, raw: (sql: string) => 
     await end(new Date(clock + 300 * DAY).toISOString());
     await assert.rejects(reader.ask("/shared", { link }), { message: "Private data can't be read" }, "a later end date written into the database");
     await end(row.until);
+    await raw(`update private_receipt_links set invoice_id = '${await invoice()}' where id = '${row.id}'`);
+    await assert.rejects(reader.ask("/shared", { link }), { message: "Private data can't be read" }, "nor can it be moved to another invoice");
+    await raw(`update private_receipt_links set invoice_id = '${row.invoice_id}' where id = '${row.id}'`);
+    assert.ok(await reader.ask("/shared", await share(await invoice())));
+    const browsers = (await raw("select browser from private_receipt_links")).map((r) => r.browser);
+    assert.equal(new Set(browsers).size, 2, "nobody can see that one person opened both");
     assert.ok(await reader.ask("/shared", { link }));
   });
 }

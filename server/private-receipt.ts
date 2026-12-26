@@ -124,19 +124,18 @@ function shareable(f: Facts, b: any, now: number) {
   return { picked, until, seen: shared(f, picked, until, { revoked: false, browser: "same", code: false, tries: 0 }, now) };
 }
 
-const codeRef = (id: string, code: string) => ref("receipt code", JSON.stringify([id, code]));
+const codeRef = (code: string) => ref("receipt code", code);
 /** A row moved to another invoice, or given a later end, no longer opens. */
 const place = (id: string, invoice: string, until: string) => ["receipt link", id, invoice, until];
 
 /** Makes a link. Its secret and its code are answered once and can't be looked up again. */
 async function share(f: Facts, b: any, merchant: string, now: number) {
-  const { picked, until, seen } = shareable(f, b, now);
-  if (!seen) return undefined;
+  const { picked, until } = shareable(f, b, now);
   const link = newId("");
   const code = String(randomInt(1_000_000)).padStart(6, "0");
   const id = ref("receipt link", link);
   const { invoiceId, description } = f.record;
-  const sealed = seal(place(id, invoiceId, iso(until)), { ...picked, merchant, description, code: codeRef(id, code) } satisfies Shown);
+  const sealed = seal(place(id, invoiceId, iso(until)), { ...picked, merchant, description, code: codeRef(code) } satisfies Shown);
   await sql("insert into private_receipt_links (id, invoice_id, merchant, until, sealed) values ($1, $2, $3, $4, $5)", [id, invoiceId, ref("merchant", merchant), iso(until), sealed]);
   return { link, code };
 }
@@ -166,17 +165,18 @@ async function openLink(b: any, ask: PrivateAsk, now: number) {
   // A try is counted before the code is compared, so tries sent at the same moment can't get past the limit.
   const [r] = code === undefined
     ? await sql("select * from private_receipt_links where id = $1", [id])
-    : await sql("update private_receipt_links set tries = tries + case when browser is null then 1 else 0 end where id = $1 returning *", [id]);
+    : await sql("update private_receipt_links set tries = tries + 1 where id = $1 returning *", [id]);
   if (!r) return undefined;
 
   const s: Shown = open(place(id, r.invoice_id, r.until), r.sealed);
+  // With the link in it, the database can't tell that two links were opened in the same browser.
   const mine = ref("receipt browser", JSON.stringify([id, key]));
   const f = await facts(r.invoice_id, { merchant: s.merchant }, now);
   const browser = r.browser === null ? "new" : r.browser === mine ? "same" : "other";
-  const seen = f && shared(f, s, Date.parse(r.until), { revoked: r.ended_at !== null, browser, code: code !== undefined && codeRef(id, code) === s.code, tries: r.tries }, now);
+  const seen = f && shared(f, s, Date.parse(r.until), { revoked: r.ended_at !== null, browser, code: code !== undefined && codeRef(code) === s.code, tries: r.tries }, now);
   if (!seen || browser === "same") return seen;
   // Two people can type the code at the same moment. The first one gets the link.
-  const claimed = await sql("update private_receipt_links set browser = $2, opened_at = $3 where id = $1 and (browser is null or browser = $2) and ended_at is null returning id", [id, mine, iso(now)]);
+  const claimed = await sql("update private_receipt_links set browser = $2, opened_at = $3 where id = $1 and (browser is null or browser = $2) returning id", [id, mine, iso(now)]);
   return claimed.length ? seen : undefined;
 }
 
