@@ -8,7 +8,8 @@ import type { PrivateAsk } from "../confidential.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
 const merchant = "merchant.example.near", payer = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
-const secrets = /CANARY|merchant\.example|5aAeb6053|0xtx|12\.5|12500000|Priya/i;
+// Not "12.5", which the seconds of a stored time can look like.
+const secrets = /CANARY|merchant\.example|5aAeb6053|0xtx|12500000|Priya/i;
 
 /** `raw` runs SQL straight on the database, to look at what is really stored. */
 export async function privateReceiptCases(t: TestContext, raw: (sql: string) => Promise<any[]>) {

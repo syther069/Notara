@@ -107,7 +107,7 @@ test("receipts over HTTP: off by default, for the two parties, and for one named
   const seen = await ask("/shared", made, { cookie: browser });
   assert.deepEqual([seen.status, seen.text], [200, preview.text], "what the merchant saw is what they get, to the letter");
   assert.doesNotMatch(seen.text, /alice|5aAeb|0x|CANARY|250\.5|cp_/i);
-  assert.equal(seen.json.receipt.paidAt, new Date().toISOString().slice(0, 10));
+  assert.equal(seen.json.receipt.paidAt, receipt.json.receipt.paidAt.slice(0, 10));
   assert.equal((await ask("/shared", { link: made.link }, { cookie: browser })).text, seen.text);
   assert.equal((await ask("/shared", { link: made.link }, { cookie: browser, origin: "https://evil.example" })).status, 403);
   for (const r of [receipt, theirs, preview, seen, first]) {

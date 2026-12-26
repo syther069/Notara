@@ -69,9 +69,9 @@ If the owner later wants email or a wallet instead, only `browser` and `code` in
 
 - **Rust.** 31 new shared vectors with answers written by hand, 489 in total.
 - **Server.** 10 cases that run on both SQLite and Postgres, and one test through the real router. A stranger, the wrong person, an ended link, one that is over and a made-up one get the same status, text and headers.
-- **Guards.** 35 were removed in Rust and 41 in the server file, one at a time. Tests noticed all of them except one: treating another browser as a new one. A second check in the database still stops that. One test was added along the way, for a code that was readable inside its encrypted row.
-- **Browser.** Tried in the built-in browser on port 5201 at 1280 and 390 px, with the real server, throwaway keys and stand-ins for both wallets and the provider. Covered: the merchant's receipt, the dialog by keyboard, preview and page identical, a wrong code, the right one, a reload, a second browser with the same link and code, ending a link, a link that ran out, an unreadable balance, the rate limit and the client's receipt. In 242 requests no link, code, invoice number or client address was in an address, and nothing about a receipt was kept in browser storage. The light theme was looked at only on the viewer's page.
-- **Full matrix.** Passed once on two clean clones of `d66c995`, the last commit that changes code: 244 app tests, 57 Rust tests, type check, format, lint, web build, Vercel build, bundle check with all 489 vectors, both audits, and unchanged lockfiles. Left out as agreed: the contract builds and the Sandbox test.
+- **Guards.** 35 were removed in Rust and checked with the shared vectors. 41 were removed in the server file and checked with the SQLite and HTTP tests. Each was removed alone. All were noticed except one: treating another browser as a new one. A second check in the database still stops that. One test was added along the way, for a code that was readable inside its encrypted row.
+- **Browser.** Tried in the built-in browser on port 5201 at 1280 and 390 px, with the real server, throwaway keys and stand-ins for both wallets and the provider. At both widths: the merchant's receipt, the preview, the list of open links, the viewer's page and the client's receipt. At one width: the finished link with its code, the dialog by keyboard, preview and page identical, a wrong code, a reload, a second browser with the same link and code, ending a link, a link that ran out, an unreadable balance and the rate limit. In 242 requests no link, code, invoice number or client address was in an address, and nothing about a receipt was kept in browser storage.
+- **Full matrix.** Passed once at `d66c995`: 244 app tests, type check, web build, Vercel build, bundle check with all 489 vectors, both audits and unchanged lockfiles on clean clones, and format, lint and 57 Rust tests in this worktree. Left out as agreed: the contract builds and the Sandbox test. After it, one sentence on the code page and two fragile checks in the receipt tests changed. The receipt tests, both type checks and the web build were run again and passed.
 
 ## Not proven
 
@@ -83,16 +83,18 @@ If the owner later wants email or a wallet instead, only `browser` and `code` in
 ## Limits
 
 - An invoice is deleted a year after it was paid, and its links go with it. A link made in the last 90 days of that year can end earlier than its date.
-- If the person clears their cookies or changes device, they need a new link.
-- Opening shared receipts counts towards the sign-in limit, 60 per address in ten minutes.
+- If the person clears their cookies or changes device, they need a new link. The same happens if they first open it inside a chat or mail app and later in their normal browser, because each keeps its own cookies. The code page says so.
+- Opening shared receipts counts towards the sign-in limit, 60 per address in ten minutes. A busy office could use it up and then have to wait before signing in with a wallet.
 
 ## Needs from the integrator
 
 1. **Handoff.** Tick CP-05 step 3 and CP-06 step 3, and add the data map row below to the operations review.
 2. **The background job's schedule.** `expireReceipts` deletes links that are over or were ended. Until the job runs, they open nothing, but the encrypted name of the person stays.
 3. **`lib.rs` header.** It lists the answers that carry data on purpose. `receiptLink` returns the names of the chosen fields and the end time, so it could be mentioned there. I left it alone because the text is shared.
-4. **Judge demo.** `SharedReceiptView` in `PrivateReceipt.tsx` takes plain data and makes no request, so the demo page can show it as it is: `{ person, until, receipt: { description, amount, asset, paidAt } }`.
-5. **Owner.** Confirm the choice of link and code above.
+4. **The `receipt` request changed.** It now needs `signed`, and for a shared view also `browser`, `code` and `tries`. The 13 older receipt vectors were edited for that. Only this branch calls it, so the version stays 1.
+5. **Own limit, if you want one.** A separate action for opening shared receipts needs `limit.rs` and the `PrivateAsk` type, which are yours. It isn't needed for the pilot.
+6. **Judge demo.** `SharedReceiptView` in `PrivateReceipt.tsx` takes plain data and makes no request, so the demo page can show it as it is: `{ person, until, receipt: { description, amount, asset, paidAt } }`. The full `PrivateReceipt` loads from the server, so the demo can't use it as it is.
+7. **Owner.** Confirm the choice of link and code above.
 
 No change to another stream's file is needed.
 

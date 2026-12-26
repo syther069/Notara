@@ -70,7 +70,7 @@ function Closed({ link }: { link: string }) {
           <FloatInput label="Six-digit code" value={code} onChange={(e) => setCode(e.target.value)} disabled={busy} inputMode="numeric" autoComplete="one-time-code" pattern="\s*(\d\s*){6}" title="Six digits" required className="w-full max-w-[260px]" />
           {error && <Notice tone="danger">{error}</Notice>}
           <Button type="submit" busy={busy}>{busy ? "Checking…" : "Open the receipt"}</Button>
-          <p className="text-[13px] leading-relaxed text-muted">The code works once and ties this link to this browser with a cookie. Use your own device, not a shared one.</p>
+          <p className="text-[13px] leading-relaxed text-muted">The code works once and ties this link to this browser with a cookie. So first open the link in the browser you normally use, on your own device, and not inside a chat or mail app.</p>
         </form>
       </Card>
     </Frame>
