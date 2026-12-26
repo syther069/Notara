@@ -27,14 +27,14 @@ export function Hackathon() {
       <P>
         The baseline is <C>e2768b0</C>, the last commit before the event, from 14 November 2026. <A href={`${REPO}/compare/e2768b0...main`}>Compare it with today</A>.
       </P>
-      {/* after-receipts, after-withdrawals */}
       <UL>
         <li>A business signs in to its own private NEAR Intents balance and reads it.</li>
         <li>Private invoices: encrypted, signed by the business and locked to one BNB wallet.</li>
         <li>Client sign-in with that wallet, for that one invoice.</li>
         <li>Prices, the rules for a one-time address, and the payment screen for BNB Smart Chain.</li>
         <li>"Paid" only when NEAR Intents and BNB Smart Chain both prove it.</li>
-        <li>A withdrawal rehearsal with real terms and a signing test.</li>
+        <li>A receipt for both sides, and a link that shows one payment to one person who needs no wallet.</li>
+        <li>Withdrawals to BNB Smart Chain that are signed and sent once, behind their own switch, and a rehearsal with real terms.</li>
         <li>The money rules in one Rust module. The same shared cases run in Rust, in WebAssembly and in the packaged server.</li>
         <li>Automatic checks for the app and the contracts on every pull request.</li>
         <li>The <A href="/private-demo">simulation</A> and these pages.</li>

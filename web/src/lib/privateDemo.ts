@@ -1,6 +1,7 @@
 // The made-up facts behind /private-demo, the simulation without money. Nothing here talks to a wallet or a server.
 // privateDemo.test.ts checks that, and that the sentences in SCREEN are still the ones on the real screens.
 import type { PrivateInvoice } from "./api";
+import type { SharedReceipt } from "./privateReceipt";
 
 /** Made-up people. No real account or address. */
 export const WHO = {
@@ -36,6 +37,14 @@ export const demoInvoice = (state: PrivateInvoice["state"], now = Date.now()): P
   },
 });
 
+export const ACCOUNTANT = { name: "Priya Shah, accountant", code: "042 917" };
+/** What the agency chose to show its accountant: the amount, the day and what it was for. */
+export const demoReceipt = (now = Date.now()): SharedReceipt => ({
+  person: ACCOUNTANT.name,
+  until: new Date(now + 14 * DAY).toISOString(),
+  receipt: { amount: PAYMENT.receive, asset: "USDC", description: demoInvoice("settled", now).terms.description, paidAt: new Date(now).toISOString().slice(0, 10) },
+});
+
 /** Copied word for word from the real private screens. */
 export const SCREEN = {
   locked: "Only the BNB Smart Chain wallet it was made for can open it. You'll sign a short message, which is free and can't move money.",
@@ -50,6 +59,8 @@ export const SCREEN = {
   paidMore: "arrived in the business's private balance. There's nothing left to do.",
   signIn: "Sign in with wallet",
   balance: "This is only the private USDC you hold on NEAR Intents.",
+  receiptCode: "Someone wants to show you a receipt for one payment. Type the six-digit code they gave you. You don't need a wallet or an account.",
+  receiptOpen: "Open the receipt",
 };
 
 interface Seen {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { BYSTANDER, PAYMENT, SCREEN, WHO, demoInvoice, inUnits } from "./privateDemo.ts";
+import { BYSTANDER, PAYMENT, SCREEN, WHO, demoInvoice, demoReceipt, inUnits } from "./privateDemo.ts";
 
 const src = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\s+/g, " ");
 
@@ -36,8 +36,14 @@ test("a bystander sees the same payment in both columns, and never the business 
   for (const row of BYSTANDER.slice(0, 2)) assert.equal(row.ordinary.text, row.private.text);
 });
 
+test("the accountant sees one payment, and never the people or the time", () => {
+  const seen = demoReceipt(Date.parse("2026-12-26T09:41:07Z"));
+  assert.deepEqual(seen.receipt, { amount: "120", asset: "USDC", description: "Website redesign, second half", paidAt: "2026-12-26" });
+  assert.doesNotMatch(JSON.stringify(seen.receipt), new RegExp(`${WHO.agency}|${WHO.client}|${WHO.oneTime}|09:41`));
+});
+
 test("the demo says what the real screens say", () => {
-  const real = ["pages/PrivateInvoice.tsx", "components/app/PrivatePay.tsx", "pages/PrivateBalance.tsx"].map(src).join(" ");
+  const real = ["pages/PrivateInvoice.tsx", "components/app/PrivatePay.tsx", "pages/PrivateBalance.tsx", "pages/PrivateReceipt.tsx"].map(src).join(" ");
   for (const [name, words] of Object.entries(SCREEN)) assert.ok(real.includes(words), `SCREEN.${name} is no longer on the real screen: ${words}`);
 });
 

@@ -27,6 +27,7 @@ The owner asked whether this really builds what the NEAR track wants, then appro
 - **Added.** Request limits in CP-04.1, a withdrawal warning in CP-06.1, and paying from a private balance as a stretch goal in CP-06.4.
 - **Waiting on the owner.** Confirm registration on HackQuest. The owner reported on 23 December 2026 that the organizer allows both AI tools and a project from before 15 December. The wallets, the amount and the highest fee for CP-04.4.
 - **Rust for critical rules.** Owner decision on 23 December 2026. New rules about money or access go in `crates/payment-core`. TypeScript gathers facts, stores and displays.
+- **Straight to main.** Owner decision on 26 December 2026. Finished phases are pushed to `main` as separate commits, without PRs, never with force, one phase at a time and each after the checks pass.
 - **One author.** From 23 December 2026 every commit, PR and merge has the owner, `syther069`, as its only author, with no co-author lines. Before opening or merging a PR, check with `git log origin/main..HEAD --format='%an %ae%n%B'`. Earlier commits with another author stay on main, because history is not rewritten.
 
 ## Phase ledger
@@ -40,10 +41,10 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | CP-02 | [x] Types | [x] Rules | [x] WASM | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-03 | [x] Private tables | [x] Auth | [x] Views | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-04 | [x] Policy | [x] Quote | [x] BSC | Steps 1 to 3 passed on a clean local copy. CI runs only when a PR opens. Open: step 4, first real payment, which also has to prove the exit check "cold reload resumes safely" with a real provider | — |
-| CP-05 | [ ] Polling | [ ] Reconcile | [ ] Receipt | CP-05.1 built: polling while a page is open, and settling on full evidence. Open: a schedule for the background job, new attempts, receipts, and proof with a real payment | — |
-| CP-06 | [ ] Preview | [ ] Withdraw | [ ] Grants | Pending | — |
+| CP-05 | [x] Polling | [ ] Reconcile | [x] Receipt | Built and on main with stand-ins, see [CP-05.1](#cp-051--showing-paid) and [receipts](steps/CP-05-receipts.md). Open: a schedule for the background job, new attempts, and proof with a real payment | — |
+| CP-06 | [x] Preview | [x] Withdraw | [x] Grants | Built and on main with stand-ins, see [withdrawals](steps/CP-06-withdrawals.md) and [receipts](steps/CP-05-receipts.md). Real withdrawals are switched off and unproven | — |
 | CP-07 | [ ] Rehearse | [ ] Pilot | [ ] Exposure | Pending | — |
-| CP-08 | [ ] Demo | [ ] Docs | [ ] Submission readiness | Pending | — |
+| CP-08 | [x] Demo | [x] Docs | [ ] Submission readiness | See [the judge story](steps/CP-08-story.md). Sentences marked `after-pilot` change after the first real payment | — |
 
 ## CP-00.1 · Baseline
 

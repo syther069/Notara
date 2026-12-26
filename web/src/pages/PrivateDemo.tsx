@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { PAYMENT, SCREEN, WHO, demoInvoice, shortAddress } from "@/lib/privateDemo";
+import { ACCOUNTANT, PAYMENT, SCREEN, WHO, demoInvoice, demoReceipt, shortAddress } from "@/lib/privateDemo";
 import { NotaraMark } from "@/components/Layout";
 import { ArrowLeft, ArrowRight, FlaskConical, Lock } from "@/components/icons";
 import { SpinThemeToggle } from "@/components/app/SpinThemeToggle";
 import { PrivacyNote, PrivateInvoiceDetails } from "@/components/app/PrivateInvoices";
+import { SharedReceiptView } from "@/components/app/PrivateReceipt";
 import { RecoveryNote } from "@/components/app/PrivateWithdrawal";
 import { Button, Card, LinkButton, Notice, Row } from "@/components/app/ui";
 import { Bystander } from "@/components/landing/Bystander";
@@ -138,26 +139,34 @@ const VIEWS: View[] = [
     tab: "Afterwards",
     you: "the agency",
     title: "After the payment",
-    // after-receipts, after-withdrawals
-    before: "Two things come next for the agency. They aren't part of this simulation yet.",
-    screen: () => (
+    before: "The agency's accountant asks for proof of this payment. The agency sends them a link, and a code by phone. Open the link as the accountant.",
+    after: "The accountant needs no wallet and no account. They see this one payment and nothing else, and the agency can end the link at any time.",
+    screen: (done, act) => (
       <div className="grid gap-x-5 md:grid-cols-2">
-        {/* after-receipts: put the receipt and the accountant's view here. */}
-        <Card>
-          <h3 className={TITLE}>Prove one payment</h3>
-          <p className="mt-1 text-[14px] leading-relaxed text-muted">A receipt it can show to one person, such as its accountant, without opening the rest of its books.</p>
-        </Card>
-        {/* after-withdrawals: put the withdrawal here. */}
+        <div className="md:col-span-2 md:mb-5">
+          <Screen path="/private-receipt#…">
+            <h3 className="text-[26px] font-extrabold tracking-[-0.035em]">Payment receipt</h3>
+            <Card className="flex flex-col items-start gap-4 [&>*]:w-full">
+              {done ? <SharedReceiptView shown={demoReceipt()} /> : (
+                <>
+                  <p className="text-[15px] leading-relaxed text-muted">{SCREEN.receiptCode}</p>
+                  <p className="tnum text-[24px] font-extrabold tracking-[0.08em]" aria-label="The code from the phone call">{ACCOUNTANT.code}</p>
+                  <div><Button onClick={act}>{SCREEN.receiptOpen}</Button></div>
+                </>
+              )}
+            </Card>
+          </Screen>
+        </div>
         <Card className="max-md:mt-5">
           <h3 className={TITLE}>Take the money out</h3>
-          <p className="mt-1 text-[14px] leading-relaxed text-muted">A withdrawal to its own BNB Smart Chain address. That payout is public. Taking out the same amount soon after a payment makes the two easy to match.</p>
+          <p className="mt-1 text-[14px] leading-relaxed text-muted">The agency withdraws to its own BNB Smart Chain address. It sees exact terms first and signs once. That payout is public. Taking out the same amount soon after a payment makes the two easy to match.</p>
         </Card>
         <RecoveryNote />
         <Card className="mt-5 flex flex-col items-start gap-4">
           <div>
             <h3 className={TITLE}>That's the whole simulation</h3>
             {/* after-pilot */}
-            <p className="mt-1 text-[14px] leading-relaxed text-muted">The real invoice, payment and balance screens are built and tested with stand-ins. They are switched off on this site, and no real payment has been made yet.</p>
+            <p className="mt-1 text-[14px] leading-relaxed text-muted">The real screens are built and tested with stand-ins. They are switched off on this site, and no real payment has been made yet.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <LinkButton to="/docs/private-payments">How it works</LinkButton>

@@ -36,8 +36,8 @@ Built and tested with stand-ins, not proven with a real payment yet, and switche
 | Address | A signed quote from NEAR Intents is checked against the route, amounts, times and privacy mode. The rule returns the whole wallet transaction, which is saved first and then shown | `quote.rs` |
 | Payment | The browser builds the transfer a second time and stops if one field differs. It asks once and never sends again by itself | shared logic in `web/src/lib/privatePay.ts` |
 | Paid | NEAR Intents must report success for this exact payment, and the deposit must be on BNB Smart Chain, from the client, in time. Missing proof waits. Wrong proof goes to a person | `evidence.rs`, `settlement.rs` |
-| Receipt | Which fields the merchant, the client or an outsider may see. No screen in this version <!-- after-receipts --> | `receipt.rs` |
-| Withdrawal | A rehearsal: real terms and a signing test, nothing is sent <!-- after-withdrawals --> | `withdrawal.rs` |
+| Receipt | Which fields the merchant, the client or an outsider may see. A shared receipt opens with a link and a one-time code, in one browser, until its end date | `receipt.rs` |
+| Withdrawal | The text to sign may do exactly one transfer. It is saved first and sent once, and a lost answer is looked up and never sent again. Behind its own switch. A rehearsal works without it | `withdrawal.rs`, `payout.rs` |
 
 | File in `server/` | Job |
 |---|---|
@@ -45,6 +45,7 @@ Built and tested with stand-ins, not proven with a real payment yet, and switche
 | `private-session.ts`, `private-client.ts` | Sign-in for the merchant and for the client. Sessions are encrypted rows, and the browser holds a random cookie |
 | `private-invoice.ts`, `private-quote.ts`, `private-settle.ts` | Creating and reading invoices, prices and addresses, and checking payments |
 | `private-store.ts` | Encrypted tables (AES-256-GCM), apart from ordinary links. The database itself allows one open payment for each invoice and one invoice for each deposit |
+| `private-receipt.ts`, `private-withdrawal.ts` | Receipts and the links that show one, and real withdrawals. Each keeps its own encrypted table |
 | `oneclick.ts`, `core.ts` | The NEAR Intents client, and the only door to the Rust module |
 
 **What each side can see** is on [Privacy and its limits](https://notara-sable.vercel.app/docs/privacy). In short: the BNB transfer and a withdrawal are public, NEAR Intents sees both sides and the amount, and Notara's server can read the invoice.

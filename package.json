@@ -2,7 +2,7 @@
   "name": "notara",
   "version": "0.1.0",
   "private": true,
-  "description": "Payment links people can trust and on-chain enforced spending for AI agents, built on NEAR",
+  "description": "Private invoices paid from BNB Smart Chain, credited in a private NEAR Intents balance",
   "type": "module",
   "license": "MIT",
   "repository": {

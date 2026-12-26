@@ -37,4 +37,4 @@ Links created, links paid, total received, and the merchant's verified website (
 - USDC on NEAR testnet: 3e2210e1184b45b64c8a434c0a7e7b23cc04ea7eb7a6c3c32520d03d4afcb8af (6 decimals)
 - NEAR: "NEAR" (24 decimals)
 
-Human docs: /agents
+Human docs: /docs

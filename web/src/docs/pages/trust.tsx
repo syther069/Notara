@@ -50,10 +50,10 @@ export function Security() {
         rows={[
           // after-pilot
           ["Private invoices, client sign-in, the payment screen and \"Paid\" on full proof", "Built and tested with stand-ins. Not proven with a real payment, and switched off on this site"],
-          // after-withdrawals
-          ["Withdrawing a private balance to BNB Smart Chain", "Rehearsal only: real terms and a signing test, nothing is sent"],
-          // after-receipts
-          ["Receipts for private payments, and showing one to someone else", "The rule for who sees which field is built. No screen in this version"],
+          // after-pilot
+          ["Withdrawing a private balance to BNB Smart Chain", "Built and tested with stand-ins, behind its own switch, which is off. A rehearsal with real terms works without it"],
+          // after-pilot
+          ["Receipts for private payments, and showing one to someone else", "Built and tested with stand-ins. Switched off on this site with the rest of private payments"],
           ["Vault: verdict checks, caps, WARN parking, pause, NEAR and NEP-141 payouts, failure callback", "Built, testnet"],
           ["Registry: bonded reports, verifier rulings, disputes", "Built, testnet; redeployed 12 November 2026 with the open-report limit fix"],
           ["Agent with a real LLM through NEAR AI Cloud", "Built; ran on testnet on 9 November 2026"],

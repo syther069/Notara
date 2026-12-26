@@ -115,6 +115,8 @@ Each stream keeps `docs/steps/<its file>` up to date after every step, with thes
 
 ## How it reaches main and the public site
 
+**Changed by the owner on 26 December 2026:** no PRs. The phases below are pushed straight to `main` in this order, as separate commits.
+
 One PR at a time, each on top of the last, in this order. A PR is opened only when the one before it is merged, so each shows just its own work. The owner opens and merges every PR, or says so for each one.
 
 | Order | Branch | What it adds | Target | What the public site shows afterwards |

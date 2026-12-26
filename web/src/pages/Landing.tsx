@@ -240,13 +240,13 @@ const PRIVATE_STEPS = [
   { title: "You're credited in private", body: "Exactly the amount you asked for. It shows Paid once NEAR Intents and BNB Smart Chain both prove it.", icon: <Coins size={20} aria-hidden /> },
 ];
 
-/** What is ready, in three honest groups. after-pilot, after-receipts, after-withdrawals */
+/** What is ready, in three honest groups. after-pilot */
 const STANDING = [
   {
     title: "Built, tested with stand-ins",
     icon: <CircleCheck size={18} aria-hidden />,
     ink: "bg-success-soft text-success",
-    items: ["An invoice locked to one client's wallet", "Sign-in for both sides", "The payment screen", '"Paid" only when NEAR Intents and BNB Smart Chain both prove it'],
+    items: ["An invoice locked to one client's wallet", "Sign-in for both sides", "The payment screen", '"Paid" only when NEAR Intents and BNB Smart Chain both prove it', "A receipt you can show to one person, such as your accountant", "A withdrawal that is signed and sent once"],
   },
   {
     title: "Checked for real, without money",

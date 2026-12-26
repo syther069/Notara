@@ -68,16 +68,21 @@ export function PrivatePayments() {
       <P>
         The balance belongs to the agency's NEAR account, not to Notara. The agency can sign in at <A href="https://near.com">near.com</A> with the same wallet and move it from there. That relies on NEAR Intents, so it can't help while that service is down.
       </P>
-      {/* after-withdrawals */}
+      {/* after-pilot */}
       <P>
-        Notara has a rehearsal for withdrawing to BNB Smart Chain. It shows real terms and tests that the wallet can sign, and it sends nothing. A real payout is public.
+        Notara can also withdraw to BNB Smart Chain. The agency sees the exact terms, confirms the address and signs once. Notara sends that signature once and never repeats it. If the answer gets lost, it looks up what happened. This is built and tested with stand-ins, and has its own switch, which is off. A rehearsal
+        shows real terms and tests that the wallet can sign, and it sends nothing. A real payout is public.
       </P>
 
       <H2>Proving one payment</H2>
-      {/* after-receipts */}
+      {/* after-pilot */}
       <P>
-        A receipt shows each person only what they may see. The business sees every field, the client sees all but the provider's reference, and an outsider such as an accountant could see only fields the business picks from a short safe list. That rule is built and tested. This version has no
-        receipt screen.
+        Both sides get a receipt for a paid invoice. It shows each person only what they may see. The business sees every field, the client sees all but the provider's reference, and an outsider such as an accountant sees only fields the business picks from a short safe list. Never the client's wallet, the account, the
+        transaction or a balance.
+      </P>
+      <P>
+        To show one, the business names the person, picks the fields and an end date, and checks a preview. It sends a link, and gives a six-digit code another way. The code works once and ties the link to that browser. Five wrong codes close it, and the business can end it at any time. This shows that the person
+        got both from the business. It doesn't check their identity, and a copy they saved can't be taken back.
       </P>
 
       <H2>What is proven</H2>
@@ -148,7 +153,9 @@ export function Privacy() {
           ["Private invoices", "Encrypted, in tables apart from ordinary links. Deleted 30 days after an unpaid invoice expires, or a year after it's paid"],
           ["Details from NEAR Intents", "Encrypted, and not used after 24 hours"],
           ["Sign-ins", "Encrypted, for eight hours at most"],
-          ["In your browser", "A random sign-in cookie that scripts can't read. No invoice is saved there"],
+          ["Receipt links", "Only keyed hashes of the link, the code and the browser. The person's name is encrypted. Deleted after the end date or once ended"],
+          ["Withdrawals", "Encrypted. Terms and texts aren't used after 24 hours. The address, the amount and the outcome go after 30 days. The wallet's signature is never stored"],
+          ["In your browser", "Random cookies that scripts can't read, for signing in and for opening a receipt you were shown. No invoice is saved there"],
           ["In addresses", "No name or amount. The invoice's id comes after #, which browsers don't send"],
         ]}
       />

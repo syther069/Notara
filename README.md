@@ -46,7 +46,7 @@ The private column is what we expect, and **it is not proven with a real payment
 
 ## What is ready
 
-<!-- after-pilot, after-receipts, after-withdrawals -->
+<!-- after-pilot -->
 
 | | State |
 |---|---|
@@ -54,8 +54,8 @@ The private column is what we expect, and **it is not proven with a real payment
 | Locked invoices, sign-in for both sides, the payment screen, "Paid" on full proof | Built, tested with a pretend wallet and provider. **Switched off on the public site** |
 | Signing in with a NEAR wallet and reading a private balance | Done with a real wallet on 23 December 2026. The balance was 0 |
 | Prices from NEAR Intents | Practice quotes from the live service on 24 December 2026 for 1 to 200 USDC, about 1.13% over the invoice |
-| Withdrawing to BNB Smart Chain | A rehearsal: real terms and a signing test, and nothing is sent. The balance can also be moved at near.com with the same wallet |
-| A receipt that shows one payment to one person | The rule for who sees which field. No screen in this version |
+| Withdrawing to BNB Smart Chain | Built, tested with stand-ins, and behind its own switch, which is off. A rehearsal with real terms and a signing test works without it. The balance can also be moved at near.com with the same wallet |
+| A receipt for both sides, and showing one payment to one person, such as an accountant | Built, tested with stand-ins. The person needs a link and a code, and no wallet |
 | A real payment from start to finish | **Not done yet** |
 
 ## What is new
@@ -64,7 +64,6 @@ Built for the NEAR Intents track "Confidential Payments" of the [BNB Privacy Hac
 
 **[Compare the baseline with today](https://github.com/syther069/Notara/compare/e2768b0...main)**
 
-<!-- after-receipts, after-withdrawals -->
 
 | New since the baseline | Where |
 |---|---|
@@ -73,7 +72,8 @@ Built for the NEAR Intents track "Confidential Payments" of the [BNB Privacy Hac
 | Encrypted invoices, locked to one BNB wallet | [server/private-invoice.ts](server/private-invoice.ts), [server/private-store.ts](server/private-store.ts), [server/private-client.ts](server/private-client.ts) |
 | Prices, the one-time address and the payment screen | [server/private-quote.ts](server/private-quote.ts), [web/src/components/app/PrivatePay.tsx](web/src/components/app/PrivatePay.tsx) |
 | "Paid" from two sources that agree | [server/private-settle.ts](server/private-settle.ts), [crates/payment-core/src/evidence.rs](crates/payment-core/src/evidence.rs) |
-| A withdrawal rehearsal | [server/withdrawal.ts](server/withdrawal.ts) |
+| Receipts, and a link that shows one of them to one person | [server/private-receipt.ts](server/private-receipt.ts), [crates/payment-core/src/receipt.rs](crates/payment-core/src/receipt.rs) |
+| Withdrawals that are signed and sent once, and a rehearsal | [server/private-withdrawal.ts](server/private-withdrawal.ts), [crates/payment-core/src/payout.rs](crates/payment-core/src/payout.rs), [server/withdrawal.ts](server/withdrawal.ts) |
 | The simulation | [web/src/pages/PrivateDemo.tsx](web/src/pages/PrivateDemo.tsx) |
 | Automatic checks on every pull request | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 

@@ -21,6 +21,7 @@ export const useGo = () => useContext(GoCtx);
 
 /** The landing page's main sections, kept to four so the bar stays short. Account check and Cost are reached by scrolling. */
 const SECTIONS = [
+  { id: "private", title: "Private payments" },
   { id: "get-paid", title: "Get paid" },
   { id: "send", title: "Send" },
   { id: "agents", title: "AI agents" },
@@ -232,6 +233,7 @@ export function MarketingShell() {
                   <p className="text-[13px] font-semibold text-muted">App</p>
                   {(
                     [
+                      ["/private-demo", "Private payment simulation"],
                       ["/dashboard", "Dashboard"],
                       ["/get-paid", "Get Paid"],
                       ["/send", "Send"],
@@ -271,7 +273,7 @@ export function MarketingShell() {
               </div>
             </div>
             <div className="flex flex-wrap justify-between gap-x-8 gap-y-2 border-t border-border/70 pt-6 text-[13px] text-muted">
-              <span>Built on NEAR. Testnet prototype, not audited: keep real-money amounts small.</span>
+              <span>Built on NEAR. Prototype, not audited: keep real-money amounts small.</span>
             </div>
           </div>
         </footer>
