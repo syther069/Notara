@@ -361,7 +361,7 @@ Built on 26 December 2026.
 - **Limit.** Ten payments per run, the longest unchecked first. That is enough for about 200 open payments a day. Raise it when more are open.
 - The first push failed in CI on a test that counted log lines: Node 22, which CI uses, logs an extra SQLite notice. Run the tests on Node 22 before a push, not only on a newer version.
 - Evidence. 302 app tests on Windows and on Linux with Node 22, and the bundle check calls the packaged job from an empty folder, with and without a storage key.
-- **To check after the deploy.** The run shows in the project's Schedules tab and in the logs as "Private payments job: ...". Vercel doesn't retry a failed run. The next hour does the work.
+- **It runs on Vercel.** The owner saw a run in the Schedules tab on 26 December 2026. Private storage isn't set up there, so it had nothing to do. A run with real data is not proven yet. Each run shows in the project's Schedules tab and in the logs as "Private payments job: ...". Vercel doesn't retry a failed run. The next hour does the work.
 
 ## Evidence carried forward
 
