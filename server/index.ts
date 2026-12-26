@@ -34,9 +34,10 @@ import { createPrivateInvoice, privateInvoiceView, privateTerms, privateTermsMes
 import { privateSessions, SessionError } from "./private-session.ts";
 import { payPrivateInvoice, quotePrivateInvoice, QuoteError } from "./private-quote.ts";
 import { reconcile, resolvePayment } from "./private-settle.ts";
-import { expireReceipts, privateReceipts } from "./private-receipt.ts";
-import { expireWithdrawals, privateWithdrawals } from "./private-withdrawal.ts";
-import { countUse, expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady, testedKey } from "./private-store.ts";
+import { runPrivateJob } from "./private-job.ts";
+import { privateReceipts } from "./private-receipt.ts";
+import { privateWithdrawals } from "./private-withdrawal.ts";
+import { countUse, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady, testedKey } from "./private-store.ts";
 import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
 import { fetchTx, receivedInTx } from "./nearpay.ts";
@@ -632,7 +633,7 @@ async function privateClient(req: IncomingMessage, res: ServerResponse, step: st
   throw new HttpError(404, "Not found");
 }
 
-/** Vercel's scheduler sends this header (https://vercel.com/docs/cron-jobs/manage-cron-jobs). */
+/** For a scheduler that calls an address. On Vercel the schedule runs server/vercel-job.ts instead and needs no secret. */
 function fromScheduler(req: IncomingMessage): boolean {
   const digest = (s: string) => createHash("sha256").update(s).digest();
   const secret = process.env.CRON_SECRET;
@@ -685,12 +686,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (PUBLIC && LOCAL_ONLY.test(path)) throw new HttpError(404, "Not available on the public site. This runs locally only.");
   // Outside the switch below: data must still be deleted on time when private payments are off.
   if (m === "GET" && path === "/api/jobs/expire") {
-    if (!fromScheduler(req) || !storeReady()) throw new HttpError(404, "Not found");
-    // Finds payments whose page nobody opens again.
-    await reconcile({}, { partnerKey: process.env.ONECLICK_JWT });
-    await expire();
-    await expireReceipts();
-    await expireWithdrawals({ partnerKey: process.env.ONECLICK_JWT });
+    if (!fromScheduler(req) || !(await runPrivateJob())) throw new HttpError(404, "Not found");
     return send(res, 200, { ok: true });
   }
 
