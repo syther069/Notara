@@ -90,7 +90,7 @@ export async function privateReceipts(step: string, b: any, ask: PrivateAsk): Pr
   const receipt = f && view(f, { kind: "merchant" }, now);
   if (!receipt) return undefined;
   if (step === "/read") {
-    // It takes a call to the provider and proves nothing about this payment, so a receipt never waits on it to be shown.
+    // It takes a call to the provider and proves nothing about this payment, so a failed one never hides the receipt.
     const available = await ask.balance().then((r) => r.available, () => undefined);
     const merchantBalance = available && formatAmount(available, NEAR_USDC.contractAddress).split(" ")[0];
     return { receipt: view(f, { kind: "merchant" }, now, { merchantBalance }) };
