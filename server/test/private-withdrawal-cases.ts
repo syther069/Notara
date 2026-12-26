@@ -347,6 +347,17 @@ export async function privateWithdrawalCases(t: TestContext, raw: (sql: string) 
     assert.deepEqual([now.state, now.paid], ["review", undefined]);
   });
 
+  await t.test("a one-time address belongs to one withdrawal, for good", async () => {
+    const [m, other] = [await merchant(), await merchant()];
+    const w = await m.terms();
+    await m.run("/cancel", { id: w.id });
+    const rows = (await raw("select id from private_withdrawals")).length;
+    other.provider.onQuote = (r) => (r.quote.depositAddress = w.terms.depositAddress);
+    await assert.rejects(other.terms(), refused("already_open"));
+    assert.equal((await raw("select id from private_withdrawals")).length, rows);
+    assert.equal(await other.current(), null);
+  });
+
   await t.test("another merchant can't see, sign, send or cancel it", async () => {
     const [m, other] = [await merchant(), await merchant()];
     const w = await signed(m);

@@ -61,7 +61,7 @@ export function WithdrawalStatus({ w }: { w: Withdrawal }) {
       return (
         <Notice tone="warning" title="Sent once, waiting for NEAR Intents">
           <span className="break-all">{what}.</span> {w.accepted ? "NEAR Intents took your signature, but hasn't reported any money moving yet." : "NEAR Intents didn't clearly answer, so this may or may not be on its way."} Notara won't send it again. This page looks every few seconds.
-          {w.terms && ` If NEAR Intents still hasn't seen it at ${clock(w.terms.knownBy)}, it can't happen any more and you can start again.`}
+          {w.terms && ` If NEAR Intents says after ${clock(w.terms.knownBy)} that it still hasn't seen the money, it can't happen any more and you can start again.`}
         </Notice>
       );
     case "moving":
@@ -85,6 +85,6 @@ export function WithdrawalStatus({ w }: { w: Withdrawal }) {
     case "expired":
       return <Notice title="The time to sign is over">Nothing was sent. Get new terms if you still want to withdraw.</Notice>;
     case "notSent":
-      return <Notice tone="warning" title="This one didn't go through"><span className="break-all">{what}.</span> NEAR Intents never saw it, and your signature has run out, so it can't happen any more. Press Refresh above, check your balance, then start again if you like.</Notice>;
+      return <Notice tone="warning" title="This one didn't go through"><span className="break-all">{what}.</span> NEAR Intents never reported the money moving, and your signature has run out, so it can't happen any more. Press Refresh above, check your balance, then start again if you like.</Notice>;
   }
 }

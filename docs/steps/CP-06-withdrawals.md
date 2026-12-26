@@ -36,11 +36,12 @@ New files: `crates/payment-core/src/payout.rs`, `server/test/private-withdrawal*
 ## Evidence
 
 - 185 new shared vectors with answers written by hand, 643 in all. The Rust tests also try every event in every state: nothing can be sent twice, and an ended withdrawal stays ended.
-- The same 17 groups of cases pass on SQLite and on in-memory Postgres, plus one test through the real router. They cover cancelling, too little balance, a wrong signer, an ended text, a changed text, a lost answer in five forms, a double click, two tabs at once, a cancel at the same moment as a send, another merchant, a changed database row, the switch going off halfway, and timed deletion.
-- Every new guard was removed once: 58 in Rust and 73 in TypeScript. Nine removals were not noticed at first. Seven got a test, and two were a repeated check that is now gone. A test notices each of the rest.
+- The same 18 groups of cases pass on SQLite and on in-memory Postgres, plus one test through the real router. They cover cancelling, too little balance, a wrong signer, an ended text, a changed text, a lost answer in five forms, a double click, two tabs at once, a cancel at the same moment as a send, another merchant, a reused one-time address, a changed database row, the switch going off halfway, and timed deletion.
+- Every new guard was removed once: 58 in Rust and 74 in TypeScript. Nine removals were not noticed at first. Seven got a test, and two were a repeated check that is now gone. A test notices each of the rest.
 - Tried in the built-in browser on port 5202 with a stand-in wallet and provider, at desktop width and 375 px. Six withdrawals made exactly six submits, a triple click included. Also tried: closing the wallet, a wrong key, a text changed on its way to the browser, a connection lost right after signing, the switch turned off halfway and terms that ran out. Nothing about a withdrawal was in browser storage, the address or the title.
 - Found that way and fixed: after a lost answer the page said "This is a rehearsal". It now shows only that the outcome is unknown.
-- The full matrix is running on a clean copy. Its result comes with the next commit.
+- The full matrix passed once on a clean copy of `c64aa8d`, on Windows with Node 24.15: both installs, type check, 263 app tests, both audits, web build, Vercel build, the package check with 643 vectors, unchanged lockfiles, format, lint and 58 Rust tests. Not run, as agreed: the contract builds and the Sandbox test. No contract changed.
+- After that only one test, two sentences on the screen and this file changed. The withdrawal tests on both databases, the HTTP test and the web type check were run again and pass. `git diff --check` is clean, and every commit is by `syther069` alone.
 
 ## Not proven
 
@@ -52,10 +53,15 @@ Only a real withdrawal can confirm these. Each one fails safely: nothing is sign
 4. **The one-time address.** We accept any valid NEAR account name except the merchant's own, the two contracts and the bridge.
 5. **What submitting does** with too little balance, or with the same text twice. The documentation says nothing about either.
 6. **What status says** before, during and after a private withdrawal, how fast it notices the transfer, and whether ten minutes is long enough before "not seen" means "never happened".
-7. **The fields of a finished withdrawal**: `amountOut`, `destinationChainTxHashes`, and the repeated route. If one is missing, the page stays at "on its way" for 24 hours and then says "Look at this one yourself", even though the money arrived.
-8. **Real prices** against the price floor, and the real fees.
-9. **A real wallet** signing this text. The wallet test signs a very similar one.
-10. Nothing ran on Neon or on Vercel. This repository still has no automated screen tests, so CI covers the checks before the wallet but not the page.
+7. **That status answers at all for a quote nobody paid into.** We expect `PENDING_DEPOSIT`. If it answers "not found", a withdrawal that never went through stays open for 24 hours, and the merchant has to use near.com until then.
+8. **That a text can't run after its end.** "Didn't go through" depends on it. The documentation implies it but doesn't say it outright.
+9. **The shape of what we submit**: the text with `public_key` and `signature`, both starting with `ed25519:`. A wrong shape would look like a lost answer, with nothing moved.
+10. **The real quote.** It has to carry an end time and no field we don't know. Otherwise nobody gets terms.
+11. **That `intents.far` still accepts the tested key.** It was checked at sign-in and in the wallet test, but isn't checked again before sending.
+12. **The fields of a finished withdrawal**: `amountOut`, `destinationChainTxHashes`, and the repeated route. If one is missing, the page stays at "on its way" for 24 hours and then says "Look at this one yourself", even though the money arrived.
+13. **Real prices** against the price floor, and the real fees.
+14. **A real wallet** signing this text. The wallet test signs a very similar one.
+15. Nothing ran on Neon or on Vercel. This repository still has no automated screen tests, so CI covers the checks before the wallet but not the page.
 
 ## Needs from the integrator
 
@@ -63,8 +69,9 @@ Only a real withdrawal can confirm these. Each one fails safely: nothing is sign
 2. **The data map row** below, and a decision by the owner on keeping the merchant's own record for 30 days.
 3. **A schedule for the cleanup job.** The same open point as for payments. Without it, encrypted details stay in the database after 24 hours, although nothing uses them.
 4. **Before the first real withdrawal**: look at the field names of one real `generate-intent` reply before anyone signs, the same way as planned for the first status reply. It moves no money, but it needs a real quote, so it needs the owner's approval.
-5. **`crates/payment-core/src/payable.rs` and others**: nothing to change. `Refusal` has one new code, `low_balance`, next to `over_limit`.
-6. Seen in passing and not touched: on a phone, the page title "Private payments" in the top bar runs under the bell icon.
+5. **`crates/payment-core/src/lib.rs`**: besides the three operations and one new code, `low_balance` next to `over_limit`, the comment at the top changed, because it counted the exceptions. The receipts branch may touch the same lines.
+6. Optional: `quote.rs` could read a live withdrawal itself. `payout.rs` now checks the live-only parts and then hands the rest over as an ordinary price. It works and is tested, so nothing depends on this.
+7. Seen in passing and not touched: on a phone, the page title "Private payments" in the top bar runs under the bell icon.
 
 ## Data map row
 
