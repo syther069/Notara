@@ -67,7 +67,7 @@ Only a real withdrawal can confirm these. If a guess is wrong, nothing is signed
 
 1. **`docs/CONFIDENTIAL_OPERATIONS.md`**: add `NOTARA_REAL_WITHDRAWALS` to the switches. Exactly `1` allows real withdrawals, on top of `NOTARA_CONFIDENTIAL=1`, whatever the deposit switches say. Keep it off until the owner approves the first real withdrawal. To stop withdrawals in an incident, remove it. Those on their way are still followed.
 2. **The data map row** below, and a decision by the owner on keeping the merchant's own record for 30 days.
-3. **A schedule for the cleanup job.** The same open point as for payments. Without it, encrypted details stay in the database after 24 hours, although nothing uses them.
+3. **A schedule for the cleanup job.** Done, it runs every hour, so encrypted details are deleted within 24 hours.
 4. **Before the first real withdrawal**: look at the field names of one real `generate-intent` reply before anyone signs, the same way as planned for the first status reply. It moves no money, but it needs a real quote, so it needs the owner's approval.
 5. **`crates/payment-core/src/lib.rs`**: besides the three operations and one new code, `low_balance` next to `over_limit`, the comment at the top changed, because it counted the exceptions. The receipts branch may touch the same lines.
 6. Optional: `quote.rs` could read a live withdrawal itself. `payout.rs` now checks the live-only parts and then hands the rest over as an ordinary price. It works and is tested, so nothing depends on this.

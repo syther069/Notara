@@ -107,7 +107,7 @@ Read "What a successful payment looks like", "Competition and scope" and CP-08 i
 1. Done on 26 December: `scripts/check-payment.ts` reads the real status reply and prints only field names and yes or no, for the safe order in [CP-05.1](CONFIDENTIAL_HANDOFF.md#cp-051--showing-paid).
 2. Reviews each stream's diff and authors, merges it, runs the full matrix and joins the step files into the handoff.
 3. A new attempt after a refund, a failure or an unpaid quote (CP-05.2), after the first real payment.
-4. A schedule for the background job, and the hosted set-up list.
+4. Done on 26 December: [an hourly schedule for the background job](CONFIDENTIAL_HANDOFF.md#cp-054--the-hourly-background-job). Open: the hosted set-up list.
 
 ## Step files
 
@@ -139,6 +139,6 @@ One PR at a time, each on top of the last, in this order. A PR is opened only wh
 - [ ] Open and merge each PR.
 - [ ] The first real payment: the wallets, the amount and the highest fee. It needs a funded wallet on BNB Smart Chain.
 - [ ] The first real withdrawal, with its own approval.
-- [ ] Production: the storage key and a copy of it, the job's secret and schedule, and each switch.
+- [ ] Production: the storage key and a copy of it, and each switch. The job's schedule needs no secret.
 - [ ] Tags for each phase, and one for the baseline.
 - [ ] Confirm the HackQuest registration, publish the X post and the video, and submit.

@@ -89,7 +89,7 @@ If the owner later wants email or a wallet instead, only `browser` and `code` in
 ## Needs from the integrator
 
 1. **Handoff.** Tick CP-05 step 3 and CP-06 step 3, and add the data map row below to the operations review.
-2. **The background job's schedule.** `expireReceipts` deletes links that are over or were ended. Until the job runs, they open nothing, but the encrypted name of the person stays.
+2. **The background job's schedule.** Done, it runs every hour. `expireReceipts` deletes links that are over or were ended. Until the job runs, they open nothing, but the encrypted name of the person stays.
 3. **`lib.rs` header.** It lists the answers that carry data on purpose. `receiptLink` returns the names of the chosen fields and the end time, so it could be mentioned there. I left it alone because the text is shared.
 4. **The `receipt` request changed.** It now needs `signed`, and for a shared view also `browser`, `code` and `tries`. The 13 older receipt vectors were edited for that. Only this branch calls it, so the version stays 1.
 5. **Own limit, if you want one.** A separate action for opening shared receipts needs `limit.rs` and the `PrivateAsk` type, which are yours. It isn't needed for the pilot.

@@ -7,7 +7,7 @@ This is the continuation record for whoever works on this next. Update after eac
 | Item | Current state |
 |---|---|
 | Stage | CP-00 to CP-03 are on main. The owner merged PR #3 and PR #4 on 23 December 2026, main is at `c6c6dfb`, and both CI jobs passed there, including the Sandbox smoke test. Only CP-00 is tagged. CP-04.1 to CP-04.3 are built on `cp-04-bsc-checkout`: who may get a private price, request limits, the rules for a real deposit address, and the client's payment screen. Real addresses have their own switch, which is off everywhere, so nobody can pay yet. CP-05.1 is built on `cp-05-reconciliation`, which starts from that branch: an invoice becomes paid once NEAR Intents and BNB Smart Chain both prove it. |
-| Next action | A schedule for the background job, a way to clear "Needs a look", and automatic screen tests. The first real payment (CP-04.4) waits for the owner's funded BSC wallet and approval. Follow the [safe order](#cp-051--showing-paid) for it. |
+| Next action | Automatic screen tests, and a menu link to the private page once it is switched on. The first real payment (CP-04.4) waits for the owner's funded BSC wallet and approval. Follow the [safe order](#cp-051--showing-paid) for it. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -41,7 +41,7 @@ Use `[ ]` for pending and `[x]` only after the step's review and build evidence 
 | CP-02 | [x] Types | [x] Rules | [x] WASM | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-03 | [x] Private tables | [x] Auth | [x] Views | On main, CI passed | [#4](https://github.com/syther069/Notara/pull/4) / `c6c6dfb` / not tagged |
 | CP-04 | [x] Policy | [x] Quote | [x] BSC | Steps 1 to 3 passed on a clean local copy. CI runs only when a PR opens. Open: step 4, first real payment, which also has to prove the exit check "cold reload resumes safely" with a real provider | — |
-| CP-05 | [x] Polling | [x] Reconcile | [x] Receipt | Built and on main with stand-ins, see [CP-05.1](#cp-051--showing-paid) and [receipts](steps/CP-05-receipts.md). Open: a schedule for the background job, and proof with a real payment | — |
+| CP-05 | [x] Polling | [x] Reconcile | [x] Receipt | Built and on main with stand-ins, see [CP-05.1](#cp-051--showing-paid) and [receipts](steps/CP-05-receipts.md). Open: proof with a real payment | — |
 | CP-06 | [x] Preview | [x] Withdraw | [x] Grants | Built and on main with stand-ins, see [withdrawals](steps/CP-06-withdrawals.md) and [receipts](steps/CP-05-receipts.md). Real withdrawals are switched off and unproven | — |
 | CP-07 | [ ] Rehearse | [ ] Pilot | [ ] Exposure | Pending | — |
 | CP-08 | [x] Demo | [x] Docs | [ ] Submission readiness | See [the judge story](steps/CP-08-story.md). Sentences marked `after-pilot` change after the first real payment | — |
@@ -190,7 +190,7 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - **Losing `NOTARA_DATA_KEY` loses every private invoice for good.** The owner must keep a copy outside Vercel before launch. There is no key rotation yet.
 - Money rules are database constraints. An invoice has at most one open or paid attempt. A deposit address belongs to one attempt. A deposit transaction pays one invoice. A decision is saved only if nothing changed since it was read, and a paid attempt stays paid.
 - Routes are `POST /api/confidential/invoices/list` for a signed-in merchant, and `/read` for that merchant or the signed-in client. Sign-in comes before any lookup. Another merchant's id, an unknown id and a malformed id get the same answer. Ids go in the body, never in an address. Every answer is `no-store` and `no-referrer`.
-- Cleanup is `GET /api/jobs/expire` with Vercel's `CRON_SECRET`. It removes provider data after 24 hours and invoices at their own deletion date, except while a payment on them is unresolved. Reads refuse provider data after 24 hours even if cleanup is late. **It is not scheduled yet**, because nothing stores provider data before CP-04. A daily run would leave encrypted leftovers for up to 48 hours, so choose the schedule there, and check the Vercel plan allows it.
+- Cleanup is `GET /api/jobs/expire` with Vercel's `CRON_SECRET`. It removes provider data after 24 hours and invoices at their own deletion date, except while a payment on them is unresolved. Reads refuse provider data after 24 hours even if cleanup is late. Since CP-05.4 [an hourly schedule](#cp-054--the-hourly-background-job) runs it on Vercel without an address or a secret.
 - **Retention, approved by the owner on 23 December 2026.** 30 days after an unpaid invoice expires, one year after a paid one. Creation sets the first as `deleteAt`. Since CP-05.1 the write that settles an invoice also dates the payment, and cleanup counts the year from there.
 - Evidence for CP-03.1. The same cases pass on SQLite and in-memory Postgres in CI. By hand they also passed on a PostgreSQL 16 server with 20 connections, where each of 240 races had one winner. Not tested on Neon itself.
 
@@ -262,7 +262,7 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - A refused quote, or the second of two clicks at the same moment, leaves an unused address open at the provider. Nobody is shown it.
 - **Not proven.** No real quote was opened, so the rules rest on the SDK's types and docs. If the provider's real reply has a field we don't know, the client is refused with a fixed code and nothing is saved. The first try may need a small rule change.
 - A client who already paid would still have seen the address after a reload. The [payment status check](#payment-status-check--before-cp-044) closed that.
-- **Fix before hosted payments.** Attempts now hold provider data, and `GET /api/jobs/expire` still has no schedule. Reads refuse the data after 24 hours, but the encrypted copy stays until the job runs.
+- Attempts now hold provider data. Since [CP-05.4](#cp-054--the-hourly-background-job) the encrypted copy is deleted within 24 hours.
 - An attempt nobody paid keeps its invoice closed after the time is over, because a late deposit could still arrive. The client needs a new invoice until CP-05 can tell.
 
 ### CP-04.3 · The payment screen
@@ -317,7 +317,7 @@ Branch `cp-05-reconciliation`, from the head of `cp-04-bsc-checkout`. Built on 2
   2. Read the real reply with `npx tsx --env-file=.env.local --env-file=.env.private.local scripts/check-payment.ts` from this branch, once right after the address is opened and before any money moves, and again after `SUCCESS`. It prints field names, yes or no for each match and what the rule would decide. It changes no payment. "STOP" means the rule must be fixed before this branch runs on that payment.
   3. If a guess was wrong, fix the rule first. Then start this branch on the same database within 24 hours of opening the address, and open the invoice. A payment that is "in progress" settles on that look.
 - **Still open for CP-05.2.** `REFUNDED` and `FAILED` stay locked as "in progress", and an unpaid quote still closes its invoice. Ending an attempt lets the next `/pay` open a second address, and "Pay" in an old tab calls the same route. So a new attempt needs its own request first.
-- **The background job has no schedule.** Without one, a payment nobody looks at within 24 hours stays "in progress", because the provider's details are deleted then. Once a day is too rare for that. Vercel's documentation says hourly cron jobs need the Pro plan, and that its newer Schedules run every 15 minutes on Hobby but send to a queue, not to an address. The owner's plan was not checked. Decide this before hosted payments.
+- The background job got its schedule in [CP-05.4](#cp-054--the-hourly-background-job).
 - One wallet transaction that pays two invoices at once settles only the first. The second stays in progress.
 
 ### Prepared for parallel work · 25 December 2026
@@ -334,7 +334,7 @@ Built on 26 December 2026 with stand-ins only. The owner asked for both.
 - **Another payment needs the client's own request.** They confirm how many payments have ended (`retry` in `settlement.rs`). An old tab, a reload, or the press that finds out never opens a new address. A double click opens one.
 - **Screens.** The client sees three steps, each something Notara really knows: sent, seen by NEAR Intents, paid. The payment screen shows the two amounts first and folds the rest. The merchant gets a list of what to do first, and "See what a stranger sees" on a new invoice.
 - **Not proven.** What NEAR Intents reports for an unpaid quote after its deadline, and what it does with money that arrives after an attempt ended. We expect `PENDING_DEPOSIT` and a refund to the client's wallet. If it answers something else for an unpaid quote, the payment just stays open.
-- **Still open.** An unpaid payment nobody looks at within 24 hours stays "in progress", because the details needed to check it are deleted. The background job needs a schedule.
+- A payment nobody opens is now looked at by [the hourly job](#cp-054--the-hourly-background-job).
 
 ### CP-05.3 · Ending a payment that "needs a look"
 
@@ -347,6 +347,20 @@ Built on 26 December 2026 with stand-ins only.
 - The rule is `resolve` in `settlement.rs`. The answer is kept inside the encrypted standing, so the tables didn't change. A closed invoice is kept for a year, like a paid one. A client, another merchant and a made-up id all get the same "not found".
 - Evidence. 301 app tests, 60 Rust tests, 705 shared vectors, both builds and the bundle check on a clean copy. Ten guards were removed in turn. Tests noticed nine, and the tenth after one more test. Tried in the browser at phone width with a stand-in server.
 - **Not kept.** Which detail didn't match. The page names the four possibilities.
+
+### CP-05.4 · The hourly background job
+
+Built on 26 December 2026.
+
+- **What runs.** Every hour, up to 15 minutes late: look at payments in progress and withdrawals on their way, then delete what is due. The work is in `server/private-job.ts`. It is safe to run twice or at the same time.
+- **How.** A Vercel Schedule (beta) in the build output, `scripts/build-vercel.mjs`, that calls its own function, `server/vercel-job.ts`. Vercel's `schedule/v1beta` trigger makes that function private: it has no address, so there is no secret to set. **Never put that trigger on the `api` function**, or the whole backend goes offline. The bundle check refuses it.
+- **Plans.** Vercel's limits page allows this on every plan. Hobby has 5,000 scheduled runs per team and billing period, and an hourly job uses about 744.
+- **Without `NOTARA_DATA_KEY` it does nothing**, not even open the database. That is the public site today.
+- **Provider details are now due after 22 hours** instead of 24. With the longest gap between two runs, 75 minutes, they are gone within the 24 hours the provider allows.
+- `GET /api/jobs/expire` with `CRON_SECRET` still does the same job, for a computer without Vercel.
+- **Limit.** Ten payments per run, the longest unchecked first. That is enough for about 200 open payments a day. Raise it when more are open.
+- Evidence. 302 app tests, and the bundle check calls the packaged job from an empty folder, with and without a storage key.
+- **To check after the deploy.** The run shows in the project's Schedules tab and in the logs as "Private payments job: ...". Vercel doesn't retry a failed run. The next hour does the work.
 
 ## Evidence carried forward
 

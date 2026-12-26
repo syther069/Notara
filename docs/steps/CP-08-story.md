@@ -36,7 +36,7 @@ Every public sentence uses one of these. The last column says how far the eviden
 | 16 | The balance belongs to the merchant's NEAR account. near.com with the same wallet is a way out that doesn't need Notara, but it needs NEAR Intents | Handoff CP-01.3, `RecoveryNote` | Real for a balance of 0. `after-pilot` |
 | 17 | Notara adds no fee. It asks for none and refuses a reply that adds one | `server/oneclick.ts`, vector "quote: added appFees" | Stand-ins |
 | 18 | The money rules are one Rust module. The same shared cases run in Rust, in WebAssembly and in the packaged server | Handoff CP-02, `scripts/check-bundle.mjs` | Stand-ins |
-| 19 | An invoice is deleted 30 days after it expires, or a year after it is paid. Provider details are kept for 24 hours | Handoff CP-03.1, `PrivacyNote` | Stand-ins. The clean-up job has no schedule yet. `after-pilot` |
+| 19 | An invoice is deleted 30 days after it expires, or a year after it is paid. Provider details are kept for 24 hours | Handoff CP-03.1, `PrivacyNote` | Stand-ins. The clean-up job runs every hour, and has nothing to delete while private payments are off |
 | 20 | Which receipt fields each person may see is a rule in Rust. There is no receipt screen on this branch | `receipt.rs`, `server/private-receipt.ts` | Stand-ins. `after-receipts` |
 | 21 | Withdrawing is a rehearsal: real terms and a signing test, and nothing can be sent | Handoff CP-01.3, `PrivateWithdrawal.tsx` | Real for the terms and the signing test. `after-withdrawals` |
 | 22 | The client needs no NEAR account | Handoff CP-03.2, `server/private-client.ts` | By design |
@@ -110,8 +110,7 @@ Settled in the review: the words "isn't end-to-end encrypted" and "This isn't an
 1. "Not proven with a real payment yet", "switched off on this site" and "no real payment has been made": homepage, demo (views 5 and 6), README, JUDGE.md, ARCHITECTURE.md, and the overview, networks, private payments, privacy, hackathon, security, FAQ and API pages.
 2. The comparison of what a bystander sees. Replace "what we expect" with what the search after the payment found, also if it is worse.
 3. The example price in `web/src/lib/privateDemo.ts`, if the real one is different.
-4. The clean-up job without a schedule, on the privacy page.
-5. The X post, the video script and claims 1, 4, 10 to 12, 14 to 16 and 19 above.
+4. The X post, the video script and claims 1, 4, 10 to 12 and 14 to 16 above.
 
 ## Needs from the integrator
 

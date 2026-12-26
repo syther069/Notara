@@ -151,16 +151,15 @@ export function Privacy() {
       <Facts
         rows={[
           ["Private invoices", "Encrypted, in tables apart from ordinary links. Deleted 30 days after an unpaid invoice expires, or a year after it's paid or closed"],
-          ["Details from NEAR Intents", "Encrypted, and not used after 24 hours"],
+          ["Details from NEAR Intents", "Encrypted, and deleted within 24 hours"],
           ["Sign-ins", "Encrypted, for eight hours at most"],
           ["Receipt links", "Only keyed hashes of the link, the code and the browser. The person's name is encrypted. Deleted after the end date or once ended"],
-          ["Withdrawals", "Encrypted. Terms and texts aren't used after 24 hours. The address, the amount and the outcome go after 30 days. The wallet's signature is never stored"],
+          ["Withdrawals", "Encrypted. Terms and texts are deleted within 24 hours. The address, the amount and the outcome go after 30 days. The wallet's signature is never stored"],
           ["In your browser", "Random cookies that scripts can't read, for signing in and for opening a receipt you were shown. No invoice is saved there"],
           ["In addresses", "No name or amount. The invoice's id comes after #, which browsers don't send"],
         ]}
       />
-      {/* after-pilot */}
-      <P>The job that deletes what is due has no schedule yet. It needs one before private payments are switched on.</P>
+      <P>A job that runs every hour deletes what is due.</P>
 
       <H2>What Notara doesn't promise</H2>
       <OL>
