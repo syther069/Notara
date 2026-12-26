@@ -410,7 +410,7 @@ function Frame({ children }: { children: ReactNode }) {
                   ))}
                 </ol>
               </nav>
-              <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5 sm:gap-2">
+              <div className="ml-auto flex items-center justify-end gap-1.5 max-md:shrink-0 sm:gap-2 md:min-w-0 md:flex-1">
                 <div className="hidden min-w-0 flex-1 justify-end md:flex">
                   <GlobalSearch open={search} setOpen={setSearch} />
                 </div>
@@ -440,7 +440,7 @@ function Frame({ children }: { children: ReactNode }) {
             <div className="px-4 pt-4 sm:px-6 lg:px-10">
               <div className="flex items-center gap-2.5 rounded-full border border-warning/25 bg-warning-soft py-1.5 pl-4 pr-1.5 text-[13px] font-semibold text-warning">
                 <TriangleAlert size={15} aria-hidden className="shrink-0" />
-                <span className="min-w-0 flex-1">Testnet prototype, not audited. {w.network === "mainnet" && w.accountId ? "You're on mainnet: links and sends move real money." : "Test money moves nothing of value."}</span>
+                <span className="min-w-0 flex-1">Prototype, not audited. {loc.pathname.startsWith("/private") ? "Private payments run on mainnet, so an invoice or a withdrawal here can move real money." : w.network === "mainnet" && w.accountId ? "You're on mainnet: links and sends move real money." : "Test money moves nothing of value."}</span>
                 <IconButton
                   label="Dismiss"
                   className="!size-8 shrink-0 hover:!bg-warning/15"

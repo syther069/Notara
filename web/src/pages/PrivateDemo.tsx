@@ -143,7 +143,7 @@ const VIEWS: View[] = [
     after: "The accountant needs no wallet and no account. They see this one payment and nothing else, and the agency can end the link at any time.",
     screen: (done, act) => (
       <div className="grid gap-x-5 md:grid-cols-2">
-        <div className="md:col-span-2 md:mb-5">
+        <div className="md:col-span-2">
           <Screen path="/private-receipt#…">
             <h3 className="text-[26px] font-extrabold tracking-[-0.035em]">Payment receipt</h3>
             <Card className="flex flex-col items-start gap-4 [&>*]:w-full">
@@ -157,7 +157,7 @@ const VIEWS: View[] = [
             </Card>
           </Screen>
         </div>
-        <Card className="max-md:mt-5">
+        <Card className="mt-5">
           <h3 className={TITLE}>Take the money out</h3>
           <p className="mt-1 text-[14px] leading-relaxed text-muted">The agency withdraws to its own BNB Smart Chain address. It sees exact terms first and signs once. That payout is public. Taking out the same amount soon after a payment makes the two easy to match.</p>
         </Card>
