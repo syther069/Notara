@@ -2,14 +2,15 @@
 //!
 //! The server does everything else: network calls, the provider's signature check, sessions, storage and wallets.
 //! Nothing here reads a clock, so the caller passes the time. Amounts are decimal strings and `u128`, never floats.
-//! An answer carries a fixed code, never a value from the request, so it is safe to log. Four exceptions carry
-//! data on purpose: a receipt view, the units of an amount the merchant typed, the route to pay an invoice by and the
-//! deposit instructions of a real quote.
+//! An answer carries a fixed code, never a value from the request, so it is safe to log. The exceptions carry
+//! data on purpose: a receipt view, the units of an amount the merchant typed, the route to pay an invoice by, the
+//! deposit instructions of a real quote, and a withdrawal's route, terms and text to sign.
 
 mod evidence;
 mod invoice;
 mod limit;
 mod payable;
+mod payout;
 mod quote;
 mod receipt;
 mod settlement;
@@ -43,6 +44,7 @@ pub enum Refusal {
     BadPayer,
     BadExpiry,
     OverLimit,
+    LowBalance,
     NotAllowed,
     AlreadyOpen,
     NotReady,
@@ -76,6 +78,7 @@ impl Refusal {
             Self::BadPayer => "bad_payer",
             Self::BadExpiry => "bad_expiry",
             Self::OverLimit => "over_limit",
+            Self::LowBalance => "low_balance",
             Self::NotAllowed => "not_allowed",
             Self::AlreadyOpen => "already_open",
             Self::NotReady => "not_ready",
@@ -111,6 +114,9 @@ enum Request {
     Resume(settlement::Resume),
     WithdrawalInput(withdrawal::Input),
     WithdrawalIntent(withdrawal::IntentCheck),
+    WithdrawalRoute(payout::Ask),
+    WithdrawalTerms(payout::Offer),
+    WithdrawalStep(payout::Step),
     Settle(settlement::Step),
     Reconcile(evidence::Report),
     Receipt(receipt::View),
@@ -134,6 +140,9 @@ fn answer(request: &str) -> Result<Value, Refusal> {
         Request::Resume(r) => r.check().map(|()| Value::Null),
         Request::WithdrawalInput(r) => r.check().map(|units| json!(units.to_string())),
         Request::WithdrawalIntent(r) => r.check().map(|()| Value::Null),
+        Request::WithdrawalRoute(r) => r.route(),
+        Request::WithdrawalTerms(r) => r.terms().map(|t| json!(t)),
+        Request::WithdrawalStep(r) => r.next(),
         Request::Settle(r) => r.next().map(|d| json!(d)),
         Request::Reconcile(r) => r.next().map(|d| json!(d)),
         Request::Receipt(r) => r.fields().map(|f| json!(f)),

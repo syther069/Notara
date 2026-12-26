@@ -3,20 +3,20 @@
 use crate::units::{is_evm_address, typed_units, utc_ms, Asset};
 use crate::{need, Refusal};
 use serde::de::{MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 /// Where private balances live.
-const VERIFIER: &str = "intents.far";
+pub(crate) const VERIFIER: &str = "intents.far";
 /// The bridge that mints private tokens. NEAR Intents publishes it as part of every private token id.
-const MINTER: &str = "51e8f94d77b5e90dc9852ca6113771e11e8382ce69473a75e313e41665de7cbe";
+pub(crate) const MINTER: &str = "51e8f94d77b5e90dc9852ca6113771e11e8382ce69473a75e313e41665de7cbe";
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input {
     // Both come straight from a person, so any JSON value must get the right error.
-    destination: Value,
-    amount: Value,
+    pub(crate) destination: Value,
+    pub(crate) amount: Value,
 }
 
 impl Input {
@@ -35,20 +35,29 @@ impl Input {
 /// The one payment the merchant agreed to, taken from a checked quote.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Payment {
-    account: String,
-    deposit_address: String,
-    amount: String,
-    deadline: u64,
+pub(crate) struct Payment {
+    pub account: String,
+    pub deposit_address: String,
+    pub amount: String,
+    pub deadline: u64,
+}
+
+/// The parts of a text that a wallet signs.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Text {
+    pub message: String,
+    pub nonce: String,
+    pub recipient: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IntentCheck {
-    now: u64,
-    payment: Payment,
+    pub(crate) now: u64,
+    pub(crate) payment: Payment,
     /// The provider's reply, which can be anything.
-    intent: Value,
+    pub(crate) intent: Value,
 }
 
 #[derive(Deserialize)]
@@ -123,6 +132,11 @@ fn is_nonce(s: &str) -> bool {
 impl IntentCheck {
     /// Accepts one transfer of the agreed amount to the agreed deposit address, and nothing else.
     pub fn check(self) -> Result<(), Refusal> {
+        self.read().map(|_| ())
+    }
+
+    /// The same check. Returns the text and when it ends.
+    pub(crate) fn read(self) -> Result<(Text, u64), Refusal> {
         let IntentCheck {
             now,
             payment,
@@ -170,6 +184,12 @@ impl IntentCheck {
                 && t.receiver_id == payment.deposit_address
                 && t.tokens == [(private_usdc, payment.amount)],
             no,
-        )
+        )?;
+        let text = Text {
+            message,
+            nonce,
+            recipient,
+        };
+        Ok((text, until))
     }
 }
