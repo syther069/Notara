@@ -24,6 +24,7 @@ const PayPage = lazy(() => import("./pages/Pay").then((m) => ({ default: m.PayPa
 const MerchantPage = lazy(() => import("./pages/Merchant").then((m) => ({ default: m.MerchantPage })));
 const ClaimPage = lazy(() => import("./pages/Claim").then((m) => ({ default: m.ClaimPage })));
 const DocsPage = lazy(() => import("./docs/DocsPage").then((m) => ({ default: m.DocsPage })));
+const PrivateDemoPage = lazy(() => import("./pages/PrivateDemo").then((m) => ({ default: m.PrivateDemoPage })));
 
 /** An old address moves to its new home, keeping any ?query and #fragment it carried. */
 function Moved({ to }: { to: string }) {
@@ -85,6 +86,7 @@ createRoot(document.getElementById("root")!).render(
 
             <Route path="docs" element={wait(<DocsPage />)} />
             <Route path="docs/:slug" element={wait(<DocsPage />)} />
+            <Route path="private-demo" element={wait(<PrivateDemoPage />)} />
 
             {/* Addresses from before the redesign. The Agents area is two pages; everything else moved. */}
             <Route path="invoices" element={<Moved to="/get-paid" />} />
