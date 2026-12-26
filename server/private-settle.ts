@@ -23,7 +23,7 @@ async function bsc(method: string, params: unknown[], opts: CallOptions): Promis
 }
 
 /** Each transaction's receipt and block. One that can't be read is left out, and the core then waits for it. */
-async function mined(reply: any, opts: CallOptions) {
+export async function mined(reply: any, opts: CallOptions) {
   const listed: unknown = reply?.swapDetails?.originChainTxHashes;
   const found = (Array.isArray(listed) ? listed.slice(0, 10) : []).map(async (t) => {
     const receipt = await bsc("eth_getTransactionReceipt", [t?.hash], opts);

@@ -104,7 +104,7 @@ Read "What a successful payment looks like", "Competition and scope" and CP-08 i
 
 ## What the integrating session does
 
-1. A script that reads one real status reply and prints only field names and yes or no, for the safe order in [CP-05.1](CONFIDENTIAL_HANDOFF.md#cp-051--showing-paid).
+1. Done on 26 December: `scripts/check-payment.ts` reads the real status reply and prints only field names and yes or no, for the safe order in [CP-05.1](CONFIDENTIAL_HANDOFF.md#cp-051--showing-paid).
 2. Reviews each stream's diff and authors, merges it, runs the full matrix and joins the step files into the handoff.
 3. A new attempt after a refund, a failure or an unpaid quote (CP-05.2), after the first real payment.
 4. A schedule for the background job, and the hosted set-up list.
