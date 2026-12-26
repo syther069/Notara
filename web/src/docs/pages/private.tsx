@@ -87,7 +87,7 @@ export function PrivatePayments() {
         rows={[
           ["Signing in and reading a private balance", "Done with a real NEAR wallet on 23 December 2026. The balance was 0 USDC, and near.com showed the same"],
           ["Signing a practice withdrawal", "Done with the same real wallet. Nothing was sent"],
-          ["Prices", "Real price checks on 24 December 2026 for 1, 2, 10 and 200 USDC. Each asked for about 1.13% more than the invoice"],
+          ["Prices", "Practice quotes from the live service on 24 December 2026 for 1, 2, 10 and 200 USDC. Each asked for about 1.13% more than the invoice. A real one can differ"],
           ["The locked invoice, the payment and the change to Paid", "Tests on both databases, and by hand in a browser with a pretend wallet and provider"],
           ["A real payment, its credit and a real withdrawal", "Not done yet"],
         ]}

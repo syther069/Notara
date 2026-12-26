@@ -31,7 +31,7 @@ Every public sentence uses one of these. The last column says how far the eviden
 | 11 | Private payments are switched off on the public site, and no real payment has been made | Handoff, "Start here". `server/confidential.ts` | Fact on 26 December 2026. `after-pilot` |
 | 12 | 200 USDC at most per invoice. About 25 minutes to pay. A failed payment is refunded to the client's wallet | `payable.rs`, `quote.rs`, handoff CP-04.2 | By design. The refund is Expected. `after-pilot` |
 | 13 | On 23 December 2026 a real NEAR wallet signed in, read its private balance (0 USDC), signed in again, and signed a practice withdrawal. near.com showed the same balance | Handoff, "Dry quotes and wallet sign-in" | Real |
-| 14 | On 24 December 2026 real price checks for 1, 2, 10 and 200 USDC came back about 1.13% above the invoice, and all fitted the cap | Handoff CP-04.1 | Real. `after-pilot` |
+| 14 | On 24 December 2026 practice quotes from the live service for 1, 2, 10 and 200 USDC came back about 1.13% above the invoice, and all fitted the cap. A real quote can differ | Handoff CP-04.1 | Real. `after-pilot` |
 | 15 | On 23 December 2026 a stranger without a key could not look up an unpaid quote | Handoff, "Visibility check" | Real, for an unpaid quote only. `after-pilot` |
 | 16 | The balance belongs to the merchant's NEAR account. near.com with the same wallet is a way out that doesn't need Notara, but it needs NEAR Intents | Handoff CP-01.3, `RecoveryNote` | Real for a balance of 0. `after-pilot` |
 | 17 | Notara adds no fee. It asks for none and refuses a reply that adds one | `server/oneclick.ts`, vector "quote: added appFees" | Stand-ins |
@@ -41,8 +41,9 @@ Every public sentence uses one of these. The last column says how far the eviden
 | 21 | Withdrawing is a rehearsal: real terms and a signing test, and nothing can be sent | Handoff CP-01.3, `PrivateWithdrawal.tsx` | Real for the terms and the signing test. `after-withdrawals` |
 | 22 | The client needs no NEAR account | Handoff CP-03.2, `server/private-client.ts` | By design |
 | 23 | The Arbitrum payment of 9 November 2026 paid a public NEAR account. It shows public settlement only | `web/src/docs/pages/getpaid.tsx`, plan | Real |
-| 25 | The payment on screen can't differ from the one the wallet gets. It is built in Rust, built again in the browser and compared field by field | Handoff CP-04.3, `web/src/lib/privatePay.ts` | Stand-ins |
 | 24 | NEAR Intents has settled every 1Click swap privately since 27 October 2026, so that alone isn't new. New here are the merchant's private balance and the invoice locked to one client | Handoff CP-01.3, plan | From the provider's changelog |
+| 25 | The payment on screen can't differ from the one the wallet gets. It is built in Rust, built again in the browser and compared field by field | Handoff CP-04.3, `web/src/lib/privatePay.ts` | Stand-ins |
+| 26 | Notara's server can't move money by itself. A transfer needs the client's or the merchant's wallet to sign. The client relies on the server for the right one-time address | `web/src/lib/privatePay.ts`. For the private balance, handoff CP-01.2: NEAR Intents moves it only with a signed intent | By design, and from the provider's documents |
 
 ## Built
 
@@ -65,12 +66,13 @@ Every public sentence uses one of these. The last column says how far the eviden
 
 26 December 2026, Windows 11, on this branch.
 
-- `npm run typecheck`, `npm run web:build`, `node scripts/build-vercel.mjs` and `node scripts/check-bundle.mjs` pass. The package check ran 458 shared cases.
+- `npm run typecheck`, `npm run web:build`, `node scripts/build-vercel.mjs` and `node scripts/check-bundle.mjs` pass. The package check ran 458 shared cases. The built CSS has no full-width `container` rule.
 - Web library tests: 29 pass, 5 of them new. The full `npm test` passes: 226 tests. No Rust, server or contract file changed, so those checks were not repeated.
 - Each rule in the new test was broken once, 10 in all. A test noticed every time.
 - Built-in browser at 1280 and 375 px: the homepage, all six demo views and the changed documentation pages. All 27 documentation pages were measured at both widths, and none scrolls sideways.
 - Keyboard only: skip link, view list, every button, visible focus, and focus moves to each new view's title.
-- The demo was finished once as a new visitor on the built site, served by the real server without any setting. It made no request, saved nothing in the browser, and showed the stranger no detail. The site itself asks its own server for the testnet contract addresses once on every page. The demo doesn't use them.
+- The demo was finished once as a new visitor on the built site, served by the real server without any setting. Nothing the visitor did made a request or was saved in the browser, and the stranger saw no detail. Opening the page directly loads what every page of the site loads: a font stylesheet, the testnet contract addresses and the public list of NEAR wallets. The demo uses none of the last two.
+- The README's run steps work. The server and the demo also start without the Rust build, as the README says.
 - 136 inside links and 21 outside links work. Blockchain explorer links were not opened, because this stream makes no calls there. They are unchanged from the older pages.
 
 ## Not proven
@@ -108,7 +110,7 @@ Every public sentence uses one of these. The last column says how far the eviden
 ## For the owner to decide
 
 - **When this goes live.** The public site will then say that private payments are built but switched off and not proven. That is honest, and it is also the first thing visitors read. The alternative is to merge it only after the first real payment.
-- **Two sentences on the real private screens** say that something isn't "end-to-end encrypted" and isn't "anonymous". Rule 10 of the sprint plan says never to write those words. Both sentences only deny it, and I left them because those files belong to the receipts stream. Keep or reword?
+- **Two sentences on the real private screens** say that something isn't "end-to-end encrypted" and isn't "anonymous". Rule 10 of the sprint plan says never to write those words. Both only deny it, and I left them because those files belong to the receipts stream. The simulation shows the first one in view 2, because it uses the real note, so it is on the public site from the day of the merge. Keep or reword?
 - The X post, the video, and which accounts and hashtags to name. I didn't check any account names.
 
 ## Data map row
@@ -156,7 +158,7 @@ One complete moment: one invoice, from a stranger's closed door to the money in 
 | 1:05 | View 3. Point at the amounts, then at "What others can see". Press "Pay with my wallet" and wait for "This invoice is paid" | They see every number before paying, and what stays public. One transfer, from their own wallet. Notara calls it paid only when NEAR Intents and BNB Smart Chain both prove it. |
 | 1:28 | View 4. Press "Sign in with wallet" | The agency signs in. There it is. Exactly the invoiced amount, in a balance that belongs to its own NEAR account, not to us. |
 | 1:43 | View 5. Move from the left card to the right one, row by row | Now stand outside. With an ordinary link you can see who paid, how much, which business got it and what for. With a private invoice, the last two are gone. The payment itself is still public, and so is a later withdrawal. The client is told so before paying. |
-| 2:07 | Homepage, "What is ready, and what isn't yet" | What you saw is a simulation. The real screens are built and tested with stand-ins. A real wallet has signed in and real prices came back. A real payment is the next step. |
+| 2:07 | Homepage, "What is ready, and what isn't yet" | What you saw is a simulation. The real screens are built and tested with stand-ins. A real wallet has signed in, and the live service has quoted prices. A real payment is the next step. |
 | 2:22 | The address of the simulation, large | Try it yourself. No wallet, no money, two minutes. Notara. |
 
 `after-pilot`: record views 2 to 4 on the real screens with the real payment. Blur both accounts, the one-time address and the transaction, and never show the two halves of the payment together. Then change the words at 2:07 to what the search after the payment found.

@@ -49,7 +49,7 @@ Built and tested with stand-ins, not proven with a real payment yet, and switche
 
 **What each side can see** is on [Privacy and its limits](https://notara-sable.vercel.app/docs/privacy). In short: the BNB transfer and a withdrawal are public, NEAR Intents sees both sides and the amount, and Notara's server can read the invoice.
 
-**The simulation** at `/private-demo` is a page of its own. It uses made-up facts from `web/src/lib/privateDemo.ts`, and a test checks that it can't reach a wallet, a server or browser storage.
+**The simulation** at `/private-demo` is a page of its own. It uses made-up facts from `web/src/lib/privateDemo.ts`, and a test checks that its own files use no wallet, no server call and no browser storage.
 
 ## Overview of the rest
 
@@ -214,8 +214,8 @@ The vault rebuilds the same text and checks it with `env::ed25519_verify`. A sha
 | Vault owner | a person's wallet (or a local key for the demo vault) | approve and reject, caps, pause, withdraw | |
 | Vault full-access key | setup only | deploy and upgrade the vault | deleted on the demo vault on 2026-11-12; visitor vaults never have one |
 | Checking-service signer key | the backend | sign verdicts | move money by itself |
-| Storage key for private invoices | the backend | read and write the private records | move money. Losing it loses the private invoices |
-| NEAR Intents partner key | the backend | ask for prices, addresses and payment status | move a merchant's or a client's money |
+| Storage key for private invoices | the backend | read and write the private records | move money by itself. Losing it loses the private invoices |
+| NEAR Intents partner key | the backend | ask for prices, addresses and payment status | move money by itself |
 | Send-link sponsor | the backend | pay gas and storage for send-link claims | move a link's USDC (only the link's key signs that) |
 
 Trust assumptions:
@@ -224,6 +224,7 @@ Trust assumptions:
 - The vault owner is a person, not the agent.
 - NEAR RPC and FastNear return correct data. When they don't answer, the decision is at least WARN.
 - For private payments, NEAR Intents delivers what it signed and reports it honestly. Notara also reads the deposit on BNB Smart Chain, but it can't see the private credit from outside.
+- The client relies on Notara's server for the right one-time address. The browser checks that the wallet pays exactly what the page shows, but it can't tell whether the server is honest.
 
 ## Data sources
 

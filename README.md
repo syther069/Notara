@@ -53,7 +53,7 @@ The private column is what we expect, and **it is not proven with a real payment
 | The simulation | Works today, for anyone |
 | Locked invoices, sign-in for both sides, the payment screen, "Paid" on full proof | Built, tested with a pretend wallet and provider. **Switched off on the public site** |
 | Signing in with a NEAR wallet and reading a private balance | Done with a real wallet on 23 December 2026. The balance was 0 |
-| Prices from NEAR Intents | Real price checks on 24 December 2026 for 1 to 200 USDC, about 1.13% over the invoice |
+| Prices from NEAR Intents | Practice quotes from the live service on 24 December 2026 for 1 to 200 USDC, about 1.13% over the invoice |
 | Withdrawing to BNB Smart Chain | A rehearsal: real terms and a signing test, and nothing is sent. The balance can also be moved at near.com with the same wallet |
 | A receipt that shows one payment to one person | The rule for who sees which field. No screen in this version |
 | A real payment from start to finish | **Not done yet** |
@@ -87,7 +87,7 @@ NEAR Intents already settles every 1Click swap in private, so that alone isn't n
 |---|---|---|
 | The agency's NEAR wallet | Sign invoices, read the private balance, sign a withdrawal | |
 | The client's BNB wallet | Open its one invoice and pay it | See other invoices or the balance |
-| Notara's server | Read private invoices, ask NEAR Intents for prices and status | Move the agency's or the client's money |
+| Notara's server | Read private invoices, ask NEAR Intents for prices and status, tell the client which one-time address to pay | Move money by itself. That needs the agency's or the client's wallet to sign |
 | NEAR Intents | See both sides and the amount, carry out the swap, hold the private balance | See what the payment is for |
 | Everyone else | See the transfer on BNB Smart Chain | Open the invoice |
 

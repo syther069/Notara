@@ -167,6 +167,7 @@ function HeroVisual() {
               <div className="min-w-0">
                 <p className="text-[13.5px] font-bold leading-snug">Your private balance: {PAYMENT.receive} USDC</p>
                 <p className="mt-0.5 text-[12px] leading-snug text-muted">In your own NEAR Intents account. You see it after signing in.</p>
+                <Example className="mt-2" />
               </div>
             </div>
           </Panel>
@@ -251,7 +252,7 @@ const STANDING = [
     title: "Checked for real, without money",
     icon: <Wallet size={18} aria-hidden />,
     ink: "bg-accent-soft text-highlight",
-    items: ["A NEAR wallet signed in and read its private balance, which was 0", "The same wallet signed a practice withdrawal", "Real prices for 1 to 200 USDC, about 1.13% over the invoice"],
+    items: ["A NEAR wallet signed in and read its private balance, which was 0", "The same wallet signed a practice withdrawal", "Practice quotes from the live service for 1 to 200 USDC, about 1.13% over the invoice"],
   },
   {
     title: "Not proven yet",
@@ -273,7 +274,8 @@ function PrivateSections() {
             title="The same payment, seen from outside."
             lead="A client's payment is public on BNB Smart Chain either way. A private invoice takes away the part that points to your business."
           />
-          <div className="mt-12">
+          <div className="mt-10">
+            <Example className="mb-4">Made-up example</Example>
             <Bystander />
           </div>
           {/* after-pilot */}

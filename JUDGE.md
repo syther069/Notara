@@ -55,7 +55,7 @@ NEAR Intents already settles every 1Click swap in private, so that alone isn't n
 | A stranger or a wrong wallet learns nothing from the link | Tests on SQLite and Postgres, and by hand in a browser with a pretend wallet |
 | The payment can't be changed between screen and wallet | Built in Rust, rebuilt in the browser and compared field by field. Tested with stand-ins |
 | A merchant controls the private balance | A real NEAR wallet signed in on 23 December 2026 and signed a practice withdrawal. The balance was 0, and near.com showed the same |
-| The price stays close to the invoice | Real price checks on 24 December 2026: about 1.13% over it for 1, 2, 10 and 200 USDC |
+| The price stays close to the invoice | Practice quotes from the live service on 24 December 2026: about 1.13% over it for 1, 2, 10 and 200 USDC |
 | A stranger can't look the payment up at NEAR Intents | Checked for one unpaid quote on 23 December 2026. **Not checked for a paid one** |
 | A real payment, its private credit and a real withdrawal | **Not proven yet** |
 
@@ -63,7 +63,7 @@ Each step, its tests and its open questions are in the [handoff](docs/CONFIDENTI
 
 ## Who can see what
 
-- **Notara's server** can read private invoices, because it has to check the payment. They are encrypted in storage. It can't move anyone's money.
+- **Notara's server** can read private invoices, because it has to check the payment. They are encrypted in storage. It can't move money by itself, because that needs the agency's or the client's wallet to sign. The client does rely on it for the right payment address.
 - **NEAR Intents** sees the client, the agency and the amount, but not what the payment is for. The private balance relies on it.
 - **Anyone** can see the client's transfer on BNB Smart Chain, and a later withdrawal. Someone who compares amounts and times may still connect them.
 

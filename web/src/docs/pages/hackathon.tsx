@@ -32,7 +32,7 @@ export function Hackathon() {
         <li>A business signs in to its own private NEAR Intents balance and reads it.</li>
         <li>Private invoices: encrypted, signed by the business and locked to one BNB wallet.</li>
         <li>Client sign-in with that wallet, for that one invoice.</li>
-        <li>Real prices, the rules for a one-time address, and the payment screen for BNB Smart Chain.</li>
+        <li>Prices, the rules for a one-time address, and the payment screen for BNB Smart Chain.</li>
         <li>"Paid" only when NEAR Intents and BNB Smart Chain both prove it.</li>
         <li>A withdrawal rehearsal with real terms and a signing test.</li>
         <li>The money rules in one Rust module. The same shared cases run in Rust, in WebAssembly and in the packaged server.</li>

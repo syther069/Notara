@@ -39,6 +39,7 @@ export function Security() {
         <li>The Notara signer key is a local file when you run Notara yourself, and an environment variable on the public deploy, where the server also holds the shared visitor-vault agent key and signs verdicts for visitor vaults. Whoever holds the key can sign any verdict.</li>
         <li>Whoever holds a vault's full-access key can change it, until that key is deleted with lock-vault. The shared demo vault was locked on 12 November 2026, and visitor vaults never have one.</li>
         <li>Notara's server can read private invoices, because it has to check the payment. They are stored encrypted. Whoever holds the server's storage key can read them, and losing that key loses them.</li>
+        <li>A client who pays a private invoice relies on Notara's server for the right one-time address. The page makes sure the wallet pays exactly what is shown, but it can't tell whether the server is honest.</li>
         <li>A send link is like cash: anyone holding it can claim it.</li>
         <li>A website proof shows control of a domain when it was checked, not who the business is.</li>
       </UL>

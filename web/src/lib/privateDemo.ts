@@ -10,7 +10,7 @@ export const WHO = {
   oneTime: "0x2222222222222222222222222222222222222222",
 };
 
-/** An example price, 1.13% over the invoice, like the real price checks of 24 December 2026. after-pilot */
+/** An example price, 1.13% over the invoice, like the practice quotes of 24 December 2026. after-pilot */
 export const PAYMENT = { send: "121.36", least: "120.16", receive: "120", refundFee: "0.01" };
 
 export const inUnits = (decimal: string, places: number) => {

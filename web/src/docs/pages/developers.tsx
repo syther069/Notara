@@ -30,8 +30,8 @@ export function Architecture() {
           ["Owner key", "A human", "Approve or reject, set caps, pause, withdraw, hand over the vault", "Nothing outside the vault's own methods"],
           ["Vault full-access key", "Setup only", "Deploy or upgrade the vault", "Deleted by lock-vault for production"],
           ["Notara signer key", "The Notara service", "Sign verdicts", "Move money by itself"],
-          ["Storage key for private invoices", "The backend", "Read and write the private records", "Move money. Losing it loses the private invoices"],
-          ["NEAR Intents partner key", "The backend", "Ask for prices, addresses and payment status", "Move a merchant's or a client's money"],
+          ["Storage key for private invoices", "The backend", "Read and write the private records", "Move money by itself. Losing it loses the private invoices"],
+          ["NEAR Intents partner key", "The backend", "Ask for prices, addresses and payment status", "Move money by itself"],
         ]}
       />
       <H3>Trust assumptions</H3>
@@ -40,6 +40,7 @@ export function Architecture() {
         <li>A human holds the vault owner key, not the agent.</li>
         <li>FastNear and NEAR RPC return correct data. When they don't answer, the result is WARN.</li>
         <li>For private payments, NEAR Intents delivers what it signed and reports it honestly. Notara also reads the client's deposit on BNB Smart Chain, but it can't see the private credit from outside.</li>
+        <li>A client who pays a private invoice relies on Notara's server for the right one-time address.</li>
       </UL>
 
       <H2>Data sources</H2>
