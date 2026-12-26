@@ -4,6 +4,8 @@ import { api, ApiError, type PrivateInvoice } from "@/lib/api";
 import { useWallet } from "@/lib/wallet";
 import { asSentence, shortHash, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
 import { isoDay, todayIso } from "@/lib/invoice";
+import { PrivateReceipt } from "@/components/app/PrivateReceipt";
+import { ReceiptLinks, ShareReceipt } from "@/components/app/ShareReceipt";
 import { Button, Card, Chip, CopyChip, FloatInput, FormField, Notice, Row, Sheet, Shimmer, TextInput, type Tone } from "@/components/app/ui";
 
 /** The id goes after "#", which browsers keep to themselves, so it reaches no server log and no link preview. */
@@ -40,7 +42,7 @@ export function PrivateInvoiceDetails({ invoice: i }: { invoice: PrivateInvoice 
 /** Who can see it. Shown to both sides, before anyone relies on it. */
 export const PrivacyNote = () => (
   <Notice title="Who can see this">
-    You, the other person and Notara's server, which has to check the payment. When it's paid, NEAR Intents sees who pays whom and how much, but not what it's for. It isn't end-to-end encrypted. It's never listed publicly. Notara deletes it 30 days after it expires, or a year after it's paid.
+    You, the other person and Notara's server, which has to check the payment. When it's paid, NEAR Intents sees who pays whom and how much, but not what it's for. It isn't end-to-end encrypted. It's never listed publicly. The business can show a short receipt of a paid invoice to someone it names, such as its accountant. That never includes the client's wallet or the transaction. Notara deletes it 30 days after it expires, or a year after it's paid.
   </Notice>
 );
 
@@ -52,6 +54,9 @@ export function PrivateInvoices({ account, onSignedOut }: { account: string; onS
   const [list, setList] = useState<PrivateInvoice[] | null>(null);
   const [made, setMade] = useState<string | null>(null);
   const [open, setOpen] = useState<PrivateInvoice | null>(null);
+  const [sharing, setSharing] = useState(false);
+  /** Goes up with each new link to a receipt, so the list of links loads again. */
+  const [shared, setShared] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -66,7 +71,10 @@ export function PrivateInvoices({ account, onSignedOut }: { account: string; onS
   }, [onSignedOut]);
   const load = useCallback(async () => setList((await api.privateInvoices(account)).invoices), [account]);
   useEffect(() => void run(load), [run, load]);
-  const close = useCallback(() => setOpen(null), []);
+  const close = useCallback(() => {
+    setOpen(null);
+    setSharing(false);
+  }, []);
   /** Reading the list makes the server look at payments in progress. */
   const check = async () => {
     setBusy(true);
@@ -157,8 +165,21 @@ export function PrivateInvoices({ account, onSignedOut }: { account: string; onS
         )}
         {list && list.length >= 100 && <p className="mt-2 text-[13px] text-muted">Showing the newest 100.</p>}
       </Card>
-      <Sheet open={!!open} onClose={close} title="Private invoice" footer={open && <CopyChip text={linkTo(open.id)} label="Copy link" />}>
-        {open && <PrivateInvoiceDetails invoice={open} />}
+      <ReceiptLinks account={account} made={shared} onSignedOut={onSignedOut} />
+      <Sheet
+        open={!!open}
+        onClose={close}
+        title={sharing ? "Show this receipt to someone" : open?.state === "settled" ? "Receipt" : "Private invoice"}
+        footer={open && !sharing && (
+          <div className="flex flex-wrap gap-2">
+            {open.state === "settled" && <Button size="sm" onClick={() => setSharing(true)}>Show it to someone</Button>}
+            <CopyChip text={linkTo(open.id)} label={open.state === "settled" ? "Copy the client's link" : "Copy link"} />
+          </div>
+        )}
+      >
+        {open && (sharing ? <ShareReceipt invoice={open} account={account} onMade={() => setShared((n) => n + 1)} onSignedOut={onSignedOut} />
+          : open.state === "settled" ? <PrivateReceipt invoice={open} onSignedOut={onSignedOut} />
+          : <PrivateInvoiceDetails invoice={open} />)}
       </Sheet>
     </>
   );

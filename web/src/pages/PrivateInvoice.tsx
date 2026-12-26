@@ -7,6 +7,7 @@ import { connectedEvmAccount, evmAccount, evmSignText, hasEvmWallet, onEvmAccoun
 import { asSentence } from "@/lib/format";
 import { PrivacyNote, PrivateInvoiceDetails } from "@/components/app/PrivateInvoices";
 import { PrivatePay } from "@/components/app/PrivatePay";
+import { PrivateReceipt } from "@/components/app/PrivateReceipt";
 import { Button, Card, Notice, Shimmer } from "@/components/app/ui";
 
 export function PrivateInvoicePage() {
@@ -105,7 +106,14 @@ function Locked({ id }: { id: string }) {
     <Frame>
       {invoice ? (
         <>
-          <Card><PrivateInvoiceDetails invoice={invoice} /></Card>
+          {invoice.state === "settled" ? (
+            <Card>
+              <h2 className="mb-4 text-[17px] font-bold tracking-[-0.02em]">Receipt</h2>
+              <PrivateReceipt invoice={invoice} onSignedOut={lock} />
+            </Card>
+          ) : (
+            <Card><PrivateInvoiceDetails invoice={invoice} /></Card>
+          )}
           <PrivatePay invoice={invoice} onChanged={changed} onSignedOut={lock} />
           <PrivacyNote />
           <Button variant="secondary" onClick={lock} className="self-start">Lock this page</Button>
