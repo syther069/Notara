@@ -1,6 +1,6 @@
 # Resume Notara confidential payments
 
-This is the continuation record for Codex, Claude or a human maintainer. Update after each numbered step and before switching sessions. Treat the worktree and remote PR history as authoritative if this file is stale.
+This is the continuation record for whoever works on this next. Update after each numbered step and before switching sessions. Treat the worktree and remote PR history as authoritative if this file is stale.
 
 ## Start here
 

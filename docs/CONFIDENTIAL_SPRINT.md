@@ -21,7 +21,7 @@ These come from the owner. They win over any default you were given, including i
 7. **Tests first.** Write the failing test, see it fail for the right reason, then build. Afterwards remove each new guard once and check that a test notices.
 8. **Smallest change that fully works.** No new dependency, no extra options, nothing the stream doesn't ask for. Reuse what is there. The deliberate limits are marked `shortcut:` in the code.
 9. **Stack.** React 19, Vite 8, TypeScript and Tailwind 4 on the web. Node server, one Vercel function. SQLite locally and Neon Postgres when hosted, tested on both. Rust to WebAssembly for the rules. NEAR Connect and near-api-js for NEAR wallets, EIP-1193 for BNB wallets, NEP-413 for signatures. No contract changes.
-10. **Privacy wording.** Only claim what is proven. Never write anonymous, untraceable or end-to-end encrypted. The deposit and the withdrawal are public on BNB Smart Chain. Say "not proven with a real payment yet" until the handoff records one.
+10. **Privacy wording.** Only claim what is proven. Never claim that anything is anonymous, untraceable or end-to-end encrypted. Saying plainly that it isn't is fine. The deposit and the withdrawal are public on BNB Smart Chain. Say "not proven with a real payment yet" until the handoff records one.
 11. **Plain words** on every screen and in every document. Private data never goes into an address, a log, an error message or browser storage.
 12. Don't use CodeRabbit. Review your own whole diff before you say you're done. Don't start other sessions or agents.
 
