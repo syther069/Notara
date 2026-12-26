@@ -41,4 +41,122 @@ Every public sentence uses one of these. The last column says how far the eviden
 | 21 | Withdrawing is a rehearsal: real terms and a signing test, and nothing can be sent | Handoff CP-01.3, `PrivateWithdrawal.tsx` | Real for the terms and the signing test. `after-withdrawals` |
 | 22 | The client needs no NEAR account | Handoff CP-03.2, `server/private-client.ts` | By design |
 | 23 | The Arbitrum payment of 9 November 2026 paid a public NEAR account. It shows public settlement only | `web/src/docs/pages/getpaid.tsx`, plan | Real |
+| 25 | The payment on screen can't differ from the one the wallet gets. It is built in Rust, built again in the browser and compared field by field | Handoff CP-04.3, `web/src/lib/privatePay.ts` | Stand-ins |
 | 24 | NEAR Intents has settled every 1Click swap privately since 27 October 2026, so that alone isn't new. New here are the merchant's private balance and the invoice locked to one client | Handoff CP-01.3, plan | From the provider's changelog |
+
+## Built
+
+- **Homepage.** Private invoices are the main story. The first screen says who it is for, what outsiders can't see, what stays public, and that it isn't proven or switched on yet. Then: the same payment seen from outside, four steps, and what is ready. Ordinary links, sending, the vault and the account check follow under "Also in Notara". The intro, the page title and the link preview match.
+- **`/private-demo`.** Six views: stranger, client, payment, credit, bystander, afterwards. Marked as a simulation in the header at all times and on each pretend screen. New files are `web/src/pages/PrivateDemo.tsx`, `web/src/components/landing/Bystander.tsx`, `web/src/lib/privateDemo.ts` and its test.
+- **README, JUDGE.md and ARCHITECTURE.md**, written again around private payments. The Arbitrum payment and the vault stay as background, marked as public settlement only.
+- **Documentation pages.** New are `private-payments` and `privacy`. The page at `hackathon` keeps its address, now covers this event, and has a short note on the old one. Out-of-date lines are corrected on the overview, networks, payment links, mainnet proof, CSV, architecture, API, run-locally, security and FAQ pages.
+- **Phone fixes.** The pay, claim, merchant and invoice pages had no side margins. The two input boxes on the homepage collapsed to a thin strip. Step numbers in the documentation were cut off.
+
+## Decisions
+
+- **`web/src/styles/theme.css` is outside the story's list.** The customer pages use a class called `container`, and Tailwind makes a class of that name that is as wide as the screen and wins. One line stops it. Margins are now 16, 40 and 72 px at 375, 768 and 1280 px wide.
+- **The payment and locked screens are drawn again in the demo.** The real ones call a wallet or the server when they open. A visitor with a real wallet must never get a request from a simulation. `PrivateInvoiceDetails`, `PrivacyNote` and `RecoveryNote` only show things, so the real ones are used. The copied sentences are in one place, and a test fails if they are no longer on the real screens.
+- **The demo has its own small header**, without the "Connect wallet" button and the "real money" notice of the customer pages.
+- **"Built for the track", not "entered".** Registration is the owner's to confirm.
+- **No test counts in the README.** They were out of date and change with every stream. The badge shows the state of the automatic checks instead.
+- **The old judge guide's testnet walkthrough** now lives in the documentation (Quickstart, Attack tests, Run it locally). The original is at `e2768b0`.
+
+## Evidence
+
+26 December 2026, Windows 11, on this branch.
+
+- `npm run typecheck`, `npm run web:build`, `node scripts/build-vercel.mjs` and `node scripts/check-bundle.mjs` pass. The package check ran 458 shared cases.
+- Web library tests: 29 pass, 5 of them new. The full `npm test` passes: 226 tests. No Rust, server or contract file changed, so those checks were not repeated.
+- Each rule in the new test was broken once, 10 in all. A test noticed every time.
+- Built-in browser at 1280 and 375 px: the homepage, all six demo views and the changed documentation pages. All 27 documentation pages were measured at both widths, and none scrolls sideways.
+- Keyboard only: skip link, view list, every button, visible focus, and focus moves to each new view's title.
+- The demo was finished once as a new visitor on the built site, served by the real server without any setting. It made no request, saved nothing in the browser, and showed the stranger no detail. The site itself asks its own server for the testnet contract addresses once on every page. The demo doesn't use them.
+- 136 inside links and 21 outside links work. Blockchain explorer links were not opened, because this stream makes no calls there. They are unchanged from the older pages.
+
+## Not proven
+
+- Everything marked `after-pilot`. No real private payment has been made, so the private column of the comparison is what we expect.
+- The pages were not seen on a real phone, only at phone width.
+- The public addresses of the new pages work only after the merge.
+
+## What must change after the first real payment
+
+`git grep -n after-pilot` lists every place. In short:
+
+1. "Not proven with a real payment yet", "switched off on this site" and "no real payment has been made": homepage, demo (views 5 and 6), README, JUDGE.md, ARCHITECTURE.md, and the overview, networks, private payments, privacy, hackathon, security, FAQ and API pages.
+2. The comparison of what a bystander sees. Replace "what we expect" with what the search after the payment found, also if it is worse.
+3. The example price in `web/src/lib/privateDemo.ts`, if the real one is different.
+4. The clean-up job without a schedule, on the privacy page.
+5. The X post, the video script and claims 1, 4, 10 to 12, 14 to 16 and 19 above.
+
+## Needs from the integrator
+
+1. **`web/src/components/shell/MarketingShell.tsx`** (menu and footer of the homepage).
+   - Put `{ id: "private", title: "Private payments" }` first in `SECTIONS`. The section exists.
+   - Footer text: "Private invoices paid from BNB Smart Chain, ordinary payment links, and a vault for AI agents. Built on NEAR."
+   - Add "Private payment simulation" (`/private-demo`) to the footer's App list.
+   - "Testnet prototype, not audited" at the bottom should be "Prototype, not audited".
+2. **`web/src/components/shell/PublicShell.tsx`**, footer: "Notara: payment links people can trust" can become "Notara: private and ordinary invoices".
+3. **`package.json`**, description: "Private invoices paid from BNB Smart Chain, credited in a private NEAR Intents balance".
+4. **`web/public/llms.txt`**: the last line points to `/agents`, which opens the vault. It should be `/docs`.
+5. **When receipts are merged.** `git grep -n after-receipts`. The demo has a marked place in its last view (`PrivateDemo.tsx`). The sentences are in README, JUDGE.md, ARCHITECTURE.md, the homepage list `STANDING`, and the private payments, hackathon and security pages.
+6. **When withdrawals are merged.** `git grep -n after-withdrawals`. Same places.
+7. **After either merge**, run `web/src/lib/privateDemo.test.ts`. If a sentence on a real screen changed, copy the new one into `SCREEN` in `web/src/lib/privateDemo.ts`. Then open the demo once and check that it still makes no request, because it uses `PrivateInvoiceDetails`, `PrivacyNote` and `RecoveryNote`.
+8. **After the merge to `main`**, open `/private-demo`, `/docs/private-payments`, `/docs/privacy` and `/docs/hackathon` on the public site. README and JUDGE.md link to them there.
+9. Update the CP-08 row in the handoff.
+
+## For the owner to decide
+
+- **When this goes live.** The public site will then say that private payments are built but switched off and not proven. That is honest, and it is also the first thing visitors read. The alternative is to merge it only after the first real payment.
+- **Two sentences on the real private screens** say that something isn't "end-to-end encrypted" and isn't "anonymous". Rule 10 of the sprint plan says never to write those words. Both sentences only deny it, and I left them because those files belong to the receipts stream. Keep or reword?
+- The X post, the video, and which accounts and hashtags to name. I didn't check any account names.
+
+## Data map row
+
+| Record | Visibility and purpose | Storage and deletion rule |
+|---|---|---|
+| Simulation at `/private-demo` | Made-up people, amounts and addresses, for anyone | Nothing is stored or sent. A reload starts again |
+
+## Next
+
+The integrator reviews and merges after receipts and withdrawals, then fills the two places in the demo. After the first real payment, follow the list above.
+
+## Draft · X post
+
+The owner publishes. An X link counts as 23 characters, and both posts fit in 280.
+
+**Now** (`after-pilot`: use the second one instead)
+
+> Your client pays you on chain. Now everyone can read what you charge.
+>
+> Notara: private invoices for small agencies, paid in USDT on BNB Smart Chain, credited in a private NEAR Intents balance.
+>
+> A prototype, real payment next. Try it without a wallet:
+> https://notara-sable.vercel.app/private-demo
+
+**After the first real payment**, only if the search afterwards found no link to the business
+
+> Your client pays you on chain. Now everyone can read what you charge.
+>
+> Notara: private invoices for small agencies, paid in USDT on BNB Smart Chain, credited in a private NEAR Intents balance.
+>
+> A real one has now been paid. See it from every side:
+> https://notara-sable.vercel.app/private-demo
+
+## Draft · Video script
+
+One complete moment: one invoice, from a stranger's closed door to the money in the agency's private balance. Two and a half minutes. Record the simulation at 1280 px wide in the light theme, and let the "Simulation" label show.
+
+| Time | On screen | Words |
+|---|---|---|
+| 0:00 | Homepage, then scroll to the two cards. Stay on the left one | You run a small agency. A client pays you on chain. From that day, anyone who knows your account can read what you were paid, and when. Your prices are public. |
+| 0:15 | The first screen of the homepage | This is Notara. You invoice one client in private. They pay USDT from BNB Smart Chain. You're credited in USDC, in your own private balance on NEAR Intents. |
+| 0:30 | Simulation, view 1. Press "Open with my wallet" | This is our simulation, with one invoice. The link was forwarded to someone else. They try to open it, and they get nothing. No amount, no names, no reason. |
+| 0:47 | View 2. Press "Open with my wallet". Scroll slowly | The client opens the same link with the wallet it was made for. A website redesign, a hundred and twenty USDC, signed by the agency. They don't need a NEAR account. |
+| 1:05 | View 3. Point at the amounts, then at "What others can see". Press "Pay with my wallet" and wait for "This invoice is paid" | They see every number before paying, and what stays public. One transfer, from their own wallet. Notara calls it paid only when NEAR Intents and BNB Smart Chain both prove it. |
+| 1:28 | View 4. Press "Sign in with wallet" | The agency signs in. There it is. Exactly the invoiced amount, in a balance that belongs to its own NEAR account, not to us. |
+| 1:43 | View 5. Move from the left card to the right one, row by row | Now stand outside. With an ordinary link you can see who paid, how much, which business got it and what for. With a private invoice, the last two are gone. The payment itself is still public, and so is a later withdrawal. The client is told so before paying. |
+| 2:07 | Homepage, "What is ready, and what isn't yet" | What you saw is a simulation. The real screens are built and tested with stand-ins. A real wallet has signed in and real prices came back. A real payment is the next step. |
+| 2:22 | The address of the simulation, large | Try it yourself. No wallet, no money, two minutes. Notara. |
+
+`after-pilot`: record views 2 to 4 on the real screens with the real payment. Blur both accounts, the one-time address and the transaction, and never show the two halves of the payment together. Then change the words at 2:07 to what the search after the payment found.
