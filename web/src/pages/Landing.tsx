@@ -193,6 +193,7 @@ function Hero({ ready }: { ready: boolean }) {
             <motion.h1 {...enter(0.08)} id="hero-h" className="mt-6 text-[clamp(42px,4.6vw+12px,80px)] font-extrabold leading-[0.98] tracking-[-0.045em] [text-wrap:balance]">
               Private invoices, paid from BNB Smart Chain.
             </motion.h1>
+            {/* after-pilot */}
             <motion.p {...enter(0.16)} className="mt-6 max-w-[52ch] text-[18px] leading-[1.6] text-cream/80 [text-wrap:pretty]">
               Your client pays in USDT. You're credited in USDC, in your own private NEAR Intents balance. Outsiders see no invoice, and can't see which business
               was paid or what for.

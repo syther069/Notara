@@ -11,7 +11,7 @@ export function Architecture() {
       <Table
         head={["Component", "Where", "What it does"]}
         rows={[
-          ["Payment rules", <C key="p">crates/payment-core</C>, "Decides everything about money and access for private payments: the route, amounts, limits, the text to sign, when an invoice is paid, and who sees which receipt field. Rust, run by the server as WebAssembly. No network, no clock and no storage."],
+          ["Payment rules", <C key="p">crates/payment-core</C>, "Decides about money in private payments: the route, amounts, limits, the text to sign and when an invoice is paid. Also who sees which receipt field. Rust, run by the server as WebAssembly. No network, no clock and no storage."],
           ["Private payments", <C key="s">server/private-*.ts</C>, "Gathers facts for those rules, talks to NEAR Intents, and keeps encrypted records apart from ordinary links. Off unless it is switched on."],
           ["Vault contract", <C key="1">contracts/vault</C>, "Holds an agent's money. Pays only with a valid signed verdict, inside per-payment and daily caps. Parks WARN payments for the owner. Rust, near-sdk 5.30."],
           ["Registry contract", <C key="2">contracts/registry</C>, "Shared reports about accounts: a bond, an evidence link and hash, verifier rulings and disputes. Rust."],

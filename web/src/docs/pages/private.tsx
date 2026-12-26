@@ -3,6 +3,7 @@ import { A, C, Callout, Facts, H2, Lead, OL, P, Step, Steps, Table, UL } from ".
 export function PrivatePayments() {
   return (
     <>
+      {/* after-pilot */}
       <Lead>
         A small agency invoices one client. The client pays USDT from BNB Smart Chain, and the agency is credited USDC in its own private NEAR Intents balance. Outsiders see no invoice, and can't see which business was paid or what for.
       </Lead>

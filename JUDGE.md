@@ -10,6 +10,7 @@ A guide for judges of the BNB Privacy Hackathon, NEAR Intents track "Confidentia
 
 A small agency's clients pay from BNB Smart Chain. With Notara the agency signs an invoice that only one client's wallet can open. The client pays USDT, and the agency is credited exact USDC in its own **private NEAR Intents balance**.
 
+<!-- after-pilot -->
 **What confidentiality adds:** outsiders see no invoice, and can't see which business was paid or what for. The client's payment and any later withdrawal stay public on BNB Smart Chain.
 
 <!-- after-pilot -->
@@ -40,10 +41,10 @@ The baseline is [`e2768b0`](https://github.com/syther069/Notara/commit/e2768b010
 | Credit to the merchant's own private NEAR Intents balance | Credit to a public NEAR account |
 | Client sign-in and a payment screen for BNB Smart Chain | Paying a link from another chain through NEAR Intents |
 | "Paid" only when NEAR Intents and BNB Smart Chain both prove it | A payment from another chain counts as paid when NEAR Intents says so |
-| Money and access rules in one [Rust module](crates/payment-core) | Account check, send links, and a vault for AI agents on testnet |
+| The money rules in one [Rust module](crates/payment-core) | Account check, send links, and a vault for AI agents on testnet |
 | A withdrawal rehearsal, and the rule for who sees which receipt field | |
 
-NEAR Intents already settles every swap in private, so that alone isn't new.
+NEAR Intents already settles every 1Click swap in private, so that alone isn't new.
 
 ## What is proven
 
@@ -92,7 +93,7 @@ npm test
 These work on the site today, and their payments are public.
 
 - **A real payment through an ordinary link.** On 9 November 2026 a client paid with ETH on Arbitrum, and exactly 0.1 USDC arrived in a public NEAR account. [Every transaction is linked](https://notara-sable.vercel.app/docs/mainnet-proof). It shows public settlement only.
-- **A vault for AI agents** on NEAR testnet that refuses a tricked or hacked agent. [Ten attack tests, on-chain](https://notara-sable.vercel.app/docs/attack-tests), and you can [run them on your own vault](https://notara-sable.vercel.app/agents/vault).
+- **A vault for AI agents** on NEAR testnet that refuses a tricked or hacked agent. [Ten attack tests](https://notara-sable.vercel.app/docs/attack-tests), and you can [run them on your own vault](https://notara-sable.vercel.app/agents/vault).
 - **Ordinary payment links and the account check.** The [Quickstart](https://notara-sable.vercel.app/docs/quickstart) takes about five minutes with free test money.
 
 Notara is a prototype and hasn't been audited.

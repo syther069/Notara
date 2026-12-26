@@ -24,6 +24,7 @@ For small agencies whose clients pay in USDT · Credited in USDC in a private NE
 
 A small agency invoices a client. The client pays USDT from their own wallet on BNB Smart Chain. The agency is credited exactly the invoiced USDC, in its own private balance on NEAR Intents.
 
+<!-- after-pilot -->
 With an ordinary payment link, anyone who knows the agency's account can read every payment it receives. A private invoice changes that:
 
 | What a bystander can find out | Ordinary link | Private invoice |
@@ -67,7 +68,7 @@ Built for the NEAR Intents track "Confidential Payments" of the [BNB Privacy Hac
 
 | New since the baseline | Where |
 |---|---|
-| The rules about money and access, in one Rust module that the server runs as WebAssembly | [crates/payment-core](crates/payment-core) |
+| The money rules, in one Rust module that the server runs as WebAssembly | [crates/payment-core](crates/payment-core) |
 | Merchant sign-in to a private NEAR Intents balance | [server/private-session.ts](server/private-session.ts), [web/src/pages/PrivateBalance.tsx](web/src/pages/PrivateBalance.tsx) |
 | Encrypted invoices, locked to one BNB wallet | [server/private-invoice.ts](server/private-invoice.ts), [server/private-store.ts](server/private-store.ts), [server/private-client.ts](server/private-client.ts) |
 | Prices, the one-time address and the payment screen | [server/private-quote.ts](server/private-quote.ts), [web/src/components/app/PrivatePay.tsx](web/src/components/app/PrivatePay.tsx) |
@@ -78,7 +79,7 @@ Built for the NEAR Intents track "Confidential Payments" of the [BNB Privacy Hac
 
 **What existed before:** payment links signed by the merchant's wallet, paying them from another chain through NEAR Intents, the account check, send links, and the vault and registry contracts for AI agents on NEAR testnet.
 
-NEAR Intents already settles every swap in private, so that alone isn't new. New here are the invoice locked to one client's wallet and the credit to the merchant's own private balance.
+NEAR Intents already settles every 1Click swap in private, so that alone isn't new. New here are the invoice locked to one client's wallet and the credit to the merchant's own private balance.
 
 ## Who is trusted with what
 

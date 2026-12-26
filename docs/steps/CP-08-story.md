@@ -35,7 +35,7 @@ Every public sentence uses one of these. The last column says how far the eviden
 | 15 | On 23 December 2026 a stranger without a key could not look up an unpaid quote | Handoff, "Visibility check" | Real, for an unpaid quote only. `after-pilot` |
 | 16 | The balance belongs to the merchant's NEAR account. near.com with the same wallet is a way out that doesn't need Notara, but it needs NEAR Intents | Handoff CP-01.3, `RecoveryNote` | Real for a balance of 0. `after-pilot` |
 | 17 | Notara adds no fee. It asks for none and refuses a reply that adds one | `server/oneclick.ts`, vector "quote: added appFees" | Stand-ins |
-| 18 | The money and access rules are one Rust module. The same shared cases run in Rust, in WebAssembly and in the packaged server | Handoff CP-02, `scripts/check-bundle.mjs` | Stand-ins |
+| 18 | The money rules are one Rust module. The same shared cases run in Rust, in WebAssembly and in the packaged server | Handoff CP-02, `scripts/check-bundle.mjs` | Stand-ins |
 | 19 | An invoice is deleted 30 days after it expires, or a year after it is paid. Provider details are kept for 24 hours | Handoff CP-03.1, `PrivacyNote` | Stand-ins. The clean-up job has no schedule yet. `after-pilot` |
 | 20 | Which receipt fields each person may see is a rule in Rust. There is no receipt screen on this branch | `receipt.rs`, `server/private-receipt.ts` | Stand-ins. `after-receipts` |
 | 21 | Withdrawing is a rehearsal: real terms and a signing test, and nothing can be sent | Handoff CP-01.3, `PrivateWithdrawal.tsx` | Real for the terms and the signing test. `after-withdrawals` |

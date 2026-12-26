@@ -26,7 +26,7 @@ Built and tested with stand-ins, not proven with a real payment yet, and switche
 └───────────────────────────┘
 ```
 
-**The central idea:** TypeScript gathers facts, and one Rust module decides. It has no network, no clock and no storage, so every rule can be tested with fixed cases. The same cases run in Rust, in WebAssembly and in the packaged server. Without a working build of it, everything private is off and ordinary links keep working.
+**The central idea:** TypeScript gathers facts, and one Rust module decides about money. It has no network, no clock and no storage, so every rule can be tested with fixed cases. The same cases run in Rust, in WebAssembly and in the packaged server. Without a working build of it, everything private is off and ordinary links keep working.
 
 | Step | What happens | Rule in Rust |
 |---|---|---|

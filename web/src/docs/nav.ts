@@ -20,6 +20,7 @@ export const DOCS: DocPage[] = [
   { slug: "networks", group: "Get started", title: "Testnet and mainnet", file: "start.tsx", description: "What runs on each network, what moves real money, and what this prototype does not promise.", keywords: "mainnet testnet real money network" },
   { slug: "hackathon", group: "Get started", title: "BNB Privacy Hackathon", file: "hackathon.tsx", description: "What the Confidential Payments track asks for, what is new since the event began, and what was there before.", keywords: "hackathon track requirements judges confidential payments new baseline compare" },
 
+  // after-pilot
   { slug: "private-payments", group: "Private payments", title: "Private payments", file: "private.tsx", description: "Invoice one client, be paid from BNB Smart Chain, and be credited in a private balance. What is built and what isn't proven yet.", keywords: "confidential private invoice bnb bsc usdt usdc near intents agency receipt withdrawal" },
   { slug: "privacy", group: "Private payments", title: "Privacy and its limits", file: "private.tsx", description: "Who can see what, what stays public, what could still connect the two sides, and what is stored.", keywords: "privacy confidential public visible hidden limits data retention bystander" },
 
