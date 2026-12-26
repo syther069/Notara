@@ -4,7 +4,7 @@
 
 import { confidentialAccess } from "./confidential.ts";
 import { decide } from "./core.ts";
-import { OneClickError, paymentStatus, type CallOptions, type Instructions } from "./oneclick.ts";
+import { BSC_USDT, OneClickError, paymentStatus, type CallOptions, type Instructions } from "./oneclick.ts";
 import { countUse, pendingAttempts, readAttempt, saveStanding, type Attempt, type Standing } from "./private-store.ts";
 
 /** Sees which public transactions we ask about. Never gets a key, a name or an invoice. */
@@ -41,9 +41,12 @@ export async function checkMoney(saved: Attempt, opts: CallOptions): Promise<Sta
   const at = Date.now();
   const reply = await paymentStatus(attempt.depositAddress, opts);
   const chain = reply.status === "SUCCESS" ? await mined(reply, opts) : [];
+  // Once the time is over, an empty address is half of the proof that nobody paid.
+  const held = reply.status === "PENDING_DEPOSIT" && at >= attempt.deadline
+    ? await bsc("eth_call", [{ to: BSC_USDT.contractAddress, data: `0x70a08231${attempt.depositAddress.slice(2).toLowerCase().padStart(64, "0")}` }, "latest"], opts).catch(() => null) : null;
   // Another check may save first. Then this answer is judged again on top of that one, so neither gets lost.
   for (let tries = 0, now: Attempt | undefined = saved; now && tries < 5; tries++) {
-    const answer = decide({ op: "reconcile", now: Date.now(), at, attempt, standing: now.standing, reply, chain });
+    const answer = decide({ op: "reconcile", now: Date.now(), at, attempt, standing: now.standing, reply, chain, held: held ?? null });
     const next = answer.ok ? (answer.result as { standing: Standing; reason: string }) : undefined;
     if (!next || next.reason === "noAnswer") throw new OneClickError("malformed");
     if ((await saveStanding(now.id, now.version, next.standing)) === "saved") return next.standing;

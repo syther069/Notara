@@ -1,9 +1,10 @@
 // A merchant's private invoices: make one, copy its locked link, look at it again. Nothing here is saved in the browser.
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, type PrivateInvoice } from "@/lib/api";
 import { useWallet } from "@/lib/wallet";
 import { asSentence, shortHash, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
 import { isoDay, todayIso } from "@/lib/invoice";
+import { CircleCheck } from "@/components/icons";
 import { PrivateReceipt } from "@/components/app/PrivateReceipt";
 import { ReceiptLinks, ShareReceipt } from "@/components/app/ShareReceipt";
 import { Button, Card, Chip, CopyChip, FloatInput, FormField, Notice, Row, Sheet, Shimmer, TextInput, type Tone } from "@/components/app/ui";
@@ -19,6 +20,7 @@ function StateChip({ invoice: i }: { invoice: PrivateInvoice }) {
     : i.state === "review" ? ["danger", "Needs a look", "A payment doesn't match this invoice, so it isn't counted as paid."]
     : i.state !== "unpaid" ? ["warning", "In progress", "A payment was started and isn't finished."]
     : Date.parse(i.terms.expires) <= Date.now() ? ["neutral", "Expired", "It can't be paid any more."]
+    : i.earlier ? ["neutral", "Not paid", { unpaid: "The client started a payment but didn't send it in time. They can try again.", refunded: "A payment was returned to the client. They can pay again.", failed: "A payment failed at NEAR Intents. Ask the client whether their money is back." }[i.earlier.last]]
     : ["neutral", "Not paid", "No payment has been started."];
   return <Chip tone={tone} hint={hint}>{text}</Chip>;
 }
@@ -48,10 +50,38 @@ export const PrivacyNote = () => (
 
 const BLANK = { payer: "", amount: "", description: "", dueDate: "" };
 
-export function PrivateInvoices({ account, onSignedOut }: { account: string; onSignedOut: () => void }) {
+/** What is left before the first private invoice can be paid. Gone once all of it is done. */
+function Setup({ tested, sent }: { tested: boolean; sent: boolean }) {
+  if (tested && sent) return null;
+  const steps: [boolean, string, ReactNode][] = [
+    [true, "Sign in with your NEAR wallet", "Done."],
+    [tested, "Test your wallet", <>It shows that you can take your money out. Nothing is sent. <a href="#withdraw" className="font-semibold text-foreground underline underline-offset-4">Go to the test</a></>],
+    [sent, "Send your first private invoice", "You need your client's BNB Smart Chain address."],
+  ];
+  return (
+    <Card className="mt-5 max-w-[560px]">
+      <h2 className="text-[17px] font-bold tracking-[-0.02em]">Get ready for your first private payment</h2>
+      <ol className="mt-3 flex flex-col gap-3">
+        {steps.map(([done, title, body]) => (
+          <li key={title} className="flex items-start gap-3 text-[14px]">
+            <CircleCheck size={19} aria-hidden className={done ? "mt-px shrink-0 text-highlight" : "mt-px shrink-0 text-muted opacity-40"} />
+            <span>
+              <span className="block font-semibold">{title}<span className="sr-only">{done ? ", done" : ", not done yet"}</span></span>
+              {!done && <span className="block leading-relaxed text-muted">{body}</span>}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </Card>
+  );
+}
+
+/** `tests` goes up when the wallet test passes, so the list and the steps load again. */
+export function PrivateInvoices({ account, tests, onSignedOut }: { account: string; tests?: number; onSignedOut: () => void }) {
   const { signLink } = useWallet();
   const [form, setForm] = useState(BLANK);
   const [list, setList] = useState<PrivateInvoice[] | null>(null);
+  const [tested, setTested] = useState(false);
   const [made, setMade] = useState<string | null>(null);
   const [open, setOpen] = useState<PrivateInvoice | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -69,8 +99,12 @@ export function PrivateInvoices({ account, onSignedOut }: { account: string; onS
       setError(asSentence(String(e?.message ?? e)));
     }
   }, [onSignedOut]);
-  const load = useCallback(async () => setList((await api.privateInvoices(account)).invoices), [account]);
-  useEffect(() => void run(load), [run, load]);
+  const load = useCallback(async () => {
+    const r = await api.privateInvoices(account);
+    setTested(r.tested);
+    setList(r.invoices);
+  }, [account]);
+  useEffect(() => void run(load), [run, load, tests]);
   const close = useCallback(() => {
     setOpen(null);
     setSharing(false);
@@ -107,6 +141,7 @@ export function PrivateInvoices({ account, onSignedOut }: { account: string; onS
 
   return (
     <>
+      {list && <Setup tested={tested} sent={list.length > 0} />}
       <Card className="mt-5 flex max-w-[560px] flex-col gap-4">
         <div>
           <h2 className="text-[17px] font-bold tracking-[-0.02em]">New private invoice</h2>
@@ -118,6 +153,7 @@ export function PrivateInvoices({ account, onSignedOut }: { account: string; onS
             <div className="break-all rounded-xl border border-border bg-surface-secondary px-4 py-3 font-mono text-[13px]">{linkTo(made)}</div>
             <div className="flex flex-wrap gap-2">
               <CopyChip text={linkTo(made)} label="Copy link" />
+              <a href={linkTo(made)} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-full border border-border px-3.5 text-[13px] font-semibold hover:bg-default">See what a stranger sees</a>
               <Button size="sm" variant="secondary" onClick={() => setMade(null)}>Make another</Button>
             </div>
           </>

@@ -36,7 +36,7 @@ import { payPrivateInvoice, quotePrivateInvoice, QuoteError } from "./private-qu
 import { reconcile } from "./private-settle.ts";
 import { expireReceipts, privateReceipts } from "./private-receipt.ts";
 import { expireWithdrawals, privateWithdrawals } from "./private-withdrawal.ts";
-import { countUse, expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady } from "./private-store.ts";
+import { countUse, expire, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady, testedKey } from "./private-store.ts";
 import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
 import { createCheckout, isDone, overallStatus, payTokens, readCheckout } from "./checkout.ts";
 import { fetchTx, receivedInTx } from "./nearpay.ts";
@@ -586,7 +586,7 @@ async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: 
       if (!confidentialAccess(paying ? "pay" : "deposit")) throw new QuoteError("paused");
       await limit(req, "quote", address);
       // Nothing else from the request goes in.
-      return send(res, 200, await (paying ? payPrivateInvoice : quotePrivateInvoice)(found, address, { partnerKey: process.env.ONECLICK_JWT }));
+      return send(res, 200, await (paying ? payPrivateInvoice : quotePrivateInvoice)(found, address, { partnerKey: process.env.ONECLICK_JWT, confirmed: b.confirmed }));
     }
     await reconcile({ invoice: found.id }, { partnerKey: process.env.ONECLICK_JWT });
     return send(res, 200, privateInvoiceView((await readPrivateInvoice(found.id, { payer: address })) ?? found));
@@ -594,7 +594,8 @@ async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: 
   const merchant = await sessions.signedIn(cookieOf(req, SESSION_COOKIE), b.account);
   if (step === "/list") {
     await reconcile({ merchant }, { partnerKey: process.env.ONECLICK_JWT });
-    return send(res, 200, { invoices: (await listPrivateInvoices({ merchant })).map(privateInvoiceView) });
+    const [invoices, key] = await Promise.all([listPrivateInvoices({ merchant }), testedKey(merchant, Date.now())]);
+    return send(res, 200, { invoices: invoices.map(privateInvoiceView), tested: key !== undefined });
   }
   if (step === "/terms" || step === "/create") {
     const terms = privateTerms({ payer: b.payer, amount: b.amount, description: b.description, dueDate: b.dueDate, expires: b.expires }, merchant);

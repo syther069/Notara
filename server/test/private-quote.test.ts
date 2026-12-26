@@ -39,7 +39,7 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
     /** What the provider says about money at an address, and who asked. */
     status: "PENDING_DEPOSIT", checked: [] as any[], says: undefined as undefined | ((address: string) => unknown),
     /** What BNB Smart Chain knows, by transaction or block hash, and what it was asked. */
-    chain: {} as Record<string, unknown>, chainAsked: [] as any[], chainDown: false };
+    chain: {} as Record<string, unknown>, chainAsked: [] as any[], chainDown: false, held: undefined as unknown };
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.includes("/v0/status")) {
       const depositAddress = new URL(url).searchParams.get("depositAddress")!;
@@ -51,7 +51,7 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
     const body = JSON.parse(String(init.body));
     if (url === "https://bsc-dataseed.bnbchain.org") {
       w.chainAsked.push([body.method, body.params, [...new Headers(init.headers).keys()]]);
-      return w.chainDown ? new Response("CANARY", { status: 503 }) : Response.json({ jsonrpc: "2.0", id: body.id, result: w.chain[body.params[0]] ?? null });
+      return w.chainDown ? new Response("CANARY", { status: 503 }) : Response.json({ jsonrpc: "2.0", id: body.id, result: body.method === "eth_call" ? w.held : (w.chain[body.params[0]] ?? null) });
     }
     if (url.includes("1click")) {
       w.sent.push({ url, body, key: new Headers(init.headers).get("x-api-key") });
@@ -82,9 +82,8 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
   w.asked.length = 0;
   const invoice = async () => (await readInvoice(id, { payer }))!;
   /** From now on the provider says this payment arrived, and the chain shows the transfer. */
-  const arrives = (tx: string, from = payer) => {
+  const arrives = (tx: string, from = payer, mine = `0x${String(addresses).padStart(40, "a")}`) => {
     const { dry: _, ...quoteRequest } = w.sent.at(-1).body;
-    const mine = `0x${String(addresses).padStart(40, "a")}`;
     const word = (a: string) => `0x${a.slice(2).toLowerCase().padStart(64, "0")}`;
     w.says = (depositAddress) => {
       if (depositAddress !== mine) return undefined; // an older test's payment
@@ -295,7 +294,7 @@ test("an address is not shown again once money may have moved or the time is ove
 });
 
 test("an address comes back only while the provider says no money has arrived", async (t) => {
-  const states = { PENDING_DEPOSIT: "awaiting", KNOWN_DEPOSIT_TX: "processing", PROCESSING: "processing", INCOMPLETE_DEPOSIT: "incomplete", SUCCESS: "unclear", REFUNDED: "unclear", FAILED: "unclear" };
+  const states = { PENDING_DEPOSIT: "awaiting", KNOWN_DEPOSIT_TX: "processing", PROCESSING: "processing", INCOMPLETE_DEPOSIT: "incomplete", SUCCESS: "unclear" };
   for (const [status, state] of Object.entries(states)) {
     const w = await world(t);
     const { depositAddress } = await w.pay();
@@ -315,6 +314,60 @@ test("an address comes back only while the provider says no money has arrived", 
     await other.pay().catch(() => {});
     assert.equal((await other.invoice()).state, state, status);
   }
+});
+
+test("a refunded or failed payment frees the invoice, but only the client's own new request opens another address", async (t) => {
+  for (const [status, last] of [["REFUNDED", "refunded"], ["FAILED", "failed"]] as const) {
+    const w = await world(t);
+    const { depositAddress } = await w.pay();
+    w.status = status;
+    await assert.rejects(w.pay(), { code: "already_open" }, "the press that finds out opens nothing");
+    assert.deepEqual([(await w.invoice()).state, (await w.invoice()).earlier], ["unpaid", { count: 1, last }]);
+    w.status = "PENDING_DEPOSIT";
+    const again = async (confirmed?: unknown) => payPrivateInvoice(await w.invoice(), payer, { ...opts, confirmed } as any);
+    for (const old of [undefined, 0, 2, "1", null, -1, 1.5]) await assert.rejects(again(old), { code: "ended" }, `an old tab: ${old}`);
+    assert.equal(w.sent.length, 1);
+    assert.equal((await w.quote()).amountOut, "10000000", "a price needs no confirmation");
+    const both = await Promise.all([again(1), again(1)]);
+    assert.notEqual(both[0].depositAddress, depositAddress);
+    assert.equal(both[0].depositAddress, both[1].depositAddress, "a double click still opens one");
+    assert.equal((await w.attempts()).filter((a: any) => a.state === "awaiting").length, 1);
+    // The new payment can be paid, and the old one no longer counts.
+    w.arrives(status === "REFUNDED" ? "0x" + "d1".repeat(32) : "0x" + "d2".repeat(32), payer, both[0].depositAddress);
+    await reconcile({ invoice: w.id }, opts);
+    assert.equal((await w.invoice()).state, "settled");
+  }
+});
+
+test("an unpaid payment ends only after its time and a wait, and only while its address is empty", async (t) => {
+  const w = await world(t);
+  const { depositAddress } = await w.pay();
+  const deadline = (await currentAttempt(w.id, Date.now()))!.quote as any;
+  const over = deadline.pay.attempt.deadline + 15 * 60_000;
+  const look = () => reconcile({ invoice: w.id }, opts);
+  const state = async () => [(await w.invoice()).state, (await w.invoice()).earlier];
+  t.mock.timers.enable({ apis: ["Date"], now: over - 1000 });
+  w.held = "0x" + "0".repeat(64);
+  await look();
+  assert.deepEqual(await state(), ["awaiting", undefined], "too early");
+  t.mock.timers.tick(1000);
+  for (const held of ["0x1", "0x", null]) {
+    w.held = held;
+    t.mock.timers.tick(1000);
+    await look();
+    assert.deepEqual(await state(), ["awaiting", undefined], String(held));
+  }
+  w.chainDown = true;
+  t.mock.timers.tick(1000);
+  await look();
+  assert.deepEqual(await state(), ["awaiting", undefined], "no answer from the chain");
+  w.chainDown = false;
+  w.held = "0x" + "0".repeat(64);
+  t.mock.timers.tick(1000);
+  await look();
+  assert.deepEqual(await state(), ["unpaid", { count: 1, last: "unpaid" }]);
+  assert.deepEqual(w.chainAsked.at(-1)!.slice(0, 2), ["eth_call", [{ to: BSC_USDT.contractAddress, data: `0x70a08231${depositAddress.slice(2).padStart(64, "0")}` }, "latest"]]);
+  await assert.rejects(w.pay(), { code: "ended" });
 });
 
 test("without a clear answer about the money, no address is shown and nothing is saved", async (t) => {

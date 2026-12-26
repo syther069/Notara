@@ -11,7 +11,7 @@ import { dryQuote, liveQuote, NEAR_USDC, OneClickError, type Bound, type CallOpt
 import { signedTermsKey, type PrivateTerms } from "./private-invoice.ts";
 import { fromChain, mainnet } from "./private-session.ts";
 import { checkMoney } from "./private-settle.ts";
-import { currentAttempt, openAttempt, PROVIDER_DATA_MS, testedKey, type PrivateInvoice } from "./private-store.ts";
+import { currentAttempt, openAttempt, PROVIDER_DATA_MS, readInvoice, testedKey, type PrivateInvoice } from "./private-store.ts";
 
 const QUOTE_MS = 30 * 60_000;
 
@@ -21,7 +21,8 @@ const PROBLEMS: Record<string, string> = {
   bad_signature: "The signature on this invoice no longer checks out. Ask for a new one.",
   not_ready: "This business hasn't finished setting up private payments. Ask them to run the withdrawal test on their private balance page.",
   blocked: "A serious policy rule applies to this business, so there is no price to show",
-  too_late: "The time to pay this quote is over. If you didn't pay, ask for a new invoice.",
+  ended: "An earlier payment for this invoice has ended. Reload this page to start a new one.",
+  too_late: "The time to pay is over. If you didn't pay, you can start again about 20 minutes later on this page.",
   paused: "Paying isn't available right now",
   too_expensive: "The price is much higher than usual right now. Try again later.",
 };
@@ -31,7 +32,8 @@ export class QuoteError extends Error {
   }
 }
 
-type Options = CallOptions & { managerKey?: string };
+/** `confirmed` is how many ended payments the client knows about. Another one needs exactly that. */
+type Options = CallOptions & { managerKey?: string; confirmed?: unknown };
 const priced = (e: unknown): never => {
   throw e instanceof OneClickError && e.code === "too_expensive" ? new QuoteError(e.code) : e;
 };
@@ -53,6 +55,10 @@ export async function quotePrivateInvoice(i: PrivateInvoice, payer: string, opts
 export async function payPrivateInvoice(i: PrivateInvoice, payer: string, opts: Options = {}) {
   const open = await savedInstructions(i, payer, opts);
   if (open) return { ...open, resumed: true };
+  // Read again: the check above may just have ended one, and that press must not open the next.
+  const ended = (await readInvoice(i.id, { payer }))?.earlier?.count ?? 0;
+  const next = decide({ op: "retry", ended, confirmed: opts.confirmed ?? 0 });
+  if (!next.ok) throw new QuoteError("ended");
   const { route, bound, warnings } = await approve(i, payer);
   needPayments();
   const { pay, reply } = await liveQuote(route, { ...opts, bound }).catch(priced);

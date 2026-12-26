@@ -214,7 +214,8 @@ export const api = {
   privateWithdrawal: (b: { account: string; destination: string; amount: string }) => post<WithdrawalPreview>("/api/confidential/session/withdrawal", b),
   privateWithdrawalTest: (b: { account: string; publicKey: string; signature: string }) => post<{ ok: true }>("/api/confidential/session/withdrawal/test", b),
   privateEnd: () => post<object>("/api/confidential/session/end", {}),
-  privateInvoices: (account: string) => post<{ invoices: PrivateInvoice[] }>("/api/confidential/invoices/list", { account }),
+  /** `tested` says whether this wallet passed the withdrawal test, which a client's price needs. */
+  privateInvoices: (account: string) => post<{ invoices: PrivateInvoice[]; tested: boolean }>("/api/confidential/invoices/list", { account }),
   /** The exact text the merchant's wallet signs. `expires` goes back with the signature. */
   privateInvoiceTerms: (b: PrivateInvoiceEntry) => post<{ message: string; expires: string }>("/api/confidential/invoices/terms", b),
   createPrivateInvoice: (b: PrivateInvoiceEntry & { expires: string; token: string }) => post<{ id: string }>("/api/confidential/invoices/create", b),
@@ -224,8 +225,8 @@ export const api = {
   clientInvoice: (address: string, id: string) => post<PrivateInvoice>("/api/confidential/invoices/read", { address, id }),
   /** A price only. Asking opens nothing and commits to nothing. */
   clientPrice: (address: string, id: string) => post<PrivatePrice>("/api/confidential/invoices/quote", { address, id }),
-  /** Opens the invoice's one real deposit address, or returns the open one after checking that no money arrived. Call it only when the client asks to pay. */
-  clientPay: (address: string, id: string) => post<PrivatePayment & { resumed: boolean }>("/api/confidential/invoices/pay", { address, id }),
+  /** Opens the invoice's one real deposit address, or returns the open one after checking that no money arrived. Call it only when the client asks to pay. `confirmed` is how many ended payments the client was told about. */
+  clientPay: (address: string, id: string, confirmed: number) => post<PrivatePayment & { resumed: boolean }>("/api/confidential/invoices/pay", { address, id, confirmed }),
   clientEnd: () => post<object>("/api/confidential/client/end", {}),
   health: () => req<{ ok: boolean; deployed: boolean; agentMode: string; signerPublicKey: string | null }>("/v1/health"),
   check: (b: { network: string; recipient: string; amountDecimal: string; asset?: string }) => post<CheckResponse>("/v1/check", b),
@@ -283,6 +284,8 @@ export interface PrivateInvoice {
   role: "merchant" | "payer";
   createdAt: string;
   state: "unpaid" | "awaiting" | "incomplete" | "processing" | "unclear" | "review" | "settled" | "refunded" | "failed";
+  /** Payments that ended without paying it, and how the newest one ended. */
+  earlier?: { count: number; last: "unpaid" | "refunded" | "failed" };
   terms: { merchant: string; payer: string; amount: string; description: string; dueDate?: string; expires: string };
 }
 

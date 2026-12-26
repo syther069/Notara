@@ -2,7 +2,9 @@
 //!
 //! Every value comes from the reply or the chain, never from the saved attempt, or a match would prove nothing.
 
-use crate::settlement::{Attempt, Decision, Deposit, Details, Evidence, Standing, Step};
+use crate::settlement::{
+    Attempt, Decision, Deposit, Details, Evidence, Reason, Standing, State, Step,
+};
 use crate::units::BSC_USDT_CONTRACT;
 use crate::Refusal;
 use serde::Deserialize;
@@ -11,6 +13,9 @@ use std::collections::BTreeSet;
 
 /// The first topic of a token's Transfer log. Sender and receiver follow, and the amount is the data.
 const TRANSFER: &str = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+
+/// How long after its deadline an attempt nobody paid stays open. A payment sent at the last moment has shown up by then.
+const WAIT_MS: u64 = 15 * 60_000;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,6 +30,9 @@ pub struct Report {
     /// What the chain says about the deposit transactions the reply lists.
     #[serde(default)]
     chain: Vec<Mined>,
+    /// The USDT on the one-time address, as the chain's RPC gave it. Empty if it wasn't asked or didn't answer.
+    #[serde(default)]
+    held: Value,
 }
 
 /// One transaction's receipt and the block it is in, as the chain's RPC gave them.
@@ -38,25 +46,36 @@ struct Mined {
 impl Report {
     pub fn next(self) -> Result<Decision, Refusal> {
         let status = self.reply["status"].as_str().unwrap_or("UNAVAILABLE");
-        // shortcut: REFUNDED and FAILED stay locked, because ending the attempt lets the same click open a second
-        // address. Read their details too once a new attempt needs its own request.
-        let details = if status == "SUCCESS" {
-            self.details()
-        } else {
-            Details::default()
+        let details = match status {
+            "SUCCESS" => self.details(),
+            // These end the attempt, so they must name it. Nothing else in them is used.
+            "REFUNDED" | "FAILED" => Details {
+                deposit_address: self.details().deposit_address,
+                ..Details::default()
+            },
+            _ => Details::default(),
         };
+        let over = status == "PENDING_DEPOSIT"
+            && self.at >= self.attempt.deadline.saturating_add(WAIT_MS)
+            && is_zero(&self.held);
         let evidence = Evidence {
             at: self.at,
             status: status.into(),
             details,
         };
-        Step {
+        let mut decision = Step {
             now: self.now,
             attempt: self.attempt,
             standing: self.standing,
             evidence,
         }
-        .next()
+        .next()?;
+        // Nobody paid: the provider has seen nothing, the address is empty, and the time was over long enough.
+        let standing = &mut decision.standing;
+        if over && decision.reason == Reason::Updated && standing.state == State::Awaiting {
+            standing.state = State::Failed;
+        }
+        Ok(decision)
     }
 
     fn details(&self) -> Details {
@@ -136,6 +155,12 @@ impl Mined {
         }
         Some(found)
     }
+}
+
+fn is_zero(v: &Value) -> bool {
+    v.as_str()
+        .and_then(|v| v.strip_prefix("0x"))
+        .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b == b'0'))
 }
 
 /// The 64 hex digits of one 32-byte value.
@@ -447,11 +472,10 @@ mod tests {
     }
 
     #[test]
-    fn only_success_is_checked_further() {
-        // A refund or failure would free the invoice for a second address, so for now only the word counts.
+    fn only_final_words_are_checked_further() {
         for (status, state) in [
-            ("REFUNDED", State::Unclear),
-            ("FAILED", State::Unclear),
+            ("REFUNDED", State::Refunded),
+            ("FAILED", State::Failed),
             ("PROCESSING", State::Processing),
             ("INCOMPLETE_DEPOSIT", State::Incomplete),
             ("KNOWN_DEPOSIT_TX", State::Processing),

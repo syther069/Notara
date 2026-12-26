@@ -98,5 +98,5 @@ export async function createPrivateInvoice(t: PrivateTerms, token: unknown): Pro
 /** What the merchant and the client may see. Named field by field, so a new stored field stays private until it is added here. */
 export function privateInvoiceView(i: PrivateInvoice) {
   const { merchant, payer, amount, description, dueDate, expires } = i.terms as PrivateTerms;
-  return { id: i.id, role: i.role, createdAt: i.createdAt, state: i.state, terms: { merchant, payer, amount, description, dueDate, expires } };
+  return { id: i.id, role: i.role, createdAt: i.createdAt, state: i.state, earlier: i.earlier, terms: { merchant, payer, amount, description, dueDate, expires } };
 }

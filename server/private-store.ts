@@ -51,6 +51,8 @@ export interface PrivateInvoice {
   terms: unknown;
   /** "unpaid" when no attempt is open or paid. */
   state: State | "unpaid";
+  /** Attempts that ended without paying it, and how the newest one ended. */
+  earlier?: { count: number; last: "unpaid" | "refunded" | "failed" };
 }
 
 // ---- encryption
@@ -137,7 +139,20 @@ async function find(viewer: Viewer, id?: string): Promise<PrivateInvoice[]> {
      where i.${role} = $1${id === undefined ? "" : " and i.id = $2"} order by i.created_at desc limit 100`,
     id === undefined ? [ref(role, who)] : [ref(role, who), id],
   );
-  return found.map((r) => ({ id: r.id, role, createdAt: r.created_at, terms: open(["invoice", r.id, r.merchant, r.payer], r.sealed), state: r.state ?? "unpaid" }));
+  const ended = await sql(
+    `select a.* from private_attempts a join private_invoices i on i.id = a.invoice_id
+     where i.${role} = $1 and a.state in ${ENDED}${id === undefined ? "" : " and i.id = $2"} order by a.quote_until`,
+    id === undefined ? [ref(role, who)] : [ref(role, who), id],
+  );
+  const earlier = new Map<string, PrivateInvoice["earlier"]>();
+  for (const r of ended) {
+    const seen = (open(["standing", r.id, r.version, r.state], r.standing) as Standing).depositSeen;
+    earlier.set(r.invoice_id, { count: (earlier.get(r.invoice_id)?.count ?? 0) + 1, last: r.state === "refunded" ? "refunded" : seen ? "failed" : "unpaid" });
+  }
+  return found.map((r) => ({
+    id: r.id, role, createdAt: r.created_at, terms: open(["invoice", r.id, r.merchant, r.payer], r.sealed), state: r.state ?? "unpaid",
+    ...(earlier.has(r.id) && { earlier: earlier.get(r.id) }),
+  }));
 }
 /** The invoice, if this signed-in viewer is its merchant or its client. */
 export const readInvoice = async (id: string, viewer: Viewer): Promise<PrivateInvoice | undefined> => (await find(viewer, id))[0];

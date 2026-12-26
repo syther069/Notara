@@ -58,7 +58,7 @@ export function PrivatePayments() {
           ["Credited in", "USDC on NEAR, exactly the invoice amount"],
           ["Amount", "200 USDC at most for each invoice"],
           ["Price", <>The rate NEAR Intents quotes, shown before paying. Notara refuses a price above the invoice plus 2% plus 0.50 USDT, and adds no fee</>],
-          ["Time to pay", "About 25 minutes after the client asks for the address. If that time passes, the client needs a new invoice"],
+          ["Time to pay", "About 25 minutes after the client asks for the address. If that time passes and no money arrived, the client can start again about 20 minutes later"],
           ["Open for", "30 days after the due date, or after the day it was made if it has none"],
           ["Changes", "An invoice can't be edited or cancelled"],
         ]}

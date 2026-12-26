@@ -271,6 +271,21 @@ impl Resume {
     }
 }
 
+/// Whether a client may start another attempt on an invoice whose earlier ones ended. They must say how many ended, so
+/// a press in an old tab, or the press that finds out, never opens a new address.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Retry {
+    ended: u32,
+    confirmed: u32,
+}
+
+impl Retry {
+    pub fn check(&self) -> Result<(), Refusal> {
+        need(self.ended == self.confirmed, Refusal::Ended)
+    }
+}
+
 fn is_known(status: &str) -> bool {
     [
         "PENDING_DEPOSIT",

@@ -16,7 +16,7 @@ const usdt = (units: string) => {
   return `${s.slice(0, -18)}${frac ? `.${frac}` : ""} USDT`;
 };
 
-export function PrivateWithdrawal({ account }: { account: string }) {
+export function PrivateWithdrawal({ account, onTested }: { account: string; onTested?: () => void }) {
   const { signPrivate } = useWallet();
   const [destination, setDestination] = useState("");
   const [amount, setAmount] = useState("");
@@ -117,6 +117,7 @@ export function PrivateWithdrawal({ account }: { account: string }) {
         return p.request;
       });
       await api.privateWithdrawalTest({ account, publicKey: s.publicKey, signature: s.signature });
+      onTested?.();
       setSigned(true);
     });
 
