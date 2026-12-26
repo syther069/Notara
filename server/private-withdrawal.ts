@@ -43,7 +43,7 @@ interface Details extends Outcome {
 interface Withdrawal { id: string; version: number; state: State; createdAt: string; destination: string; amount: string; details: Details | null }
 
 const PROBLEMS: Record<string, [number, string]> = {
-  paused: [503, "Real withdrawals aren't switched on here. You can still practise one, and near.com always works"],
+  paused: [503, "Real withdrawals aren't switched on here. You can still practise one here, or use near.com"],
   already_open: [409, "This withdrawal has moved on, or another one is still open. Look at where it stands first"],
   low_balance: [409, "Your private balance is smaller than this amount. Nothing was signed or sent"],
   not_ready: [409, "Do the wallet test on this page first. Nothing was signed or sent"],
