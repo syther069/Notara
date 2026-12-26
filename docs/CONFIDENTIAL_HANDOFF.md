@@ -306,7 +306,7 @@ Branch `cp-05-reconciliation`, from the head of `cp-04-bsc-checkout`. Built on 2
 - **"Paid" needs two sources that agree.** NEAR Intents must say `SUCCESS` and repeat the route, the merchant, the private destination, the address and the delivered amount. Its reply lists transactions but not who sent them or when, so the server then reads those on BNB Smart Chain.
 - **The rule is in Rust** (`evidence.rs`, operation `reconcile`). It gets the raw reply and the raw receipts, builds the evidence and passes it to the existing `settle` rule. No value is taken from our own saved attempt, or a match would prove nothing.
 - **A deposit is a USDT transfer into this payment's address.** The sender is the one in the transfer log, so a smart wallet works. Other listed transactions, such as money going back to the client, are ignored. If any listed transaction can't be read, nothing is settled yet.
-- **Missing means wait, wrong means a person.** A missing fact keeps the payment in progress, and a later look can still settle it. A wrong wallet, amount or merchant, a late deposit or a second one ends in `review`. The page then says "Needs a look". Nothing in Notara can clear that yet.
+- **Missing means wait, wrong means a person.** A missing fact keeps the payment in progress, and a later look can still settle it. A wrong wallet, amount or merchant, a late deposit or a second one ends in `review`. The page then says "Needs a look", and only the merchant can [end it](#cp-053--ending-a-payment-that-needs-a-look).
 - **Who looks.** The client opening the invoice, the merchant opening their list or an invoice, "Pay", and `GET /api/jobs/expire`. The client's page looks every 15 seconds for ten minutes once money may be on its way. The merchant has "Check payments". It works while new payments are paused.
 - **Limits.** 60 looks per payment and 600 in total in ten minutes, counted before the provider is asked. A look that fails never breaks the page. It shows what was saved last.
 - **Paid date.** `private_attempts` has a new column, `paid_at`, set by the write that settles. Older tables get it on first use. A paid invoice is kept for a year from that date.
@@ -335,6 +335,18 @@ Built on 26 December 2026 with stand-ins only. The owner asked for both.
 - **Screens.** The client sees three steps, each something Notara really knows: sent, seen by NEAR Intents, paid. The payment screen shows the two amounts first and folds the rest. The merchant gets a list of what to do first, and "See what a stranger sees" on a new invoice.
 - **Not proven.** What NEAR Intents reports for an unpaid quote after its deadline, and what it does with money that arrives after an attempt ended. We expect `PENDING_DEPOSIT` and a refund to the client's wallet. If it answers something else for an unpaid quote, the payment just stays open.
 - **Still open.** An unpaid payment nobody looks at within 24 hours stays "in progress", because the details needed to check it are deleted. The background job needs a schedule.
+
+### CP-05.3 · Ending a payment that "needs a look"
+
+Built on 26 December 2026 with stand-ins only.
+
+- **The merchant gives one of two answers**, on the invoice in their list. "The money arrived" closes the invoice: it can't be paid again, shows as "Closed" and has no receipt. "It never arrived, or it went back" ends the payment, and the client may pay again after they say that they have their money. An answer is final.
+- **Their word never makes an invoice paid.** "Paid" still needs both sources. Two answers exist because a payment that is off by the smallest unit also lands here, and then "pay again" alone would invite a second payment.
+- **When.** For a payment in `review` at any time. For any other unfinished payment once the provider's details are gone, because nothing finds out by itself after that. The page then says "Needs a look" too.
+- **A check against paying twice.** While the provider can still be asked, "it went back" also needs its `REFUNDED` or `FAILED`. After that the merchant decides alone, and the client is told to check their wallet first.
+- The rule is `resolve` in `settlement.rs`. The answer is kept inside the encrypted standing, so the tables didn't change. A closed invoice is kept for a year, like a paid one. A client, another merchant and a made-up id all get the same "not found".
+- Evidence. 301 app tests, 60 Rust tests, 705 shared vectors, both builds and the bundle check on a clean copy. Ten guards were removed in turn. Tests noticed nine, and the tenth after one more test. Tried in the browser at phone width with a stand-in server.
+- **Not kept.** Which detail didn't match. The page names the four possibilities.
 
 ## Evidence carried forward
 
