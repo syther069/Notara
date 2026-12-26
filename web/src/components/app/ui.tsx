@@ -197,7 +197,7 @@ export function Notice({ tone = "neutral", title, children, action }: { tone?: "
   const c = { neutral: "border-border bg-surface-secondary", warning: "border-warning/30 bg-warning-soft", danger: "border-danger/30 bg-danger-soft", success: "border-success/30 bg-success-soft" }[tone];
   return (
     <div role={tone === "danger" ? "alert" : "status"} className={cn("flex flex-wrap items-start justify-between gap-3 rounded-xl border px-4 py-3 text-[14px] leading-relaxed", c)}>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-[1_1_13rem]">
         {title && <p className="font-bold">{title}</p>}
         {children}
       </div>

@@ -18,7 +18,7 @@ const { BSC_USDT, NEAR_USDC } = await import("../oneclick.ts");
 const { createPrivateInvoice, privateTerms, privateTermsMessage } = await import("../private-invoice.ts");
 const { payPrivateInvoice, quotePrivateInvoice } = await import("../private-quote.ts");
 const { countUse, currentAttempt, openAttempt, readInvoice, saveStanding, saveTested } = await import("../private-store.ts");
-const { reconcile } = await import("../private-settle.ts");
+const { reconcile, resolvePayment } = await import("../private-settle.ts");
 const { rows } = await import("../db.ts");
 
 const provider = KeyPair.fromRandom("ed25519");
@@ -547,4 +547,63 @@ test("a deposit address the provider used before is refused", async (t) => {
   w.live = { depositAddress };
   await assert.rejects(w.pay(), { code: "bad_deposit" });
   assert.equal((await w.attempts()).length, 0);
+});
+
+test("a held payment is ended only by the merchant's word, and never becomes paid", async (t) => {
+  const held = async () => {
+    const w = await world(t);
+    await w.pay();
+    w.arrives("0x" + "d1".repeat(32), "0x2222222222222222222222222222222222222222");
+    await reconcile({ invoice: w.id }, opts);
+    assert.deepEqual([(await w.invoice()).state, (await w.invoice()).needsMerchant], ["review", true]);
+    return w;
+  };
+  const w = await held();
+  for (const said of [undefined, "settled", "paid", 1, {}]) await assert.rejects(resolvePayment(w.id, said, opts), { status: 400 }, String(said));
+  // NEAR Intents says it was delivered, so the client must not be asked to pay again.
+  await assert.rejects(resolvePayment(w.id, "returned", opts), { status: 409, code: "not_returned" });
+  w.says = () => new Response("CANARY", { status: 503 });
+  await assert.rejects(resolvePayment(w.id, "returned", opts), (e: any) => !/CANARY/.test(e.message));
+  assert.equal((await w.invoice()).state, "review");
+  let presses = 0;
+  while (presses < 100 && (await resolvePayment(w.id, "returned", opts).catch((e: any) => e.code)) !== "too_many") presses++;
+  assert.ok(presses < 60, "pressing again and again doesn't use up the partner key's quota");
+  const asked = w.checked.length;
+  await resolvePayment(w.id, "received", opts);
+  assert.equal(w.checked.length, asked, "their own balance needs nobody else's word");
+  assert.deepEqual([(await w.invoice()).state, (await w.invoice()).closed, (await w.invoice()).needsMerchant], ["review", true, undefined]);
+  for (const said of ["received", "returned"]) await assert.rejects(resolvePayment(w.id, said, opts), { code: "ended" }, "a second press changes nothing");
+  w.says = undefined;
+  await assert.rejects(payPrivateInvoice(await w.invoice(), payer.toLowerCase(), { ...opts, confirmed: 1 }), { code: "already_open" });
+  assert.equal(w.sent.length, 1, "no second address");
+
+  const back = await held();
+  back.says = undefined;
+  back.status = "REFUNDED";
+  const both = await Promise.allSettled([resolvePayment(back.id, "returned", opts), resolvePayment(back.id, "returned", opts)]);
+  assert.deepEqual(both.map((p) => p.status).sort(), ["fulfilled", "rejected"]);
+  assert.deepEqual([(await back.invoice()).state, (await back.invoice()).earlier], ["unpaid", { count: 1, last: "refunded" }]);
+  back.status = "PENDING_DEPOSIT";
+  await assert.rejects(back.pay(), { code: "ended" }, "the client has to say they know");
+  assert.equal((await payPrivateInvoice(await back.invoice(), payer.toLowerCase(), { ...opts, confirmed: 1 })).resumed, false);
+  await assert.rejects(resolvePayment(back.id, "returned", opts), { code: "not_ready" }, "an old press can't end the new payment");
+});
+
+test("once NEAR Intents can't be asked any more, the merchant can end any payment that isn't finished", async (t) => {
+  for (const [said, after] of [["received", { state: "review", closed: true }], ["returned", { state: "unpaid", earlier: { count: 1, last: "cleared" } }]] as const) {
+    const w = await world(t);
+    await w.pay();
+    w.status = "PROCESSING";
+    await reconcile({ invoice: w.id }, opts);
+    await assert.rejects(resolvePayment(w.id, said, opts), { code: "not_ready" });
+    await rows("update private_attempts set quote = null where invoice_id = $1", [w.id]);
+    assert.equal((await w.invoice()).needsMerchant, true);
+    const asked = w.checked.length;
+    await resolvePayment(w.id, said, opts);
+    assert.equal(w.checked.length, asked);
+    const { state, closed, earlier } = await w.invoice();
+    assert.deepEqual({ state, ...(closed && { closed }), ...(earlier && { earlier }) }, after);
+  }
+  const quiet = await world(t);
+  await assert.rejects(resolvePayment(quiet.id, "returned", opts), { code: "ended" }, "nothing was started");
 });

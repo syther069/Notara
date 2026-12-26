@@ -14,11 +14,12 @@ const secrets = /CANARY|merchant\.example|5aAeb6053|0xdeposit|0xtx|10000000/i;
 export async function privateStoreCases(t: TestContext, raw: (sql: string) => Promise<any[]>) {
   process.env.NOTARA_DATA_KEY = KEY;
   const s = await import("../private-store.ts");
+  const KEPT = s.PROVIDER_DATA_MS;
   const invoice = (over: object = {}) => s.createInvoice({ merchant, payer, terms, nonce: randomBytes(32), now: T, deleteAt: T + 1000 * HOUR, ...over });
   const waiting = { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null } as const;
   let n = 0;
   const attempt = (invoiceId: string, over: object = {}) =>
-    s.openAttempt({ invoiceId, depositAddress: `0xDeposit${n++}`, quote: { amountIn: "CANARY-quote" }, standing: waiting, now: T, quoteUntil: T + 24 * HOUR, ...over });
+    s.openAttempt({ invoiceId, depositAddress: `0xDeposit${n++}`, quote: { amountIn: "CANARY-quote" }, standing: waiting, now: T, quoteUntil: T + KEPT, ...over });
   const paid = (tx: string) => ({ state: "settled", lastAt: T, depositSeen: true, settledBy: tx }) as const;
 
   await t.test("only the merchant and the named client can find an invoice", async () => {
@@ -123,8 +124,9 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     assert.deepEqual((await s.readAttempt(id, T))?.standing, { ...paid("0xtx-two"), lastAt: T + 5 });
   });
 
-  await t.test("provider data is gone after 24 hours, and expired invoices are deleted unless money is in doubt", async () => {
-    const day = 24 * HOUR;
+  await t.test("provider data is gone within 24 hours, and expired invoices are deleted unless money is in doubt", async () => {
+    const day = KEPT;
+    assert.ok(day + 1.25 * HOUR <= 24 * HOUR, "even when the hourly cleanup is as late as it can be");
     await assert.rejects(attempt(await invoice(), { quoteUntil: T + day + 1 }), "nobody can ask for longer");
     const make = async (standing: any) => {
       const inv = await invoice({ deleteAt: T + 48 * HOUR });
@@ -165,6 +167,48 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     assert.equal((await s.readInvoice(long, { merchant }))?.state, "settled", "never earlier than an unpaid one");
   });
 
+  await t.test("what the merchant said ends a payment, is shown to both sides and decides how long it is kept", async () => {
+    const year = 365 * 24 * HOUR;
+    const make = async (standing: any, over: object = {}) => {
+      const inv = await invoice({ deleteAt: T + 48 * HOUR, ...over });
+      const id = (await attempt(inv))!;
+      if (standing) assert.equal(await s.saveStanding(id, 0, standing, T), "saved");
+      return { inv, id };
+    };
+    const flags = async (inv: string, now: number) => {
+      const [a, b] = await Promise.all([s.readInvoice(inv, { merchant }, now), s.readInvoice(inv, { payer }, now)]);
+      const pick = (i: any) => ({ state: i?.state, closed: i?.closed, needsMerchant: i?.needsMerchant, last: i?.earlier?.last });
+      assert.deepEqual(pick(a), pick(b));
+      return pick(a);
+    };
+    const none = { closed: undefined, needsMerchant: undefined, last: undefined };
+    const held = await make({ ...waiting, state: "review", depositSeen: true });
+    assert.deepEqual(await flags(held.inv, T), { ...none, state: "review", needsMerchant: true });
+    for (const state of ["awaiting", "incomplete", "processing", "unclear"] as const) {
+      const { inv } = await make(state === "awaiting" ? null : { ...waiting, state });
+      assert.deepEqual(await flags(inv, T + KEPT - 1), { ...none, state }, "still checked by itself");
+      assert.deepEqual(await flags(inv, T + KEPT), { ...none, state, needsMerchant: true }, "nobody can ask about it any more");
+    }
+    assert.deepEqual(await flags((await make(paid("0xtx-said"))).inv, T + KEPT), { ...none, state: "settled" });
+    assert.deepEqual(await flags(await invoice(), T + KEPT), { ...none, state: "unpaid" });
+
+    assert.equal(await s.saveStanding(held.id, 1, { ...waiting, state: "review", depositSeen: true, said: "received" }, T + HOUR), "saved");
+    assert.deepEqual(await flags(held.inv, T + KEPT), { ...none, state: "review", closed: true });
+    assert.equal(await attempt(held.inv), undefined, "it can't be paid again");
+    await s.expire(T + HOUR + year - 1);
+    assert.equal((await flags(held.inv, T)).closed, true, "kept as long as a paid one");
+    await s.expire(T + HOUR + year);
+    assert.equal(await s.readInvoice(held.inv, { merchant }), undefined);
+
+    const back = await make({ ...waiting, state: "review", depositSeen: true });
+    assert.equal(await s.saveStanding(back.id, 1, { ...waiting, state: "failed", depositSeen: true, said: "returned" }, T), "saved");
+    assert.deepEqual(await flags(back.inv, T), { ...none, state: "unpaid", last: "cleared" });
+    assert.ok(await attempt(back.inv), "it can be paid again");
+    const over = await make({ ...waiting, state: "failed", depositSeen: true, said: "returned" });
+    await s.expire(T + 48 * HOUR);
+    assert.equal(await s.readInvoice(over.inv, { merchant }), undefined, "no money is in doubt any more");
+  });
+
   await t.test("payments in progress are found by invoice, by merchant or all together, while they can still be checked", async () => {
     const mine = { merchant: "pending.near" };
     const states = ["awaiting", "incomplete", "processing", "unclear", "review", "refunded", "failed"] as const;
@@ -186,7 +230,7 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     const all = await ids({});
     assert.ok(open.every((id) => all.includes(id)));
     assert.deepEqual((await s.pendingAttempts(T, mine))[0].quote, { amountIn: "CANARY-quote" });
-    assert.deepEqual(await ids(mine, T + 24 * HOUR), [], "not after the provider's data is due");
+    assert.deepEqual(await ids(mine, T + KEPT), [], "not after the provider's data is due");
     // One row that can't be read must not keep every other payment from being checked.
     const [{ quote }] = await raw(`select quote from private_attempts where id = '${made.unclear.id}'`);
     await raw(`update private_attempts set quote = 'CANARY-broken' where id = '${made.unclear.id}'`);

@@ -2,10 +2,10 @@
 // BNB Smart Chain says about the transactions it lists, because the reply doesn't say who sent the money or when.
 // What they prove is decided in Rust (evidence.rs and settlement.rs in crates/payment-core).
 
-import { confidentialAccess } from "./confidential.ts";
+import { confidentialAccess, PrivateError } from "./confidential.ts";
 import { decide } from "./core.ts";
 import { BSC_USDT, OneClickError, paymentStatus, type CallOptions, type Instructions } from "./oneclick.ts";
-import { countUse, pendingAttempts, readAttempt, saveStanding, type Attempt, type Standing } from "./private-store.ts";
+import { countUse, currentAttempt, pendingAttempts, readAttempt, saveStanding, type Attempt, type Standing } from "./private-store.ts";
 
 /** Sees which public transactions we ask about. Never gets a key, a name or an invoice. */
 const BSC_RPC = process.env.BSC_RPC ?? "https://bsc-dataseed.bnbchain.org";
@@ -55,6 +55,13 @@ export async function checkMoney(saved: Attempt, opts: CallOptions): Promise<Sta
   throw new OneClickError("unavailable");
 }
 
+/** Counts one question about this payment, and says whether it may be asked. */
+async function mayAsk(attempt: string, now: number): Promise<boolean> {
+  const callers = [await countUse("check", attempt, now)];
+  const allowed = (total: number) => decide({ op: "limit", action: "check", callers, total }).ok;
+  return allowed(0) && allowed(await countUse("check", "everyone", now));
+}
+
 /**
  * Checks payments in progress: one invoice's, one merchant's, or all of them. Never throws, so a page can always show
  * what was saved last. Works while new payments are paused, because money may already be on its way.
@@ -66,12 +73,43 @@ export async function reconcile(which: { invoice?: string; merchant?: string }, 
     const now = Date.now();
     const due = (await pendingAttempts(now, which)).sort((a, b) => a.standing.lastAt - b.standing.lastAt).slice(0, 10);
     await Promise.allSettled(due.map(async (a) => {
-      const callers = [await countUse("check", a.id, now)];
-      const allowed = (total: number) => decide({ op: "limit", action: "check", callers, total }).ok;
-      if (allowed(0) && allowed(await countUse("check", "everyone", now))) await checkMoney(a, { ...opts, timeoutMs: LOOK_MS });
+      if (await mayAsk(a.id, now)) await checkMoney(a, { ...opts, timeoutMs: LOOK_MS });
     }));
   } catch (e: any) {
     // Database errors can quote rows, so only the kind of error is logged.
     console.error("Checking private payments failed:", e?.code ?? e?.name);
   }
+}
+
+const PROBLEMS: Record<string, [number, string]> = {
+  ended: [409, "This payment has already ended. Look at the invoice again"],
+  not_ready: [409, "Notara is still checking this payment, so there is nothing to decide yet"],
+  not_returned: [409, "NEAR Intents doesn't say that this money went back, so your client can't pay again yet. Look at your private balance first. You can decide on your own a day after the payment was started"],
+  too_many: [429, "Too many requests. Wait ten minutes and try again"],
+  busy: [409, "This payment is being checked right now. Try again in a minute"],
+};
+const problem = (code: string) => {
+  const [status, message] = PROBLEMS[code] ?? [400, "Say whether the money arrived"];
+  return new PrivateError(status, code, message);
+};
+
+/** The merchant ends a payment nothing else can decide. The caller has checked that the invoice is theirs. It never becomes paid. */
+export async function resolvePayment(invoiceId: string, said: unknown, opts: CallOptions): Promise<void> {
+  // Another look may save first. Then this is decided again on top of that.
+  for (let tries = 0; tries < 5; tries++) {
+    const now = Date.now();
+    const saved = await currentAttempt(invoiceId, now);
+    if (!saved) throw problem("ended");
+    const pay = (saved.quote as { pay: Instructions } | null)?.pay;
+    const ask = (status: string | null) => decide({ op: "resolve", standing: saved.standing, said: said ?? null, tracked: pay !== undefined, status });
+    let answer = ask(null);
+    // Only then does the provider's word matter.
+    if (pay && !answer.ok && answer.code === "not_returned") {
+      if (!(await mayAsk(saved.id, now))) throw problem("too_many");
+      answer = ask((await paymentStatus(pay.attempt.depositAddress, { ...opts, timeoutMs: LOOK_MS })).status ?? null);
+    }
+    if (!answer.ok) throw problem(answer.code);
+    if ((await saveStanding(saved.id, saved.version, answer.result as Standing, now)) === "saved") return;
+  }
+  throw problem("busy");
 }

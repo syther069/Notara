@@ -278,6 +278,20 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   delete process.env.NOTARA_REAL_PAYMENTS;
   assert.equal((await pay()).status, 503);
   assert.deepEqual([quotes.length, checks.length], [3, 4], "each of those looks asked once");
+  // Only the merchant can end a payment, and only theirs. For anyone else the invoice doesn't exist.
+  const end = (body: object, headers: Record<string, string>) => ask("/invoices/resolve", { said: "received", ...body }, headers);
+  for (const r of [await end({ account: "alice.near", id: foreign }, { cookie }), await end({ account: "alice.near", id: "cp_" + "A".repeat(43) }, { cookie }), await end({ account: "alice.near" }, { cookie }), await end({ address, id: fresh }, { cookie: buyer })])
+    assert.deepEqual([r.status, r.text], [404, nothing.text]);
+  assert.equal((await end({ account: "alice.near", id: fresh }, {})).status, 401);
+  assert.equal((await end({ account: "alice.near", id: fresh }, { cookie, origin: "https://evil.example" })).status, 403);
+  const waits = await end({ account: "alice.near", id: fresh }, { cookie });
+  assert.deepEqual([waits.status, waits.json.code], [409, "not_ready"]);
+  await rows("update private_attempts set quote_until = '2020-01-01T00:00:00.000Z' where id = $1", [attemptId]);
+  const [{ version: v0, quote_until: _u, ...was }] = await rows("select * from private_attempts where id = $1", [attemptId]);
+  const done = await end({ account: "alice.near", id: fresh, state: "settled", said: "received" }, { cookie });
+  assert.deepEqual([done.status, done.json.state, done.json.closed], [200, "review", true]);
+  assert.doesNotMatch(done.text, /dddd|CANARY-reply|settledBy|"said"/);
+  await rows("update private_attempts set version = $2, state = $3, standing = $4, paid_at = null, quote_until = $5 where id = $1", [attemptId, v0, was.state, was.standing, new Date(Date.now() + 1000_000).toISOString()]);
   // Once money was seen, the address is gone and both sides see that a payment is in progress.
   process.env.NOTARA_REAL_PAYMENTS = "1";
   money = "PROCESSING";

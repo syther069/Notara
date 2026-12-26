@@ -23,15 +23,15 @@ export async function privateReceiptCases(t: TestContext, raw: (sql: string) => 
 
   /** An invoice the merchant really signed, paid unless `state` says otherwise. */
   let n = 0;
-  async function invoice(over: { merchant?: string; state?: "unpaid" | "processing"; forged?: boolean } = {}) {
+  async function invoice(over: { merchant?: string; state?: "unpaid" | "processing" | "closed"; forged?: boolean } = {}) {
     const who = over.merchant ?? merchant;
     const terms = { merchant: who, payer, amount: "12500000", description: "CANARY logo design", expires: new Date(clock + 30 * DAY).toISOString() };
     const token = await sign(privateTermsMessage(terms), { signer: wallet, accountId: who, recipient: "notara" });
     const id = await store.createInvoice({ merchant: who, payer, terms: { ...terms, ...(over.forged && { amount: "99000000" }), token }, nonce: randomBytes(32), deleteAt: clock + 60 * DAY });
     if (over.state === "unpaid") return id;
     const waiting = { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null } as const;
-    const attempt = await store.openAttempt({ invoiceId: id, depositAddress: `0xDeposit${n}`, quote: { secret: "CANARY-quote" }, standing: waiting, quoteUntil: clock + DAY });
-    const standing = over.state ? { ...waiting, state: over.state, depositSeen: true } : ({ state: "settled", lastAt: clock, depositSeen: true, settledBy: `0xtx${n}` } as const);
+    const attempt = await store.openAttempt({ invoiceId: id, depositAddress: `0xDeposit${n}`, quote: { secret: "CANARY-quote" }, standing: waiting, quoteUntil: clock + store.PROVIDER_DATA_MS });
+    const standing = over.state === "closed" ? ({ ...waiting, state: "review", depositSeen: true, said: "received" } as const) : over.state ? { ...waiting, state: over.state, depositSeen: true } : ({ state: "settled", lastAt: clock, depositSeen: true, settledBy: `0xtx${n}` } as const);
     n++;
     assert.equal(await store.saveStanding(attempt!, 0, standing), "saved");
     return id;
@@ -68,7 +68,7 @@ export async function privateReceiptCases(t: TestContext, raw: (sql: string) => 
     assert.deepEqual(await shop.ask("/read", { id }), { receipt: { ...both, merchantBalance: "250.5" } });
     assert.deepEqual(await client(id).ask("/read", { id, address: payer }), { receipt: both }, "the client never sees the balance");
 
-    for (const state of ["unpaid", "processing"] as const) {
+    for (const state of ["unpaid", "processing", "closed"] as const) {
       const open = await invoice({ state });
       assert.equal(await shop.ask("/read", { id: open }), undefined, state);
       assert.equal(await client(open).ask("/read", { id: open, address: payer }), undefined, state);

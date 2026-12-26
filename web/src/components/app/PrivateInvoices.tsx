@@ -6,6 +6,7 @@ import { asSentence, shortHash, unitsToDecimal, USDC_MAINNET } from "@/lib/forma
 import { isoDay, todayIso } from "@/lib/invoice";
 import { CircleCheck } from "@/components/icons";
 import { PrivateReceipt } from "@/components/app/PrivateReceipt";
+import { ResolvePayment } from "@/components/app/ResolvePayment";
 import { ReceiptLinks, ShareReceipt } from "@/components/app/ShareReceipt";
 import { Button, Card, Chip, CopyChip, FloatInput, FormField, Notice, Row, Sheet, Shimmer, TextInput, type Tone } from "@/components/app/ui";
 
@@ -17,10 +18,11 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateS
 function StateChip({ invoice: i }: { invoice: PrivateInvoice }) {
   const [tone, text, hint]: [Tone, string, string] =
     i.state === "settled" ? ["success", "Paid", "The payment arrived."]
-    : i.state === "review" ? ["danger", "Needs a look", "A payment doesn't match this invoice, so it isn't counted as paid."]
+    : i.closed ? ["neutral", "Closed", "The business said the money arrived. Notara couldn't confirm it, so it isn't counted as paid."]
+    : i.needsMerchant ? ["danger", "Needs a look", i.state === "review" ? "A payment doesn't match this invoice, so it isn't counted as paid." : "Notara can't follow this payment any more, so it isn't counted as paid."]
     : i.state !== "unpaid" ? ["warning", "In progress", "A payment was started and isn't finished."]
     : Date.parse(i.terms.expires) <= Date.now() ? ["neutral", "Expired", "It can't be paid any more."]
-    : i.earlier ? ["neutral", "Not paid", { unpaid: "The client started a payment but didn't send it in time. They can try again.", refunded: "A payment was returned to the client. They can pay again.", failed: "A payment failed at NEAR Intents. Ask the client whether their money is back." }[i.earlier.last]]
+    : i.earlier ? ["neutral", "Not paid", { unpaid: "The client started a payment but didn't send it in time. They can try again.", refunded: "A payment was returned to the client. They can pay again.", failed: "A payment failed at NEAR Intents. Ask the client whether their money is back.", cleared: "The business said a payment didn't arrive or went back. The client can pay again." }[i.earlier.last]]
     : ["neutral", "Not paid", "No payment has been started."];
   return <Chip tone={tone} hint={hint}>{text}</Chip>;
 }
@@ -44,7 +46,7 @@ export function PrivateInvoiceDetails({ invoice: i }: { invoice: PrivateInvoice 
 /** Who can see it. Shown to both sides, before anyone relies on it. */
 export const PrivacyNote = () => (
   <Notice title="Who can see this">
-    You, the other person and Notara's server, which has to check the payment. When it's paid, NEAR Intents sees who pays whom and how much, but not what it's for. It isn't end-to-end encrypted. It's never listed publicly. The business can show a short receipt of a paid invoice to someone it names, such as its accountant. That never includes the client's wallet or the transaction. Notara deletes it 30 days after it expires, or a year after it's paid.
+    You, the other person and Notara's server, which has to check the payment. When it's paid, NEAR Intents sees who pays whom and how much, but not what it's for. It isn't end-to-end encrypted. It's never listed publicly. The business can show a short receipt of a paid invoice to someone it names, such as its accountant. That never includes the client's wallet or the transaction. Notara deletes it 30 days after it expires, or a year after it's paid or the business closes it.
   </Notice>
 );
 
@@ -175,7 +177,7 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
       <Card className="mt-5 max-w-[560px]">
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-[17px] font-bold tracking-[-0.02em]">Your private invoices</h2>
-          {list?.some((i) => !["unpaid", "settled", "review"].includes(i.state)) && <Button size="sm" variant="secondary" busy={busy} onClick={check}>Check payments</Button>}
+          {list?.some((i) => !["unpaid", "settled", "review"].includes(i.state) && !i.needsMerchant) && <Button size="sm" variant="secondary" busy={busy} onClick={check}>Check payments</Button>}
         </div>
         {!list ? (
           error ? <Button size="sm" variant="secondary" className="mt-3" onClick={() => run(load)}>Try again</Button> : <Shimmer className="mt-3 h-11 w-full rounded-xl" />
@@ -215,7 +217,15 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
       >
         {open && (sharing ? <ShareReceipt invoice={open} account={account} onMade={() => setShared((n) => n + 1)} onSignedOut={onSignedOut} />
           : open.state === "settled" ? <PrivateReceipt invoice={open} onSignedOut={onSignedOut} />
-          : <PrivateInvoiceDetails invoice={open} />)}
+          : (
+            <div className="flex flex-col gap-5">
+              <PrivateInvoiceDetails invoice={open} />
+              {open.needsMerchant && <ResolvePayment key={open.id} invoice={open} account={account} onSignedOut={onSignedOut} onDone={(i) => {
+                setOpen(i);
+                void run(load);
+              }} />}
+            </div>
+          ))}
       </Sheet>
     </>
   );

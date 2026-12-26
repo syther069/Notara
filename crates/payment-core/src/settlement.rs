@@ -54,6 +54,16 @@ pub struct Attempt {
     pub deadline: u64,
 }
 
+/// What the merchant said about a payment that nothing else could decide.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Said {
+    /// They have the money.
+    Received,
+    /// It never came, or it went back.
+    Returned,
+}
+
 /// Where the attempt stands, as last saved.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -64,6 +74,9 @@ pub struct Standing {
     pub deposit_seen: bool,
     /// The deposit transaction that paid this invoice.
     pub settled_by: Option<String>,
+    /// Set once the merchant ended it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said: Option<Said>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -129,6 +142,7 @@ impl Standing {
             last_at: 0,
             deposit_seen: false,
             settled_by: None,
+            said: None,
         }
     }
 
@@ -226,6 +240,8 @@ impl Step {
             last_at: standing.last_at.max(evidence.at),
             deposit_seen: standing.deposit_seen || moved,
             settled_by,
+            // News that changes the state replaces what the merchant said.
+            said: standing.said.filter(|_| state == standing.state),
         };
         Ok(Decision {
             settle,
@@ -283,6 +299,45 @@ pub struct Retry {
 impl Retry {
     pub fn check(&self) -> Result<(), Refusal> {
         need(self.ended == self.confirmed, Refusal::Ended)
+    }
+}
+
+/// Ends a payment on the merchant's word, when nothing else can. It is never called paid, because their word is not
+/// evidence. "Received" also keeps the client from paying again. "Returned" lets them, so the provider has to agree for
+/// as long as it can still be asked.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Resolve {
+    standing: Standing,
+    said: Said,
+    /// Whether the provider can still be asked. Its details are deleted within a day.
+    tracked: bool,
+    /// The provider's word right now. Empty if it wasn't asked.
+    status: Option<String>,
+}
+
+impl Resolve {
+    pub fn next(self) -> Result<Standing, Refusal> {
+        use State::*;
+        let Standing { state, said, .. } = self.standing;
+        need(
+            said.is_none() && !matches!(state, Settled | Refunded | Failed),
+            Refusal::Ended,
+        )?;
+        need(state == Review || !self.tracked, Refusal::NotReady)?;
+        let status = self.status.as_deref().filter(|_| self.tracked);
+        let state = match (self.said, status) {
+            (Said::Received, _) => Review,
+            (Said::Returned, Some("REFUNDED")) => Refunded,
+            (Said::Returned, Some("FAILED")) => Failed,
+            (Said::Returned, _) if !self.tracked => Failed,
+            _ => return Err(Refusal::NotReturned),
+        };
+        Ok(Standing {
+            state,
+            said: Some(self.said),
+            ..self.standing
+        })
     }
 }
 
@@ -576,6 +631,93 @@ mod tests {
             }
             assert_eq!((s.state, paid), (State::Settled, 1), "{order:?}");
         }
+    }
+
+    #[test]
+    fn a_merchant_can_only_end_what_nothing_else_can() {
+        use State::*;
+        let at = |state| Standing {
+            state,
+            settled_by: (state == Settled).then(|| "tx1".into()),
+            ..start()
+        };
+        let ask = |standing: Standing, said, tracked, status: Option<&str>| {
+            Resolve {
+                standing,
+                said,
+                tracked,
+                status: status.map(String::from),
+            }
+            .next()
+            .map(|s| s.state)
+        };
+        for tracked in [true, false] {
+            for said in [Said::Received, Said::Returned] {
+                for state in [Settled, Refunded, Failed] {
+                    let answer = ask(at(state), said, tracked, Some("REFUNDED"));
+                    assert_eq!(answer, Err(Refusal::Ended), "{state:?}");
+                }
+                for state in [Awaiting, Incomplete, Processing, Unclear] {
+                    let answer = ask(at(state), said, tracked, Some("REFUNDED"));
+                    assert_eq!(answer.is_ok(), !tracked, "{state:?}");
+                }
+            }
+            // The merchant's word never makes an invoice paid.
+            assert_eq!(ask(at(Review), Said::Received, tracked, None), Ok(Review));
+        }
+        // While the provider can still be asked, it has to agree that the money went back.
+        for status in [None, Some("SUCCESS"), Some("PROCESSING"), Some("refunded")] {
+            assert_eq!(
+                ask(at(Review), Said::Returned, true, status),
+                Err(Refusal::NotReturned)
+            );
+            assert_eq!(ask(at(Review), Said::Returned, false, status), Ok(Failed));
+        }
+        for (status, state) in [("REFUNDED", Refunded), ("FAILED", Failed)] {
+            assert_eq!(
+                ask(at(Review), Said::Returned, true, Some(status)),
+                Ok(state)
+            );
+        }
+    }
+
+    #[test]
+    fn a_merchants_word_is_final_and_later_news_keeps_or_replaces_it() {
+        let end = |said| {
+            Resolve {
+                standing: Standing {
+                    state: State::Review,
+                    ..start()
+                },
+                said,
+                tracked: false,
+                status: None,
+            }
+            .next()
+            .unwrap()
+        };
+        let (kept, back) = (end(Said::Received), end(Said::Returned));
+        for standing in [&kept, &back] {
+            let again = Resolve {
+                standing: standing.clone(),
+                said: Said::Returned,
+                tracked: false,
+                status: None,
+            };
+            assert_eq!(again.next(), Err(Refusal::Ended));
+        }
+        let news = evidence(5, "SUCCESS", full("tx1"));
+        let after = step(&kept, &news);
+        assert_eq!(
+            (after.standing.state, after.standing.said, after.settle),
+            (State::Review, Some(Said::Received), false)
+        );
+        let after = step(&back, &news);
+        assert_eq!(
+            (after.standing.state, after.standing.said, after.settle),
+            (State::Review, None, false),
+            "money that arrives after all needs a new look"
+        );
     }
 
     /// Walks every state the rules can reach from any mix, order and repetition of these events.

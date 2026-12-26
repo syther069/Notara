@@ -28,10 +28,11 @@ const ENDED = {
   unpaid: ["Your last try wasn't paid", "Its time ran out and no money arrived. You can start again and get a new price."],
   refunded: ["Your last payment was returned", "NEAR Intents says it sent the money back to your wallet. Check that it arrived, then you can pay again."],
   failed: ["Your last payment didn't go through", "NEAR Intents says it failed. Check your wallet first. If your money isn't back, don't pay again and contact the business."],
+  cleared: ["The business ended your last payment", "It says the money never arrived or went back. Check your wallet first. If you sent it and it isn't back, don't pay again and contact the business."],
 } as const;
 
 export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: PrivateInvoice; onChanged: () => Promise<void>; onSignedOut: () => void }) {
-  const { id, state, earlier, terms: { payer, amount } } = invoice;
+  const { id, state, earlier, closed, needsMerchant, terms: { payer, amount } } = invoice;
   /** How many ended payments this client was told about. Another payment starts only after they say so. */
   const [agreed, setAgreed] = useState(0);
   const ended = state === "unpaid" && !!earlier && earlier.count !== agreed;
@@ -82,10 +83,10 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
   // Once per opened page. Each request counts towards a limit, so never on a timer.
   const asked = useRef(false);
   useEffect(() => {
-    if (asked.current || ended || (state !== "unpaid" && state !== "awaiting")) return;
+    if (asked.current || ended || needsMerchant || (state !== "unpaid" && state !== "awaiting")) return;
     asked.current = true;
     void load();
-  }, [load, state, ended]);
+  }, [load, state, ended, needsMerchant]);
 
   useEffect(() => {
     if (!pay) return;
@@ -95,7 +96,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
   }, [pay, onChanged]);
 
   // Once money may be on its way, look again by itself for ten minutes. The server asks NEAR Intents each time.
-  const moving = !ended && state !== "settled" && state !== "review" && (!!sent || (state !== "unpaid" && state !== "awaiting"));
+  const moving = !ended && !needsMerchant && !closed && state !== "settled" && (!!sent || (state !== "unpaid" && state !== "awaiting"));
   useEffect(() => {
     if (!moving) return;
     let left = 40;
@@ -104,9 +105,11 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
   }, [moving, onChanged]);
 
   if (state === "settled") return <Notice tone="success" title="This invoice is paid">{usdc(amount)} arrived in the business's private balance. There's nothing left to do.</Notice>;
-  if (state === "review") return <Notice tone="danger" title="This payment needs a person to look at it">Something about it doesn't match the invoice, so Notara won't call it paid. Don't send another one. Contact the business and keep your wallet's record of the payment.</Notice>;
+  if (closed) return <Notice title="The business closed this invoice">It says your payment arrived, so don't send another one. Notara couldn't confirm the payment itself, so there's no receipt here. Keep your wallet's record of it.</Notice>;
+  if (needsMerchant) return <Notice tone="danger" title="This payment needs a person to look at it">{state === "review" ? "Something about it doesn't match the invoice, so Notara won't call it paid." : "Notara couldn't find out in time what became of it."} Don't send another one. Contact the business and keep your wallet's record of the payment.</Notice>;
   if (ended) {
     const [title, body] = ENDED[earlier.last];
+    const doubt = earlier.last === "failed" || earlier.last === "cleared";
     const again = () => {
       asked.current = false;
       setAgreed(earlier.count);
@@ -118,7 +121,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
       setLate(false);
       setError(null);
     };
-    return <Notice tone={earlier.last === "failed" ? "danger" : "warning"} title={title} action={<Button size="sm" variant="secondary" onClick={again}>{earlier.last === "failed" ? "My money is back, pay again" : "Pay again"}</Button>}>{body}</Notice>;
+    return <Notice tone={doubt ? "danger" : "warning"} title={title} action={<Button size="sm" variant="secondary" onClick={again}>{doubt ? "I have my money, pay again" : "Pay again"}</Button>}>{body}</Notice>;
   }
   const seen = state !== "unpaid" && state !== "awaiting";
   if (sent?.hash) {

@@ -16,7 +16,7 @@ const signature = (t: Text, by = wallet) => ({ publicKey: by.getPublicKey().toSt
 /** `raw` runs SQL straight on the database, to look at and tamper with what is really stored. */
 export async function privateWithdrawalCases(t: TestContext, raw: (sql: string) => Promise<any[]>) {
   const { PrivateError } = await import("../confidential.ts");
-  const { countUse, saveTested } = await import("../private-store.ts");
+  const { countUse, PROVIDER_DATA_MS, saveTested } = await import("../private-store.ts");
   const { privateWithdrawals, expireWithdrawals } = await import("../private-withdrawal.ts");
   process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
   const switches = (o: Record<string, string | undefined>) => {
@@ -409,12 +409,12 @@ export async function privateWithdrawalCases(t: TestContext, raw: (sql: string) 
     await expireWithdrawals({ partnerKey: "k", fetch: route }, T + MIN);
     assert.equal((await raw("select state from private_withdrawals where state = 'done'")).length, 1);
     lost.provider.onStatus = () => { throw new Error("down"); };
-    await expireWithdrawals({ partnerKey: "k", fetch: route }, T + 24 * HOUR - 1);
+    await expireWithdrawals({ partnerKey: "k", fetch: route }, T + PROVIDER_DATA_MS - 1);
     assert.equal((await raw("select id from private_withdrawals where details is null")).length, 0);
-    await expireWithdrawals({ partnerKey: "k", fetch: route }, T + 24 * HOUR);
+    await expireWithdrawals({ partnerKey: "k", fetch: route }, T + PROVIDER_DATA_MS);
     assert.equal((await raw("select id from private_withdrawals where details is not null")).length, 0, "even when the provider is down");
     for (const [x, state] of [[m, "done"], [lost, "review"], [idle, "expired"]] as const) {
-      x.clock.now = T + 24 * HOUR;
+      x.clock.now = T + PROVIDER_DATA_MS;
       const { id: _, createdAt: __, ...left } = JSON.parse(JSON.stringify(await x.current())); // as the browser gets it
       assert.deepEqual(left, { state, destination: TO, amount: "5000000" });
     }
@@ -429,7 +429,7 @@ export async function privateWithdrawalCases(t: TestContext, raw: (sql: string) 
     const m = await merchant();
     const w = await signed(m);
     await m.send(w.id, w.answer);
-    m.clock.now = T + 24 * HOUR;
+    m.clock.now = T + PROVIDER_DATA_MS;
     const looks = m.provider.count("/status");
     const now = await m.current();
     assert.deepEqual([now.state, now.terms], ["review", undefined]);

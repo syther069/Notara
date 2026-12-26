@@ -47,7 +47,7 @@ export function PrivatePayments() {
         rows={[
           ["Both sources prove the payment", "Paid. A paid invoice stays paid"],
           ["Something is still missing", "In progress. A later look can still settle it"],
-          ["The wrong wallet, amount or business, a late deposit or a second one", "Needs a look. A person has to decide, and Notara has no screen for that yet"],
+          ["The wrong wallet, amount or business, a late deposit or a second one", "Needs a look. The business says whether the money arrived. That closes the invoice or lets the client pay again, but never makes it Paid"],
         ]}
       />
 
@@ -150,7 +150,7 @@ export function Privacy() {
       <H2>What is stored, and for how long</H2>
       <Facts
         rows={[
-          ["Private invoices", "Encrypted, in tables apart from ordinary links. Deleted 30 days after an unpaid invoice expires, or a year after it's paid"],
+          ["Private invoices", "Encrypted, in tables apart from ordinary links. Deleted 30 days after an unpaid invoice expires, or a year after it's paid or closed"],
           ["Details from NEAR Intents", "Encrypted, and not used after 24 hours"],
           ["Sign-ins", "Encrypted, for eight hours at most"],
           ["Receipt links", "Only keyed hashes of the link, the code and the browser. The person's name is encrypted. Deleted after the end date or once ended"],

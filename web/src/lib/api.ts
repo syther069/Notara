@@ -222,6 +222,8 @@ export const api = {
   /** A client opens the one invoice made for their wallet. */
   clientChallenge: (address: string, id: string) => post<{ message: string }>("/api/confidential/client/challenge", { address, id }),
   clientOpen: (signature: string) => post<object>("/api/confidential/client", { signature }),
+  /** Ends a payment that Notara can't decide. "returned" also covers money that never came. */
+  resolvePrivateInvoice: (account: string, id: string, said: "received" | "returned") => post<PrivateInvoice>("/api/confidential/invoices/resolve", { account, id, said }),
   clientInvoice: (address: string, id: string) => post<PrivateInvoice>("/api/confidential/invoices/read", { address, id }),
   /** A price only. Asking opens nothing and commits to nothing. */
   clientPrice: (address: string, id: string) => post<PrivatePrice>("/api/confidential/invoices/quote", { address, id }),
@@ -285,7 +287,11 @@ export interface PrivateInvoice {
   createdAt: string;
   state: "unpaid" | "awaiting" | "incomplete" | "processing" | "unclear" | "review" | "settled" | "refunded" | "failed";
   /** Payments that ended without paying it, and how the newest one ended. */
-  earlier?: { count: number; last: "unpaid" | "refunded" | "failed" };
+  earlier?: { count: number; last: "unpaid" | "refunded" | "failed" | "cleared" };
+  /** The merchant said the money arrived. It isn't counted as paid, and it can't be paid again. */
+  closed?: true;
+  /** Only the merchant can say what became of the payment. */
+  needsMerchant?: true;
   terms: { merchant: string; payer: string; amount: string; description: string; dueDate?: string; expires: string };
 }
 
