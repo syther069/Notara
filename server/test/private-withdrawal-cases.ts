@@ -16,7 +16,7 @@ const signature = (t: Text, by = wallet) => ({ publicKey: by.getPublicKey().toSt
 /** `raw` runs SQL straight on the database, to look at and tamper with what is really stored. */
 export async function privateWithdrawalCases(t: TestContext, raw: (sql: string) => Promise<any[]>) {
   const { PrivateError } = await import("../confidential.ts");
-  const { saveTested } = await import("../private-store.ts");
+  const { countUse, saveTested } = await import("../private-store.ts");
   const { privateWithdrawals, expireWithdrawals } = await import("../private-withdrawal.ts");
   process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
   const switches = (o: Record<string, string | undefined>) => {
@@ -88,9 +88,14 @@ export async function privateWithdrawalCases(t: TestContext, raw: (sql: string) 
     m.provider.onText = () => {};
     m.provider.onQuote = quote;
     const answer = signature(await m.text(w.id));
-    await assert.rejects(m.run("/terms", { amount: "1", destination: TO }, { balance: async () => (off(), { available: "7000000" }) }), refused("already_open"));
-    await assert.rejects(m.send(w.id, answer), refused("paused"));
+    // The body is read after the first look at the switch.
+    await assert.rejects(m.run("/send", { id: w.id, publicKey: answer.publicKey, get signature() { off(); return answer.signature; } }), refused("paused"));
     assert.equal(m.provider.count("/submit-intent"), 0);
+    switches({});
+    assert.equal((await m.current()).state, "ready", "and nothing was used up");
+    const fresh = await merchant();
+    await assert.rejects(fresh.run("/terms", { amount: "1", destination: TO }, { balance: async () => (off(), { available: "7000000" }) }), refused("paused"));
+    assert.equal(fresh.provider.calls.length, 0);
   });
 
   await t.test("the whole way: exact terms, one text, one submit, and paid out", async () => {
@@ -164,7 +169,12 @@ export async function privateWithdrawalCases(t: TestContext, raw: (sql: string) 
     const w = await signed(m);
     assert.equal((await m.run("/cancel", { id: w.id })).state, "cancelled");
     await assert.rejects(m.send(w.id, w.answer), refused("already_open"));
-    await assert.rejects(m.text(w.id), refused("already_open"));
+    const asked = m.provider.calls.length;
+    const early = await merchant();
+    const { id } = await early.terms();
+    await early.run("/cancel", { id });
+    for (const [x, closed] of [[m, w.id], [early, id]] as const) await assert.rejects(x.text(closed), refused("already_open"));
+    assert.deepEqual([m.provider.calls.length, early.provider.calls.length], [asked, 1], "nobody asks for a text that can't be used");
     m.clock.now += 1;
     const next = await signed(m);
     assert.notEqual(next.id, w.id);
@@ -319,6 +329,7 @@ export async function privateWithdrawalCases(t: TestContext, raw: (sql: string) 
     }
     for (let i = 0; i < 70; i++) await m.current();
     assert.equal(m.provider.count("/status"), 60);
+    assert.equal(await countUse("check", "everyone", m.clock.now), 61, "someone over their own limit doesn't use up everyone's");
     switches({ NOTARA_REAL_WITHDRAWALS: undefined });
     m.clock.now += 10 * MIN;
     m.provider.onStatus = () => {};
@@ -372,6 +383,10 @@ export async function privateWithdrawalCases(t: TestContext, raw: (sql: string) 
     await expireWithdrawals({ partnerKey: "k", fetch: quiet.fetch }, T);
     assert.equal(quiet.calls.length, 0, "nothing on its way, nothing to ask");
     for (const x of [m, lost]) { const w = await signed(x); await x.send(w.id, w.answer); }
+    switches({ NOTARA_CONFIDENTIAL: undefined });
+    await expireWithdrawals({ partnerKey: "k", fetch: quiet.fetch }, T + MIN);
+    assert.equal(quiet.calls.length, 0, "private payments are off, so nobody is asked");
+    switches({});
     m.provider.status = "SUCCESS";
     const route = ((url: any, init: any) => (m.provider.quotes.has(new URL(String(url)).searchParams.get("depositAddress")!) ? m : lost).provider.fetch(url, init)) as typeof fetch;
     await expireWithdrawals({ partnerKey: "k", fetch: route }, T + MIN);

@@ -175,7 +175,6 @@ async function newTerms(merchant: string, b: any, ask: PrivateAsk, opts: Options
 
 /** The one text for this withdrawal. The first request saves it, and every other one gets that same text. */
 async function textToSign(merchant: string, w: Withdrawal, ask: PrivateAsk, opts: Options) {
-  needReal(opts);
   await ask.limit("withdrawalPreview", merchant);
   const { available } = await ask.balance();
   for (let tries = 0; tries < 3; tries++) {
@@ -195,7 +194,6 @@ async function textToSign(merchant: string, w: Withdrawal, ask: PrivateAsk, opts
 }
 
 async function send(merchant: string, w: Withdrawal, b: any, opts: Options) {
-  needReal(opts);
   const answer = { publicKey: b.publicKey, signature: b.signature };
   let signed: ReturnType<typeof signedData> | undefined;
   try {
