@@ -110,7 +110,7 @@ function HeroVisual() {
 
   return (
     // The product cards stay light (cream) on the canopy stage, like a printed card on a dark desk.
-    <div ref={ref} data-theme="light" className="relative mx-auto h-[500px] w-full max-w-[520px] text-foreground sm:h-[540px]">
+    <div ref={ref} data-theme="light" className="relative mx-auto w-full max-w-[520px] text-foreground">
       {/* back: the same link, opened by someone else */}
       <motion.div style={{ y: yBack }} className="absolute left-[-6%] top-10 w-[56%] max-sm:hidden">
         <motion.div {...rise(0.25)}>
@@ -126,7 +126,7 @@ function HeroVisual() {
       </motion.div>
 
       {/* main: what the one client sees */}
-      <motion.div {...rise(0.1)} className="absolute right-0 top-0 w-full sm:w-[64%]">
+      <motion.div {...rise(0.1)} className="relative ml-auto w-full sm:w-[64%]">
         <Panel className="overflow-hidden !shadow-pop">
           <div className="flex items-center gap-2 border-b border-border bg-surface-secondary px-4 py-2.5 text-[12px] text-muted">
             <Lock size={13} aria-hidden className="shrink-0" /> <span className="truncate font-mono">notara · /private-invoice#…</span>
@@ -156,8 +156,8 @@ function HeroVisual() {
         </Panel>
       </motion.div>
 
-      {/* front: where the money ends up */}
-      <motion.div style={{ y: yFront }} className="absolute -bottom-2 left-2 w-[78%] sm:bottom-4 sm:left-[-4%] sm:w-[58%]">
+      {/* front: where the money ends up. It follows the invoice and laps only its empty bottom edge, never the button. */}
+      <motion.div style={{ y: yFront }} className="relative -mt-4 ml-2 w-[78%] sm:ml-[-4%] sm:w-[58%]">
         <motion.div {...rise(0.45)}>
           <Panel className="p-4">
             <div className="flex items-start gap-3">
@@ -186,7 +186,7 @@ function Hero({ ready }: { ready: boolean }) {
       <div data-theme="dark" className="relative overflow-hidden rounded-[28px] bg-[linear-gradient(180deg,var(--color-canopy)_0%,var(--color-canopy)_48%,var(--color-moss)_100%)] text-foreground sm:rounded-[36px]">
         <GridGround />
         <div aria-hidden className="pointer-events-none absolute -right-40 -top-40 size-[640px] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-mint)_16%,transparent),transparent)]" />
-        <div className={cn(WRAP, "relative grid items-center gap-14 pb-16 pt-32 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pb-24 lg:pt-40")}>
+        <div className={cn(WRAP, "relative grid items-center gap-14 pb-16 pt-32 lg:grid-cols-[1.05fr_1fr] lg:gap-10 lg:pb-24 lg:pt-28")}>
           <div>
             <motion.p {...enter(0)} className="inline-flex items-center gap-2 rounded-full border border-mint/25 bg-canopy/40 px-3.5 py-1.5 text-[13px] font-semibold text-cream/90">
               <span className="size-1.5 shrink-0 rounded-full bg-gold" aria-hidden /> For small agencies whose clients pay from BNB Smart Chain
@@ -199,11 +199,6 @@ function Hero({ ready }: { ready: boolean }) {
               Your client pays in USDT. You're credited in USDC, in your own private NEAR Intents balance. Outsiders see no invoice, and can't see which business
               was paid or what for.
             </motion.p>
-            {/* after-pilot */}
-            <motion.p {...enter(0.2)} className="mt-4 max-w-[58ch] border-l-2 border-gold pl-4 text-[14.5px] leading-[1.6] text-cream/75 [text-wrap:pretty]">
-              The payment itself and any withdrawal stay public on BNB Smart Chain. Private invoices are built and tested with stand-ins. They aren't proven with a
-              real payment yet, so they are switched off on this site.
-            </motion.p>
             <motion.div {...enter(0.24)} className="mt-9 flex flex-wrap items-center gap-3">
               <Button size="lg" variant="mint" onClick={() => go("/private-demo")}>
                 Try the simulation <ArrowRight size={18} aria-hidden />
@@ -212,6 +207,11 @@ function Hero({ ready }: { ready: boolean }) {
                 How it works
               </Button>
             </motion.div>
+            {/* after-pilot */}
+            <motion.p {...enter(0.28)} className="mt-7 max-w-[58ch] border-l-2 border-gold pl-4 text-[14.5px] leading-[1.6] text-cream/75 [text-wrap:pretty]">
+              The payment itself and any withdrawal stay public on BNB Smart Chain. Private invoices are built and tested with stand-ins. They aren't proven with a
+              real payment yet, so they are switched off on this site.
+            </motion.p>
             <motion.ul {...enter(0.32)} className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-[13.5px] font-medium text-cream/70">
               <li className="flex items-center gap-2">
                 <CircleCheck size={14} aria-hidden className="text-mint" /> Simulation without wallet or money

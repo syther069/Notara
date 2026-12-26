@@ -75,6 +75,28 @@ Every public sentence uses one of these. The last column says how far the eviden
 - The README's run steps work. The server and the demo also start without the Rust build, as the README says.
 - 136 inside links and 21 outside links work. Blockchain explorer links were not opened, because this stream makes no calls there. They are unchanged from the older pages.
 
+### After the integrator's review
+
+Two layout faults on the homepage, both in `Landing.tsx`.
+
+- **The main button was below the first screen on a small laptop.** The note about what is public and not proven now stands right under the two buttons, with the same words. The space above the headline is smaller.
+- **The front card covered "Pay with my wallet" in the picture** on phones and between about 1024 and 1230 px, because the cards were pinned in a box of fixed height while the invoice grew with a longer title. The front card now follows the invoice and laps only its empty bottom edge.
+
+| Window | Main button ends at | Note ends at | Front card and the pictured button |
+|---|---|---|---|
+| 1024×768 | 858, now 722 | 770, now 843 | covered 37 px, now 12 px apart |
+| 1100×800 | 871, now 715 | 784, now 836 | covered 13 px, now 12 px apart |
+| 1230×800 | 776, now 642 | 688, now 740 | 22 px apart, now 12 |
+| 1280×720 | 782, now 649 | 695, now 747 | 22 px apart, now 12 |
+| 1366×768 | 794, now 660 | 706, now 758 | 22 px apart, now 12 |
+| 1440×900 | 881, now 747 | 793, now 845 | 22 px apart, now 12 |
+| 1920×1080 | 888, now 754 | 800, now 852 | 22 px apart, now 12 |
+| 375×812 | 770, now 638 | 682, now 846 | covered 29 px, now 12 px apart |
+
+The cost is that the end of the note falls just below the first screen at 1024×768, 1100×800, 1280×720 and 375×812. The gap was measured at 225 widths from 1024 to 1920 px and was 12 px at each. It only grows while scrolling. Nothing scrolls sideways.
+
+Settled in the review: the words "isn't end-to-end encrypted" and "This isn't anonymous" stay on the real screens, and the integrator rewords rule 10. The integrator also takes over the menu, both footers, `package.json` and `llms.txt` from the list below.
+
 ## Not proven
 
 - Everything marked `after-pilot`. No real private payment has been made, so the private column of the comparison is what we expect.
@@ -110,7 +132,6 @@ Every public sentence uses one of these. The last column says how far the eviden
 ## For the owner to decide
 
 - **When this goes live.** The public site will then say that private payments are built but switched off and not proven. That is honest, and it is also the first thing visitors read. The alternative is to merge it only after the first real payment.
-- **Two sentences on the real private screens** say that something isn't "end-to-end encrypted" and isn't "anonymous". Rule 10 of the sprint plan says never to write those words. Both only deny it, and I left them because those files belong to the receipts stream. The simulation shows the first one in view 2, because it uses the real note, so it is on the public site from the day of the merge. Keep or reword?
 - The X post, the video, and which accounts and hashtags to name. I didn't check any account names.
 
 ## Data map row
