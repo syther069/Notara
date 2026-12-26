@@ -29,7 +29,7 @@ test("the scheduled job does nothing without private storage, and a failure is r
   process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
   writeFileSync(process.env.NOTARA_DATA_DIR!, "");
   assert.deepEqual(await run(), [500, ""]);
-  assert.equal(said.length, 2);
-  assert.equal(said[1][0], "Private payments job failed:");
+  // Node 22 also logs that its SQLite is experimental.
+  assert.deepEqual(said.map(([line]) => line).filter((line) => /^Private/.test(String(line))).slice(1), ["Private payments job failed:"]);
   assert.doesNotMatch(JSON.stringify(said), /CANARY/);
 });
