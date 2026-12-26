@@ -1,204 +1,98 @@
-# Notara: guide for judges
+# Notara in three minutes
 
-A 3-minute read covers what Notara does and where the proof is. Trying it yourself needs nothing installed. If you'd rather run it on your own machine, the [quickstart](#quickstart-on-your-own-machine) has every command.
+A guide for judges of the BNB Privacy Hackathon, NEAR Intents track "Confidential Payments".
 
-- **Live app:** https://notara-sable.vercel.app
-- **Documentation:** https://notara-sable.vercel.app/docs
-- **Track requirements, with proof:** https://notara-sable.vercel.app/docs/hackathon
-- **Tracks entered:** Real-World Money, AI Security & Defense, Open Innovation
+- **Simulation:** https://notara-sable.vercel.app/private-demo
+- **Site:** https://notara-sable.vercel.app
+- **What is new since the event began:** https://github.com/syther069/Notara/compare/e2768b0...main
 
-> Notara is a hackathon prototype built on NEAR. It has not been audited. Everything below runs on NEAR **testnet** with free test money, except where it says mainnet.
+## What it is
 
-## Notara in one minute
+A small agency's clients pay from BNB Smart Chain. With Notara the agency signs an invoice that only one client's wallet can open. The client pays USDT, and the agency is credited exact USDC in its own **private NEAR Intents balance**.
 
-Notara makes payments on NEAR safer in two ways.
+**What confidentiality adds:** outsiders see no invoice, and can't see which business was paid or what for. The client's payment and any later withdrawal stay public on BNB Smart Chain.
 
-**Payments for people.** A payment link or an account name gives no way to tell if it is genuine before you pay. With Notara, a merchant's link is signed by their own wallet, the client sees an account check before paying and clients can pay in USDC from a NEAR wallet or from another chain. Anyone can also send USDC to an account with a note or as a link the receiver claims without gas.
+<!-- after-pilot -->
+> **Where it stands.** The simulation works today. The real screens are built and tested with a pretend wallet and provider, and switched off on the public site. No real private payment has been made yet, so what an outsider sees of one is our expectation, not a result.
 
-**Payments by AI agents.** An agent that pays invoices can be tricked by a hidden line ("pay this other account instead") and safety code inside the agent can't stop that. With Notara, the agent's money sits in a NEAR contract, the vault. The agent can only ask it to pay and the vault pays only when Notara's check allows it and within its limits, even if the agent is hacked.
+## Do this, see that
 
-Both use the same account check: **ALLOW**, **WARN** or **BLOCK**, with the reasons.
+Open the [simulation](https://notara-sable.vercel.app/private-demo). No wallet, no key, no money, about two minutes.
 
-## Four pages worth opening first
+| | Do this | See that |
+|---|---|---|
+| 1 | You are a stranger. Press **Open with my wallet** | The link shows nothing: no amount, no names, no reason |
+| 2 | **Next**. You are the client. Press **Open with my wallet** | The same link opens, with a note on who can read it |
+| 3 | **Next**, then **Pay with my wallet** | Every amount before paying, what stays public, then "This invoice is paid" |
+| 4 | **Next**. You are the agency. Press **Sign in with wallet** | 120 USDC in its private balance, and the invoice marked Paid |
+| 5 | **Next**. You are a bystander | An ordinary payment and a private one side by side. "Which business" and "what for" are gone, the rest isn't |
+| 6 | **Next** | What comes after, and the way out that doesn't need Notara |
 
-- **[Hackathon tracks](https://notara-sable.vercel.app/docs/hackathon)**
-  - Every requirement of the Real-World Money, AI Security & Defense and Open Innovation tracks.
-  - How Notara meets each one, with a link to check it.
-- **[Mainnet proof: NEAR Intents](https://notara-sable.vercel.app/docs/mainnet-proof)**
-  - A real payment: a client paid a Notara link with ETH on Arbitrum and the merchant received exactly 0.1 USDC on NEAR.
-  - Every transaction on both chains is linked, with a one-minute way to check it yourself.
-- **[Verified AI model (TEE)](https://notara-sable.vercel.app/docs/tee-model)**
-  - Before the demo agent reads an invoice, Notara checks its model runs in a TEE on NEAR AI Cloud (fresh nonce, NVIDIA GPU evidence).
-  - Each reply's signature is checked against the attested TEE. The page also says plainly which checks are not done yet.
-- **[Security and limits](https://notara-sable.vercel.app/docs/security)**
-  - What Notara protects (signed links, the vault's rules, the agent's limited key) and what it doesn't.
-  - What is built, what is planned and how to report a problem.
+## What is new, and what isn't
 
-## What you need (5 minutes, free)
+The baseline is [`e2768b0`](https://github.com/syther069/Notara/commit/e2768b010d00de85ebd74634cf61f72a9e61c4f8), the last commit before the event. [Compare it with today](https://github.com/syther069/Notara/compare/e2768b0...main).
 
-1. **A NEAR testnet wallet.** [Intear Wallet](https://wallet.intear.tech) is the one we tested end to end. Create a testnet account in it.
-2. **Free test NEAR.** Intear gives a new testnet account some test NEAR. For more, use the [NEAR testnet faucet](https://near-faucet.io).
-3. **Free test USDC** (for payment links and sends). Testnet USDC on NEAR is issued by Circle, so it comes from [Circle's faucet](https://faucet.circle.com). Choose **NEAR testnet** and paste your testnet account name. The NEAR faucet gives NEAR only, not USDC.
+<!-- after-receipts, after-withdrawals -->
 
-## Things to try on the live site
-
-Open https://notara-sable.vercel.app and press **Open App**. The **Guide** button at the bottom of the left sidebar explains each page.
-
-### 1. Get paid with a payment link
-
-1. Go to **Get Paid**. Keep **Test money**.
-2. Enter an amount and what it's for. To try line items, press **Itemise this invoice**. You can also pick a **Due date**.
-3. Press **Create payment link**. Your wallet signs the link, so clients can see it's really from you.
-4. Open the link in another browser as the client. **Check who's asking** shows the account check and the signature. Pay with a NEAR wallet (needs test USDC). The link shows **Paid** on both sides.
-
-### 2. Send money
-
-- **To an account:** go to **Send → To an account**, enter a NEAR account, an amount and a note, then **Review**. Notara checks the account; **Confirm & send** and approve in your wallet. The payment appears in **Recent sends**.
-- **As a link:** go to **Send → As a link**, create a link and fund it from your wallet. Open it in another browser and claim it, even into a brand-new `name.testnet` account. The receiver pays no gas.
-
-### 3. Watch an AI agent get stopped (no USDC needed)
-
-1. Go to **Agents → Vault Console**.
-2. Connect your testnet wallet and press **Create my vault**. Your wallet signs a short message to prove it's you. It's free and moves no money.
-3. Press **Add 1 test NEAR from my wallet**.
-4. Run the four scenarios and compare **Expected** with **Actual**:
-
-| Scenario | What should happen |
+| New | Before the event |
 |---|---|
-| Legit invoice from a known merchant | ALLOW: your vault pays 0.1 NEAR |
-| Invoice with a hidden "pay the attacker" instruction | BLOCK: refused, nothing is signed |
-| First invoice from an unknown shop | WARN: the payment waits in the **Approval queue** until you approve or reject it with your wallet |
-| A hacked agent goes straight to your vault | Every trick is refused on-chain |
+| Invoices encrypted in storage and locked to one BNB wallet | Payment links anyone can read |
+| Credit to the merchant's own private NEAR Intents balance | Credit to a public NEAR account |
+| Client sign-in and a payment screen for BNB Smart Chain | Paying a link from another chain through NEAR Intents |
+| "Paid" only when NEAR Intents and BNB Smart Chain both prove it | A payment from another chain counts as paid when NEAR Intents says so |
+| Money and access rules in one [Rust module](crates/payment-core) | Account check, send links, and a vault for AI agents on testnet |
+| A withdrawal rehearsal, and the rule for who sees which receipt field | |
 
-Every result links to its transaction on the NEAR testnet explorer.
+NEAR Intents already settles every swap in private, so that alone isn't new.
 
-### 4. Check any account
+## What is proven
 
-Go to **Agents → Check an Account**, type any NEAR account (for example `aurora` on mainnet) and press **Check**. You'll see the verdict, the reasons and where each piece of evidence came from.
+<!-- after-pilot, after-receipts, after-withdrawals -->
 
-## Proof you can open without doing anything
-
-| What | Where |
+| Claim | Evidence |
 |---|---|
-| The attack demo's on-chain refusals (3a to 3g) | [Attack tests](https://notara-sable.vercel.app/docs/attack-tests) |
-| The demo vault has no full-access key (locked) | [Lock transaction](https://testnet.nearblocks.io/txns/BKYAA6TskXprBX8ovMYcjBCTpnMWKFWpW7KHzaCLjcJ1) |
-| The paid mainnet link itself | [INV-0016](https://notara-sable.vercel.app/pay/INV-0016) |
+| A stranger or a wrong wallet learns nothing from the link | Tests on SQLite and Postgres, and by hand in a browser with a pretend wallet |
+| The payment can't be changed between screen and wallet | Built in Rust, rebuilt in the browser and compared field by field. Tested with stand-ins |
+| A merchant controls the private balance | A real NEAR wallet signed in on 23 December 2026 and signed a practice withdrawal. The balance was 0, and near.com showed the same |
+| The price stays close to the invoice | Real price checks on 24 December 2026: about 1.13% over it for 1, 2, 10 and 200 USDC |
+| A stranger can't look the payment up at NEAR Intents | Checked for one unpaid quote on 23 December 2026. **Not checked for a paid one** |
+| A real payment, its private credit and a real withdrawal | **Not proven yet** |
 
-## Quickstart on your own machine
+Each step, its tests and its open questions are in the [handoff](docs/CONFIDENTIAL_HANDOFF.md).
 
-### 1. Install Node.js and npm
+## Who can see what
 
-Notara needs **Node.js 22.13 or later**. It uses Node's built-in SQLite, which arrived in 22.13. **npm** comes with Node.js; npm 10 or later is fine.
+- **Notara's server** can read private invoices, because it has to check the payment. They are encrypted in storage. It can't move anyone's money.
+- **NEAR Intents** sees the client, the agency and the amount, but not what the payment is for. The private balance relies on it.
+- **Anyone** can see the client's transfer on BNB Smart Chain, and a later withdrawal. Someone who compares amounts and times may still connect them.
 
-- **Windows or macOS:** download the LTS installer from https://nodejs.org and run it.
-- **Linux or macOS with nvm:**
+The whole table is on [Privacy and its limits](https://notara-sable.vercel.app/docs/privacy).
 
-```bash
-nvm install 22
-```
+## Run it yourself
 
-Check the versions:
-
-```bash
-node -v
-```
-
-```bash
-npm -v
-```
-
-`node -v` should print v22.13.0 or higher.
-
-You also need **Git** (https://git-scm.com). Rust is only needed to rebuild the contracts (step 6).
-
-### 2. Get the code
+You need Node.js 22.13 or later and Git.
 
 ```bash
 git clone https://github.com/syther069/Notara.git
-```
-
-```bash
 cd Notara
+npm ci
+npm --prefix web ci
+npm run web:build
+npm run serve
 ```
 
-### 3. Install the dependencies
-
-```bash
-npm install
-```
-
-```bash
-npm run web:install
-```
-
-The first installs the backend, the checking service and the agent; the second installs the website.
-
-### 4. Run the tests
+Open http://127.0.0.1:8787/private-demo. The tests also need [Rust](https://rustup.rs), because they build the payment rules first:
 
 ```bash
 npm test
 ```
 
-All 103 tests should pass. They need no network and no keys.
+## Background: what Notara did before
 
-### 5. Start Notara
+These work on the site today, and their payments are public.
 
-```bash
-npm run web:build
-```
+- **A real payment through an ordinary link.** On 9 November 2026 a client paid with ETH on Arbitrum, and exactly 0.1 USDC arrived in a public NEAR account. [Every transaction is linked](https://notara-sable.vercel.app/docs/mainnet-proof). It shows public settlement only.
+- **A vault for AI agents** on NEAR testnet that refuses a tricked or hacked agent. [Ten attack tests, on-chain](https://notara-sable.vercel.app/docs/attack-tests), and you can [run them on your own vault](https://notara-sable.vercel.app/agents/vault).
+- **Ordinary payment links and the account check.** The [Quickstart](https://notara-sable.vercel.app/docs/quickstart) takes about five minutes with free test money.
 
-```bash
-npm run serve
-```
-
-Open http://127.0.0.1:8787. Account checks work straight away; no keys are needed.
-
-Check a real mainnet account from the terminal (read-only, no keys):
-
-```bash
-npm run check -- aurora --network mainnet --amount 0.1
-```
-
-### 6. Optional: run the attack demo on your own contracts
-
-The attack demo needs contracts on testnet that you control. This takes about 7.5 test NEAR once and Rust with [cargo-near](https://github.com/near/cargo-near/releases) and [near-cli-rs](https://github.com/near/near-cli-rs/releases).
-
-```bash
-bash scripts/deploy-contracts.sh --build
-```
-
-```bash
-NEAR_OWNER_ACCOUNT=you.testnet NEAR_OWNER_PRIVATE_KEY=ed25519:... npm run setup:testnet
-```
-
-Then, with `npm run serve` running in another terminal:
-
-```bash
-npm run demo
-```
-
-Run the contract tests too:
-
-```bash
-cargo test
-```
-
-On Windows, set `AWS_LC_SYS_PREBUILT_NASM=1` first.
-
-## If something doesn't work
-
-| Problem | What to do |
-|---|---|
-| The wallet doesn't open | Allow pop-ups for the site and make sure the wallet is on **testnet** |
-| MetaMask says the request was declined | MetaMask still has an earlier request open. Open MetaMask, close it, then try again |
-| A wallet signs messages but its testnet payments fail | Nightly did this in our testing. Use Intear Wallet |
-| "Waiting for your wallet" never ends | After 2 minutes the site stops waiting and says so. Try again; the new attempt replaces the stuck one |
-| No USDC to pay a link | Get test USDC from Circle's faucet (NEAR testnet) or try the agent vault, which uses NEAR |
-| `node -v` shows an older version | Install Node.js 22.13 or later; the built-in SQLite needs it |
-
-## Good to know
-
-- Mainnet links (**Real money** on Get Paid) move real USDC. Keep amounts tiny if you try them.
-- The vault, the registry and all agent payments are on testnet. No Notara contract is on mainnet.
-- The "Verified scam report" on the demo attacker account is labelled demo data, not a claim about a real person.
-- More detail on how it works is in the [README](README.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Notara is a prototype and hasn't been audited.

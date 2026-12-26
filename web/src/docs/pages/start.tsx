@@ -116,6 +116,17 @@ export function Quickstart() {
         </Step>
       </Steps>
 
+      <H2>If something doesn't work</H2>
+      <Table
+        head={["Problem", "What to do"]}
+        rows={[
+          ["The wallet doesn't open", "Allow pop-ups for the site, and make sure the wallet is on testnet"],
+          ["MetaMask says the request was declined", "It still has an earlier request open. Open MetaMask, close that one, then try again"],
+          ["The wallet signs messages, but its testnet payments fail", "Nightly did this in our testing. Use Intear Wallet"],
+          ["\"Waiting for your wallet\" doesn't end", "After two minutes the site stops waiting and says so. Try again"],
+        ]}
+      />
+
       <Callout kind="note" title="Try the agent vault next">
         <p>
           The <A href="/agents/vault">Vault Console</A> runs an AI agent against a testnet vault with a tampered invoice, so you can see what the vault refuses and the transaction that proves it. Background:{" "}
