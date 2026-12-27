@@ -19,9 +19,9 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const refuse = (code: number) => Object.assign(new Error("wallet says no"), { code });
 
 /** A stand-in wallet that is already on BNB Smart Chain and has money. */
-let w: { accounts: string[]; chain: string; knowsBsc: boolean; asked: string[]; sent: any[]; answer: () => Promise<unknown>; reads: Record<string, unknown>; held: unknown };
+let w: { accounts: string[]; chain: string; knowsBsc: boolean; adds: any[] | number; asked: string[]; sent: any[]; answer: () => Promise<unknown>; reads: Record<string, unknown>; held: unknown };
 beforeEach(() => {
-  w = { accounts: [payer.toLowerCase()], chain: "0x38", knowsBsc: true, asked: [], sent: [], answer: async () => hash, reads: { eth_call: "0x8c4caabecd03b000", eth_estimateGas: "0xea60", eth_gasPrice: "0x5f5e100", eth_getBalance: "0x574fbde6000" }, held: "0x" + "0".repeat(64) };
+  w = { accounts: [payer.toLowerCase()], chain: "0x38", knowsBsc: true, adds: -32601, asked: [], sent: [], answer: async () => hash, reads: { eth_call: "0x8c4caabecd03b000", eth_estimateGas: "0xea60", eth_gasPrice: "0x5f5e100", eth_getBalance: "0x574fbde6000" }, held: "0x" + "0".repeat(64) };
   (globalThis as any).window = { ethereum: { request: async ({ method, params }: { method: string; params?: any[] }) => {
     w.asked.push(method);
     if (method === "eth_accounts") return w.accounts;
@@ -29,6 +29,12 @@ beforeEach(() => {
     if (method === "wallet_switchEthereumChain") {
       if (!w.knowsBsc) throw refuse(4902);
       w.chain = params![0].chainId;
+      return null;
+    }
+    if (method === "wallet_addEthereumChain") {
+      if (typeof w.adds === "number") throw refuse(w.adds);
+      w.adds.push(params![0]);
+      w.knowsBsc = true;
       return null;
     }
     if (method === "eth_sendTransaction") return w.sent.push(params![0]), w.answer();
@@ -113,6 +119,17 @@ test("the wrong account or network stops the payment, even when it changes at th
   w.chain = "0x1";
   assert.equal(await payPrivate(p, payer, async () => p), hash, "a wallet on another network is asked to switch first");
   assert.ok(w.asked.indexOf("wallet_switchEthereumChain") < w.asked.indexOf("eth_sendTransaction"));
+});
+
+test("a wallet that doesn't know BNB Smart Chain is offered it once, and still has to be on it", async () => {
+  Object.assign(w, { chain: "0x1", knowsBsc: false, adds: 4001 });
+  const p = payment();
+  await assert.rejects(payPrivate(p, payer, async () => p), (e: Error) => e instanceof NotSent && /closed the wallet request/.test(e.message));
+  assert.equal(w.sent.length, 0);
+  w.adds = [];
+  assert.equal(await payPrivate(p, payer, async () => p), hash);
+  assert.deepEqual([w.chain, w.adds.length, w.adds[0].chainId, w.adds[0].nativeCurrency.decimals], ["0x38", 1, "0x38", 18]);
+  assert.ok(w.adds[0].rpcUrls.every((u: string) => u.startsWith("https://")));
 });
 
 test("an address that already holds USDT is never paid again, nor one nobody could check", async () => {

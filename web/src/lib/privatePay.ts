@@ -39,9 +39,17 @@ async function check(payer: string) {
   need(Number(chain) === Number(BSC), "Your wallet isn't on BNB Smart Chain. Switch it, then try again. Nothing was sent");
 }
 
+/** What a wallet needs to add BNB Smart Chain. It shows this and asks first. */
+const NETWORK = { chainId: BSC, chainName: "BNB Smart Chain", nativeCurrency: { name: "BNB", symbol: "BNB", decimals: 18 }, rpcUrls: ["https://bsc-dataseed.bnbchain.org"], blockExplorerUrls: ["https://bscscan.com"] };
+
 async function toBsc(payer: string) {
   if (Number(await request("eth_chainId")) !== Number(BSC)) {
-    await request("wallet_switchEthereumChain", { chainId: BSC }).catch((e) => {
+    const change = () => request("wallet_switchEthereumChain", { chainId: BSC });
+    // Phone wallets often start without this network. MetaMask's app puts the code for that one level deeper.
+    await change().catch((e) => {
+      if (e?.code !== 4902 && e?.data?.originalError?.code !== 4902) throw e;
+      return request("wallet_addEthereumChain", NETWORK).then(change);
+    }).catch((e) => {
       throw new NotSent(e?.code === 4001 ? "You closed the wallet request. Nothing was sent" : "Your wallet couldn't switch to BNB Smart Chain. Add that network in your wallet, then try again");
     });
   }
