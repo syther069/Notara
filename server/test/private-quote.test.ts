@@ -42,7 +42,7 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
     /** What BNB Smart Chain knows, by transaction or block hash, and what it was asked. */
     chain: {} as Record<string, unknown>, chainAsked: [] as any[], chainDown: false,
     /** What only the first RPC address does, and what the second was asked. */
-    first: undefined as undefined | ((method: string) => Response | undefined), secondAsked: [] as string[], held: undefined as unknown };
+    first: undefined as undefined | ((method: string, url: string) => Response | undefined), secondAsked: [] as string[], held: undefined as unknown };
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.includes("/v0/status")) {
       const depositAddress = new URL(url).searchParams.get("depositAddress")!;
@@ -55,7 +55,7 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
     if (url === "https://bsc-dataseed-public.bnbchain.org") w.secondAsked.push(body.method);
     if (url === "https://bsc-dataseed.bnbchain.org" || url === "https://bsc-dataseed-public.bnbchain.org" || url === process.env.BSC_RPC) {
       w.chainAsked.push([body.method, body.params, [...new Headers(init.headers).keys()]]);
-      const own = url !== "https://bsc-dataseed-public.bnbchain.org" && w.first?.(body.method);
+      const own = url !== "https://bsc-dataseed-public.bnbchain.org" && w.first?.(body.method, url);
       if (own) return own;
       return w.chainDown ? new Response("CANARY", { status: 503 }) : Response.json({ jsonrpc: "2.0", id: body.id, result: body.method === "eth_call" ? w.held : (w.chain[body.params[0]] ?? null) });
     }
@@ -125,6 +125,12 @@ test("a signed invoice from a tested merchant gets an exact quote, with every wa
 });
 
 test("a report registry that exists but doesn't answer is still a warning", async (t) => {
+  // Without one, anything else that can't be checked is a warning as before.
+  const without = await world(t);
+  without.down = "indexer";
+  const both = await without.quote();
+  assert.equal(both.notes.length, 1);
+  assert.match(both.warnings.join("\n"), /Notara couldn't check activity history/);
   const real = { exists: fs.existsSync, read: fs.readFileSync };
   const mine = (path: unknown) => String(path).endsWith("deployment.mainnet.json");
   const text = JSON.stringify({ network: "mainnet", registry: "reports.example.near", vault: "", owner: "" });
@@ -566,6 +572,7 @@ test("a second BNB Smart Chain address is asked only when the first doesn't answ
     ["no connection", () => { throw new TypeError("CANARY"); }],
     ["too slow", () => { throw new DOMException("CANARY", "TimeoutError"); }],
     ["not JSON", () => new Response("<html>")],
+    ["a failure with an answer in it", () => Response.json({ result: {} }, { status: 500 })],
     ["an error", () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32005, message: "limit" } })],
   ] as [string, () => Response][]) {
     const w = await world(t);
@@ -587,9 +594,10 @@ test("a second BNB Smart Chain address is asked only when the first doesn't answ
   // The owner's own address comes first.
   process.env.BSC_RPC = "https://own.example";
   t.after(() => void delete process.env.BSC_RPC);
-  early.first = () => new Response("", { status: 500 });
+  const own: string[] = [];
+  early.first = (_, url) => (own.push(url), new Response("", { status: 500 }));
   await reconcile({ invoice: early.id }, opts);
-  assert.deepEqual([(await early.invoice()).state, early.secondAsked], ["settled", READ]);
+  assert.deepEqual([(await early.invoice()).state, own, early.secondAsked], ["settled", ["https://own.example"], READ]);
 });
 
 test("a receipt from one address is never joined with a block from the other", async (t) => {
@@ -789,6 +797,20 @@ test("a business that cancels while the client asks for an address: exactly one 
     assert.notEqual(paid.status, ended.status, "never both, never neither");
     assert.equal((await both.invoice()).state, ended.status === "fulfilled" ? "cancelled" : "awaiting");
   }
+  // The payment is saved at every moment of a cancel, also right after the cancel found nothing open.
+  const standing = { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null } as const;
+  const won = { cancel: 0, pay: 0 };
+  for (let n = 0; n < 40; n++) {
+    const { id, invoice } = await world(t);
+    const cancelling = cancelInvoice(id).then(() => true, (e) => (assert.equal(e.code, "already_open"), false));
+    for (let k = 0; k < n; k++) await null;
+    const opened = await openAttempt({ invoiceId: id, depositAddress: `0xAt${n}`, quote: {}, standing, quoteUntil: Date.now() + 1000 });
+    const cancelled = await cancelling;
+    assert.notEqual(cancelled, !!opened, `after ${n} steps`);
+    assert.equal((await invoice()).state, cancelled ? "cancelled" : "awaiting");
+    won[cancelled ? "cancel" : "pay"]++;
+  }
+  assert.ok(won.cancel && won.pay, JSON.stringify(won));
 });
 
 test("once NEAR Intents can't be asked any more, the merchant can end any payment that isn't finished", async (t) => {

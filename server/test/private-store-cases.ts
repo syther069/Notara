@@ -238,6 +238,14 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     assert.equal(await cancel(again), true, "a payment that ended doesn't stop it");
     assert.deepEqual([(await s.readInvoice(again, { merchant }))?.state, (await s.readInvoice(again, { merchant }))?.earlier], ["cancelled", { count: 1, last: "refunded" }]);
     await assert.rejects(cancel("cp_" + "A".repeat(43)), "an invoice that doesn't exist");
+
+    // In one list, each invoice has only its own history.
+    const busy = { merchant: "busy.near" };
+    const [quiet, tried, open] = [await invoice(busy), await invoice(busy), await invoice(busy)];
+    assert.equal(await s.saveStanding((await attempt(tried))!, 0, { ...waiting, state: "refunded" }), "saved");
+    assert.ok(await attempt(open));
+    const listed = Object.fromEntries((await s.listInvoices(busy)).map((i: any) => [i.id, [i.state, i.earlier?.last]]));
+    assert.deepEqual(listed, { [quiet]: ["unpaid", undefined], [tried]: ["unpaid", "refunded"], [open]: ["awaiting", undefined] });
   });
 
   await t.test("a cancelled invoice is deleted on the day it would have been", async () => {

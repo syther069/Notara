@@ -47,6 +47,14 @@ test("one part that fails doesn't keep the others from running, and the job says
   assert.deepEqual((await left()).slice(1), [0, 0]);
   await rows("alter table hidden_attempts rename to private_attempts");
   assert.deepEqual(await call(), [200, { ok: true, failed: [] }]);
+  // So is a payment that was found but couldn't be looked at.
+  const { createInvoice, openAttempt } = await import("../private-store.ts");
+  const invoiceId = await createInvoice({ merchant: "m.near", payer: "0x1", terms: {}, nonce: randomBytes(32), deleteAt: Date.now() + 1e9 });
+  await openAttempt({ invoiceId, depositAddress: "0x2", quote: {}, standing: { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null }, quoteUntil: Date.now() + 1e6 });
+  await rows("create trigger no_counting before insert on private_counts begin select raise(abort, 'CANARY'); end");
+  assert.deepEqual(await call(), [500, { ok: false, failed: ["payments in progress"] }]);
+  await rows("drop trigger no_counting");
+  await rows("delete from private_invoices");
   assert.doesNotMatch(JSON.stringify(errors.mock.calls.map((c) => c.arguments)), /CANARY/);
 });
 
