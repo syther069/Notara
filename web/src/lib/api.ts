@@ -303,6 +303,8 @@ export interface PrivatePrice {
   minAmountIn: string;
   amountOut: string;
   warnings: string[];
+  /** Worth knowing, but the same for every business. */
+  notes?: string[];
 }
 export interface PrivatePayment extends PrivatePrice {
   /** The USDT transfer to sign, built by the server's rules. */

@@ -1,6 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
+import fs, { existsSync, mkdtempSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { erc20TransferData } from "../../web/src/lib/evm.ts";
@@ -107,7 +108,7 @@ test("a signed invoice from a tested merchant gets an exact quote, with every wa
   const { deadline } = q;
   const minutes = (Date.parse(deadline) - Date.now()) / 60_000;
   assert.ok(minutes > 29 && minutes <= 30, deadline);
-  assert.deepEqual({ ...q, warnings: undefined }, { simulated: true, amountIn: "10109643000000000000", minAmountIn: "10109643000000000000", amountOut: "10000000", deadline, warnings: undefined });
+  assert.deepEqual({ ...q, warnings: undefined, notes: undefined }, { simulated: true, amountIn: "10109643000000000000", minAmountIn: "10109643000000000000", amountOut: "10000000", deadline, warnings: undefined, notes: undefined });
   assert.deepEqual(w.sent, [{
     url: "https://1click.chaindefuser.com/v0/quote", key: opts.partnerKey,
     body: {
@@ -115,11 +116,31 @@ test("a signed invoice from a tested merchant gets an exact quote, with every wa
       amount: "10000000", refundTo: payer, refundType: "ORIGIN_CHAIN", recipient: w.merchant, recipientType: "CONFIDENTIAL_INTENTS", deadline, confidentiality: "basic",
     },
   }]);
-  // Mainnet has no report registry, and a BNB Smart Chain wallet has no NEAR history. Both are said, not skipped.
-  assert.equal(q.warnings.length, 2);
-  assert.match(q.warnings[0], /^Notara couldn't check shared reports/);
-  assert.match(q.warnings[1], /^Notara can't tell whether you have paid this business before/);
+  // A BNB Smart Chain wallet has no NEAR history, and mainnet has no report registry at all. Both are said. The second
+  // is the same for everyone, so it is a note and no warning.
+  assert.equal(q.warnings.length, 1);
+  assert.match(q.notes.join("\n"), /^Shared reports don't exist on mainnet yet[^\n]*$/);
+  assert.match(q.warnings[0], /^Notara can't tell whether you have paid this business before/);
   assert.doesNotMatch(JSON.stringify(q), /CANARY|PARTNER|https?:/);
+});
+
+test("a report registry that exists but doesn't answer is still a warning", async (t) => {
+  const real = { exists: fs.existsSync, read: fs.readFileSync };
+  const mine = (path: unknown) => String(path).endsWith("deployment.mainnet.json");
+  const text = JSON.stringify({ network: "mainnet", registry: "reports.example.near", vault: "", owner: "" });
+  t.after(() => syncBuiltinESMExports());
+  t.mock.method(fs, "existsSync", (path: any) => mine(path) || real.exists(path));
+  t.mock.method(fs, "readFileSync", ((path: any, ...rest: any[]) => (mine(path) ? text : (real.read as any)(path, ...rest))) as any);
+  syncBuiltinESMExports();
+  const w = await world(t);
+  assert.deepEqual([(await w.quote()).notes, (await w.quote()).warnings.length], [[], 1], "one that answers says nothing");
+  w.down = "get_reports_for";
+  const q = await w.quote();
+  assert.deepEqual(q.notes, []);
+  assert.match(q.warnings.join("\n"), /Notara couldn't check shared reports/);
+  w.down = "indexer";
+  assert.match((await w.quote()).warnings.join("\n"), /Notara couldn't check activity history/);
+  t.mock.restoreAll();
 });
 
 test("risk limits from the policy still apply", async (t) => {
@@ -194,10 +215,10 @@ test("paying opens one real quote, saves it first and shows exactly what was sav
   const { reply } = saved.quote as any;
   assert.deepEqual(w.sent.map((s) => [s.body.dry, s.key]), [[false, opts.partnerKey]]);
   const deadline = Date.parse(w.sent[0].body.deadline);
-  assert.deepEqual({ ...p, warnings: p.warnings.length }, {
+  assert.deepEqual({ ...p, warnings: p.warnings.length, notes: p.notes.length }, {
     resumed: false, transaction: { from: payer, to: BSC_USDT.contractAddress, value: "0x0", data: erc20TransferData(reply.quote.depositAddress, "10109643000000000000"), chainId: "0x38" },
     depositAddress: reply.quote.depositAddress, amountIn: "10109643000000000000", minAmountIn: "10109643000000000000",
-    amountOut: "10000000", refundFee: null, payBy: new Date(deadline - 5 * 60_000).toISOString(), warnings: 2,
+    amountOut: "10000000", refundFee: null, payBy: new Date(deadline - 5 * 60_000).toISOString(), warnings: 1, notes: 1,
   });
   assert.equal(verifyQuoteSignature(reply, opts.managerKey), true, "the whole signed quote is kept, for a dispute");
   assert.deepEqual(saved.standing, { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null });

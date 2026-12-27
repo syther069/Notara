@@ -4,7 +4,7 @@
 // so nothing the browser sends can change the amount, merchant or refund.
 
 import { check } from "../passport/src/check.ts";
-import { loadPolicy } from "../passport/src/config.ts";
+import { loadDeployment, loadPolicy } from "../passport/src/config.ts";
 import { confidentialAccess } from "./confidential.ts";
 import { decide } from "./core.ts";
 import { dryQuote, liveQuote, NEAR_USDC, OneClickError, type Bound, type CallOptions, type DryRoute, type Instructions } from "./oneclick.ts";
@@ -41,9 +41,9 @@ const priced = (e: unknown): never => {
 
 /** The price for the client who is signed in. `i` is the stored invoice and `payer` the wallet that signed in. */
 export async function quotePrivateInvoice(i: PrivateInvoice, payer: string, opts: Options = {}) {
-  const { route, bound, warnings } = await approve(i, payer);
+  const { route, bound, warnings, notes } = await approve(i, payer);
   const q = await dryQuote(route, { ...opts, bound }).catch(priced);
-  return { simulated: true, amountIn: q.amountIn, minAmountIn: q.minAmountIn, amountOut: q.amountOut, deadline: route.deadline, warnings };
+  return { simulated: true, amountIn: q.amountIn, minAmountIn: q.minAmountIn, amountOut: q.amountOut, deadline: route.deadline, warnings, notes };
 }
 
 /**
@@ -60,10 +60,10 @@ export async function payPrivateInvoice(i: PrivateInvoice, payer: string, opts: 
   const ended = (await readInvoice(i.id, { payer }))?.earlier?.count ?? 0;
   const next = decide({ op: "retry", ended, confirmed: opts.confirmed ?? 0 });
   if (!next.ok) throw new QuoteError("ended");
-  const { route, bound, warnings } = await approve(i, payer);
+  const { route, bound, warnings, notes } = await approve(i, payer);
   needPayments();
   const { pay, reply } = await liveQuote(route, { ...opts, bound }).catch(priced);
-  const opened = await openAttempt({ invoiceId: i.id, depositAddress: pay.attempt.depositAddress, quote: { pay, warnings, reply }, standing: pay.standing, quoteUntil: Date.now() + PROVIDER_DATA_MS });
+  const opened = await openAttempt({ invoiceId: i.id, depositAddress: pay.attempt.depositAddress, quote: { pay, warnings, notes, reply }, standing: pay.standing, quoteUntil: Date.now() + PROVIDER_DATA_MS });
   // Not saved and nothing else is open: this address belongs to an older payment.
   const saved = await savedInstructions(i, payer, opened ? undefined : opts);
   if (!saved) throw new OneClickError("bad_deposit");
@@ -78,14 +78,14 @@ const needPayments = () => {
 async function savedInstructions(i: PrivateInvoice, payer: string, opts?: Options) {
   const saved = await currentAttempt(i.id, Date.now());
   if (!saved) return undefined;
-  const quote = saved.quote as { pay: Instructions; warnings: string[] } | null;
+  const quote = saved.quote as { pay: Instructions; warnings: string[]; notes?: string[] } | null;
   if (opts) needPayments();
   const standing = opts && quote ? await checkMoney(saved, opts) : saved.standing;
   const answer = decide({ op: "resume", now: Date.now(), payer, attempt: quote?.pay.attempt ?? null, standing });
   if (!answer.ok) throw new QuoteError(answer.code);
   needPayments();
-  const { pay: { transaction, amountIn, minAmountIn, refundFee, payBy, attempt }, warnings } = quote!;
-  return { transaction, depositAddress: attempt.depositAddress, amountIn, minAmountIn, amountOut: attempt.amountOut, refundFee, payBy: new Date(payBy).toISOString(), warnings };
+  const { pay: { transaction, amountIn, minAmountIn, refundFee, payBy, attempt }, warnings, notes = [] } = quote!;
+  return { transaction, depositAddress: attempt.depositAddress, amountIn, minAmountIn, amountOut: attempt.amountOut, refundFee, payBy: new Date(payBy).toISOString(), warnings, notes };
 }
 
 /** Whether this client may pay this invoice now, and by which route. */
@@ -114,10 +114,15 @@ async function approve(i: PrivateInvoice, payer: string) {
   });
   if (!answer.ok) throw new QuoteError(answer.code);
   const { route, bound, firstPaymentUnchecked } = answer.result as { route: DryRoute; bound: Bound; firstPaymentUnchecked: boolean };
+  // Where no registry exists, a check that can't happen is the same for every business. A warning that never goes away
+  // teaches people to skip warnings, so it is said once, apart from them. The decision above still counts it.
+  const noRegistry = !loadDeployment("mainnet");
+  const isAboutThat = (r: (typeof report.reasons)[number]) => noRegistry && r.code === "SIGNAL_UNAVAILABLE" && r.signals[0] === "shared_reports";
+  const notes = report.reasons.some(isAboutThat) ? ["Shared reports don't exist on mainnet yet, so Notara can't say whether others had trouble with this business."] : [];
   const warnings = report.reasons
-    .filter((r) => r.severity === "warn")
+    .filter((r) => r.severity === "warn" && !isAboutThat(r))
     // The report's own wording quotes server addresses and raw errors.
     .map((r) => (r.code === "SIGNAL_UNAVAILABLE" ? `Notara couldn't check ${r.signals[0].replaceAll("_", " ")} for this business, so treat that as unknown.` : r.message));
   if (firstPaymentUnchecked) warnings.push("Notara can't tell whether you have paid this business before. Make sure you know them.");
-  return { route, bound, warnings };
+  return { route, bound, warnings, notes };
 }

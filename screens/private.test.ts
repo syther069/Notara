@@ -121,6 +121,10 @@ test("a client pays a private invoice, and the business shows one receipt to its
   await see(main(c), "12.5 USDC");
   await press(main(b), "Check payments");
   await see(main(b), "nothing new to show yet");
+  // The same for every business, so it isn't among the warnings.
+  await see(main(c), "Shared reports don't exist on mainnet yet");
+  assert.equal(await main(c).getByRole("status").getByText(/shared reports/i).count(), 0);
+  await see(main(c).getByRole("status"), "can't tell whether you have paid this business before");
   await pay(c);
   await see(main(c), "Your wallet sent the payment");
   assert.equal(c.wallet.sent.length, 1);

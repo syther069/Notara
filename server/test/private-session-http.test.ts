@@ -267,7 +267,7 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   const start0 = (await rows("select standing from private_attempts where id = $1", [attemptId]))[0].standing;
   const shown = await pay({ depositAddress: trap, amountIn: "1" });
   assert.equal(shown.status, 200);
-  assert.deepEqual(shown.json, { resumed: true, transaction: { to: "saved" }, depositAddress: saved.depositAddress, amountIn: instructions.amountIn, minAmountIn: instructions.minAmountIn, amountOut: "12500000", refundFee: null, payBy: new Date(instructions.payBy).toISOString(), warnings: ["careful"] });
+  assert.deepEqual(shown.json, { resumed: true, transaction: { to: "saved" }, depositAddress: saved.depositAddress, amountIn: instructions.amountIn, minAmountIn: instructions.minAmountIn, amountOut: "12500000", refundFee: null, payBy: new Date(instructions.payBy).toISOString(), warnings: ["careful"], notes: [] }, "one that was saved before there were notes");
   assert.equal(shown.headers["cache-control"], "no-store");
   assert.deepEqual(checks, [saved.depositAddress], "the provider is asked about the saved address, not one from the request");
   for (const r of [await read(fresh), await ask("/invoices/list", { account: "alice.near" }, { cookie }), await ask("/invoices/read", { address, id: fresh }, { cookie: buyer })]) {

@@ -238,7 +238,7 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
   | 200 USDC | 202.2679 USDT | 204.50 USDT | 2.23 USDT |
 
   The price is about 1.13% over the invoice at every size, and about 1% of that is the slippage allowance. No flat cost showed up, so the 0.50 USDT part wasn't needed and makes the cap loose on small invoices, 52% at 1 USDC. The client still sees the exact amount before paying. The refund fee was about 0.01 USDT. These were dry quotes at one time of day, so a real quote can still differ.
-- **Warnings** come back with the price, and CP-04.3 must show them before the client pays. A failed check is named as unknown. Mainnet has no report registry, so every mainnet price carries at least that warning. A BSC wallet has no NEAR history, so above 5 USDC the client is told that Notara can't tell whether they paid this business before.
+- **Warnings** come back with the price, and CP-04.3 must show them before the client pays. A failed check is named as unknown. Mainnet has no report registry, so every mainnet price says so. Since [CP-10](#cp-10--what-the-audit-found) that is a note, not a warning. A BSC wallet has no NEAR history, so above 5 USDC the client is told that Notara can't tell whether they paid this business before.
 - The private risk check skips public token storage, which a private credit doesn't need, and doesn't write the merchant's name to the code-hash file. The public check is unchanged.
 - **Request limits**, per ten minutes, in the new operation `limit`. Sign-ins 60 per address. Prices and withdrawal previews 20 per address and per wallet, and 300 for everyone together, which protects the partner key's quota from these private routes. The counts are one atomic database write, so they hold across several copies of the server. Someone over their own limit does not add to the total. If counting fails, the request fails.
 - The visitor's address is Vercel's `x-real-ip` there, and the connection's own address anywhere else. Behind another proxy all visitors would share one count.
@@ -417,6 +417,7 @@ Built on 27 December 2026 with stand-ins only. The [audit](steps/CP-10-private-a
 - **Cancelling.** A business can cancel its own invoice while no payment is open, paid or in review. The client then sees that and gets no price or address. It can't be undone, and it is deleted on the same day as before. A cancel takes the one place an invoice has for an open payment, so the same database rule that allows one payment lets only one of a cancel and a payment win.
 - **The hourly job.** Each part runs even if another fails, and a failed part makes the run fail with its name in the log. A server that isn't on Vercel runs it by itself, at the start and every hour.
 - **A second BNB Smart Chain address.** Asked only when the first (`BSC_RPC` or its default) doesn't answer or answers with an error. A transaction's receipt and block always come from the same one.
+- **No registry on mainnet.** The client reads that once, as a plain note under the price. A registry that exists but doesn't answer is still a warning. The risk decision didn't change.
 
 ### Days to 2 January
 

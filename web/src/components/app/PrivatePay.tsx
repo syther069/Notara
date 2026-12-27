@@ -20,6 +20,8 @@ const Warnings = ({ list }: { list: string[] }) =>
     </Notice>
   );
 
+const Notes = ({ list = [] }: { list?: string[] }) => list.map((n) => <p key={n} className="text-[13px] leading-relaxed text-muted">{n}</p>);
+
 /** An unpaid payment ends 20 minutes after the last moment to pay. One minute more, so the answer is ready. */
 const ENDS_MS = 21 * 60_000;
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -157,6 +159,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
           <Row label="They receive exactly">{usdc(price!.amountOut)}</Row>
         </div>
         <Warnings list={price!.warnings} />
+        <Notes list={price!.notes} />
         <p className="text-[14px] leading-relaxed text-muted">Next you get a one-time payment address. It works for about 25 minutes. If you don't pay in that time, you can start again about 20 minutes later.</p>
         {problem}
         <Button busy={busy} onClick={start} className="self-start">{busy ? "Getting the address…" : "Get the payment address"}</Button>
@@ -199,6 +202,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
         </div>
       </details>
       <Warnings list={pay.warnings} />
+      <Notes list={pay.notes} />
       <Notice title="What others can see">
         Your payment is public on BNB Smart Chain: your wallet, the amount, the time and the one-time address. NEAR Intents carries it out and sees you, the business and the amount. This isn't anonymous. Someone who compares amounts and times may still connect you.
       </Notice>
