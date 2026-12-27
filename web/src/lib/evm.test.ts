@@ -10,7 +10,7 @@ test("ERC-20 transfer data matches the ABI encoding", () => {
   );
 });
 
-test("a link into a wallet app opens the same private page, and its secret part reaches no web server", () => {
+test("a link into a wallet app opens the same private page, and its secret part isn't in a web request", () => {
   const page = `https://notara.example/private-invoice#cp_${"a".repeat(43)}`;
   const { MetaMask, "OKX Wallet": okx } = Object.fromEntries(walletApps(page));
   // MetaMask's app opens whatever comes after "/dapp/", with https.

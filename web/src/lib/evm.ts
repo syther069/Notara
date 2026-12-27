@@ -18,8 +18,9 @@ export function onEvmWallet(f: () => void): () => void {
 export const isPhone = () => /android|iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /**
- * Links that open `page` in a wallet app's own browser. What comes after "#" in a private page's address must not reach a
- * web server on the way: MetaMask's link keeps it after "#", and OKX's scheme goes straight to the app.
+ * Links that open `page` in a wallet app's own browser. What comes after "#" in a private page's address isn't sent
+ * with a web request on the way: MetaMask's link keeps it after "#", and OKX's scheme goes straight to the app. The app
+ * itself sees it, as with any page opened in it.
  */
 export const walletApps = (page: string): [name: string, link: string][] => [
   ["MetaMask", `https://link.metamask.io/dapp/${page.replace(/^https?:\/\//, "")}`],

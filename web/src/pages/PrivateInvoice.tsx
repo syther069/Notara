@@ -12,7 +12,7 @@ import { Button, buttonClass, Card, CopyChip, Notice, Shimmer } from "@/componen
 
 export function PrivateInvoicePage() {
   const id = useLocation().hash.slice(1);
-  if (!/^cp_[\w-]{43}$/.test(id)) return <Frame><Notice tone="warning" title="This link isn't complete">Ask the person who sent it to copy the whole link again.</Notice></Frame>;
+  if (!/^cp_[\w-]{43}$/.test(id)) return <Frame><Notice tone="warning" title="This link isn't complete">If a button brought you into your wallet app, go back, press "Copy link" and paste it into the app's browser. Otherwise ask the person who sent it to copy the whole link again.</Notice></Frame>;
   return <Locked key={id} id={id} />;
 }
 
