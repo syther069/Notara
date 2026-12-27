@@ -77,7 +77,8 @@ test("private payments are in the menu, the search and the phone's menu, with th
   await p.page.goto(`${SITE}/dashboard`);
   await menu(p).click();
   await p.page.waitForURL(`${SITE}/private`);
-  assert.equal(await menu(p).getAttribute("aria-current"), "page");
+  // The address changes a moment before the page is drawn.
+  await menu(p).and(p.page.locator('[aria-current="page"]')).waitFor();
   await p.page.getByRole("button", { name: /^Guide/ }).click();
   await see(sheet(p), "Guide: Private payments");
   await p.page.keyboard.press("Escape");
