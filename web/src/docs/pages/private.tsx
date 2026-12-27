@@ -27,7 +27,8 @@ export function PrivatePayments() {
         </Step>
         <Step title="Only that client can open the link">
           <p>
-            The link is <C>/private-invoice#…</C>. Browsers don't send the part after <C>#</C>. The page shows nothing until the right wallet signs a short message. A wrong wallet gets the same answer as a made-up link.
+            The link is <C>/private-invoice#…</C>. Browsers don't send the part after <C>#</C>. The page shows nothing until the right wallet signs a short message. A wrong wallet gets the same answer as a made-up link. On a phone, buttons open the page inside MetaMask or OKX Wallet. For another wallet, the
+            client copies the link into the browser of its app.
           </p>
         </Step>
         <Step title="The client pays in USDT">
@@ -83,6 +84,9 @@ export function PrivatePayments() {
       <P>
         To show one, the business names the person, picks the fields and an end date, and checks a preview. It sends a link, and gives a six-digit code another way. The code works once and ties the link to that browser. Five wrong codes close it, and the business can end it at any time. This shows that the person
         got both from the business. It doesn't check their identity, and a copy they saved can't be taken back.
+      </P>
+      <P>
+        Each of them can save the receipt they see as a PDF, with their browser's print window. The file is made on their own device. The business's balance and the link are never in it. A file can be changed by anyone, so the receipt on Notara is the one to trust.
       </P>
 
       <H2>What is proven</H2>

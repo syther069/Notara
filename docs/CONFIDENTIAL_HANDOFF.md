@@ -374,6 +374,26 @@ Built on 27 December 2026.
 - Evidence. Nineteen things were broken on purpose in throwaway copies, one at a time. The tests notice 18. The other one only loads a price earlier than needed, with no payment address and nothing to see on the page. The width check first missed content that is too wide for a phone, because `<main>` and the side panel hide it. It looks inside them now.
 - **Limit.** Stand-ins can only answer the way we think the real services do. This proves the screens and the rules together, not a real payment, a real wallet or a real phone.
 
+### CP-05.6 · Opening an invoice on a phone
+
+Built on 27 December 2026.
+
+- **The problem.** A phone's normal browser has no wallet in it, so a client who tapped the link got stuck at "No BNB wallet found".
+- **Now** the page offers "Open in MetaMask", "Open in OKX Wallet" and "Copy link" for any other wallet. It also notices a wallet that the app adds after the page has started.
+- **The part after "#" reaches no web server on the way.** MetaMask's link keeps it after "#", and its app opens the address with it, as its source shows. OKX's own scheme goes straight to the app. OKX's page about that scheme is offline today. The format is the one other projects use.
+- **No button for Trust Wallet or Binance.** Trust's developer pages are offline and iPhones may not have its browser. Binance's package has no such link. "Copy link" covers both. Don't add a button from memory.
+- **A wallet without BNB Smart Chain** is offered the network, and shows it before it adds it. The payment still stops unless the wallet is really on chain 56.
+- **Not proven.** No wallet app on a real phone has opened a link yet. Try both buttons on Android and on an iPhone before the first real payment.
+
+### CP-05.7 · Saving a receipt as a PDF
+
+Built on 27 December 2026.
+
+- **Who.** The business, the client and the person who was shown a receipt. Each file has only what that person sees, without the business's balance.
+- **How.** The browser's own print window, so there is no new library, every language works and the file is made on the person's device. `SaveReceipt.tsx` prints only the receipt.
+- **A trap that is closed.** Browsers print the page's address on the paper. The secret part of a private link is taken out of the address while the window is open, and put back after. If a browser never says that printing ended, the next touch or key puts it back.
+- **Limit.** The browser inside a wallet app may not be able to print. The page tells the client to take a screenshot then. Someone can change a file, and each file says so.
+
 ## Evidence carried forward
 
 The seven prior checks used the official production quote endpoint with dry mode, example recipients and a replacement partner key. Recheck using the current SDK and a controlled address. Store no real signed payloads in fixtures. None of these results demonstrate a funded transfer.
