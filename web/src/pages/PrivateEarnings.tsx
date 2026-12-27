@@ -4,7 +4,7 @@ import { ClosedLink } from "@/components/app/ClosedLink";
 import { EarningsView, SaveEarnings } from "@/components/app/EarningsProof";
 
 export const PrivateEarningsPage = () => (
-  <ClosedLink title="Proof of earnings" intro="A business wants to show you that it earned at least a certain amount." what="the proof" ask={earnings.open}>
+  <ClosedLink title="Proof of earnings" intro="A business wants to show you that it earned at least a certain amount. Type the six-digit code they gave you. You don't need a wallet or an account." open="Open the proof" ask={earnings.open}>
     {(shown) => (
       <>
         <EarningsView shown={shown} />

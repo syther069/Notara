@@ -5,7 +5,7 @@ import { SharedReceiptView } from "@/components/app/PrivateReceipt";
 import { SaveReceipt } from "@/components/app/SaveReceipt";
 
 export const PrivateReceiptPage = () => (
-  <ClosedLink title="Payment receipt" intro="Someone wants to show you a receipt for one payment." what="the receipt" ask={receipts.open}>
+  <ClosedLink title="Payment receipt" intro="Someone wants to show you a receipt for one payment. Type the six-digit code they gave you. You don't need a wallet or an account." open="Open the receipt" ask={receipts.open}>
     {(shown) => (
       <>
         <SharedReceiptView shown={shown} />

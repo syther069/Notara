@@ -11,8 +11,8 @@ interface Words {
   title: string;
   /** What someone who only has the link reads first. */
   intro: string;
-  /** What the button opens, such as "the receipt". */
-  what: string;
+  /** What the button says. */
+  open: string;
 }
 
 /** `ask` must stay the same function, because a new one asks the server again. */
@@ -29,7 +29,7 @@ const Frame = ({ title, children }: { title: string; children: ReactNode }) => (
   </div>
 );
 
-function Closed<T>({ link, ask, title, intro, what, children }: Words & { link: string; ask: (link: string, code?: string) => Promise<T>; children: (shown: T) => ReactNode }) {
+function Closed<T>({ link, ask, title, intro, open: button, children }: Words & { link: string; ask: (link: string, code?: string) => Promise<T>; children: (shown: T) => ReactNode }) {
   const [shown, setShown] = useState<T | null>(null);
   const [ready, setReady] = useState(false);
   const [code, setCode] = useState("");
@@ -73,10 +73,10 @@ function Closed<T>({ link, ask, title, intro, what, children }: Words & { link: 
     <Frame title={title}>
       <Card>
         <form onSubmit={submit} className="flex flex-col items-start gap-4">
-          <p className="text-[15px] leading-relaxed text-muted">{intro} Type the six-digit code they gave you. You don't need a wallet or an account.</p>
+          <p className="text-[15px] leading-relaxed text-muted">{intro}</p>
           <FloatInput label="Six-digit code" value={code} onChange={(e) => setCode(e.target.value)} disabled={busy} inputMode="numeric" autoComplete="one-time-code" pattern="\s*(\d\s*){6}" title="Six digits" required className="w-full max-w-[260px]" />
           {error && <Notice tone="danger">{error}</Notice>}
-          <Button type="submit" busy={busy}>{busy ? "Checking…" : `Open ${what}`}</Button>
+          <Button type="submit" busy={busy}>{busy ? "Checking…" : button}</Button>
           <p className="text-[13px] leading-relaxed text-muted">The code works once and ties this link to this browser with a cookie. So first open the link in the browser you normally use, on your own device, and not inside a chat or mail app.</p>
         </form>
       </Card>
