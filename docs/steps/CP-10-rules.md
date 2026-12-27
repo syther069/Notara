@@ -1,6 +1,6 @@
 # CP-10 · Rules: findings 1 to 7
 
-Branch `claude/private-rules-e21e59`, from `746faba`. Built on 27 December 2026 with stand-ins only. **No real payment, signature, deployment or call to NEAR Intents, NEAR or BNB Smart Chain was made.** It fixes findings 1 to 7 of [the audit](CP-10-private-audit.md).
+On its own local branch, from `746faba`. Built on 27 December 2026 with stand-ins only. **No real payment, signature, deployment or call to NEAR Intents, NEAR or BNB Smart Chain was made.** It fixes findings 1 to 7 of [the audit](CP-10-private-audit.md).
 
 ## Built
 
@@ -41,7 +41,15 @@ To add a part to the job, add one line to `PARTS` in `server/private-job.ts`: it
 
 ## Evidence
 
-EVIDENCE
+- **Tests first.** The tests for findings 1, 5 and 6 were run against the old code and failed for the right reason. Those for 2, 3 and 4 were written first, and the breakages below show that each one notices its rule missing.
+- **1,024 shared vectors**, 705 before. 239 of the new ones hold what the TypeScript rules answered. The others were written by hand. They pass in native Rust, in the WASM build and in the packaged function.
+- **SQLite and Postgres.** The storage cases, with cancelling, the race and a table without the new column, run on both. So do the saved invoices.
+- **Invoices saved by the earlier code.** Three rows it wrote are kept as a fixture, made with throwaway keys. They still open, their signatures still fit, and the unpaid one goes through to "Paid".
+- **Every new guard was broken once**: 54 in Rust, 47 in TypeScript. Tests noticed 94 at first and all 101 after more tests. One of the seven mattered: without a length check, a due date of one letter would have stopped the core instead of being refused.
+- **Screens.** Two new journeys. A business cancels while the client has the price open, and a business that is too late because the client already has an address. The first journey also checks that the note isn't among the warnings.
+- **The whole matrix on Windows**, Node 24, from a clean clone of `ca4b7c1`: both installs, type check, both audits, 323 app tests, the web build, 12 screen journeys, the Vercel build, the bundle check, format, lint and all Rust tests. No contract builds, because no contract changed. Only documents changed after that commit.
+- **One older test failed in the first of two runs.** "A missing, broken or incompatible build" starts seven small servers, and Node itself crashed in one (`0xC0000409`, no message) with the computer at full load. The second run passed 323 of 323. The same probe crashed once in 19 tries on the starting commit too, and not once in 25 here, so it isn't from this change.
+- **Linux** with Node 22 was still running when this was written.
 
 ## Not proven
 
