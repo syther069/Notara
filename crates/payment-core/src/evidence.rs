@@ -33,6 +33,9 @@ pub struct Report {
     /// The USDT on the one-time address, as the chain's RPC gave it. Empty if it wasn't asked or didn't answer.
     #[serde(default)]
     held: Value,
+    /// The owner wants to see the real reply before anything final is made of it.
+    #[serde(default)]
+    hold: bool,
 }
 
 /// One transaction's receipt and the block it is in, as the chain's RPC gave them.
@@ -63,6 +66,7 @@ impl Report {
             status: status.into(),
             details,
         };
+        let before = self.standing.clone();
         let mut decision = Step {
             now: self.now,
             attempt: self.attempt,
@@ -74,6 +78,9 @@ impl Report {
         let standing = &mut decision.standing;
         if over && decision.reason == Reason::Updated && standing.state == State::Awaiting {
             standing.state = State::Failed;
+        }
+        if self.hold {
+            decision.hold(before);
         }
         Ok(decision)
     }

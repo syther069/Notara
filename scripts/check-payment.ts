@@ -5,7 +5,7 @@
 // Usage: npx tsx --env-file=.env.local --env-file=.env.private.local scripts/check-payment.ts
 import { decide } from "../server/core.ts";
 import { BSC_USDT, NEAR_USDC, OneClickError, paymentStatus, type Instructions } from "../server/oneclick.ts";
-import { mined } from "../server/private-settle.ts";
+import { mined, verdictHeld } from "../server/private-settle.ts";
 import { pendingAttempts } from "../server/private-store.ts";
 
 const { ONECLICK_JWT: partnerKey, CI, DATABASE_URL } = process.env;
@@ -18,6 +18,7 @@ const names = (v: unknown, at = ""): string[] =>
 
 const open = await pendingAttempts(Date.now(), {});
 if (!open.length) console.log("No payment in progress whose details are still kept. They are deleted after 24 hours.");
+if (verdictHeld()) console.log("The verdict is held here (NOTARA_HOLD_VERDICT=1). This shows what it would be.");
 for (const [n, saved] of open.entries()) {
   console.log(`\nPayment ${n + 1} of ${open.length}, saved as "${saved.standing.state}"`);
   const { attempt } = (saved.quote as { pay: Instructions }).pay;

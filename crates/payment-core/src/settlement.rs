@@ -36,6 +36,8 @@ pub enum Reason {
     LateDeposit,
     DuplicateDeposit,
     Conflict,
+    /// The answer would end the payment, and the owner holds that back.
+    Held,
 }
 
 /// A payment sent in the last minutes could arrive after the deadline, so nobody is asked to pay in them.
@@ -132,6 +134,35 @@ pub struct Decision {
     /// A person must look at this.
     pub escalate: bool,
     pub reason: Reason,
+}
+
+impl Decision {
+    /// Takes back an answer that ends the payment. Money that was seen still locks it, so nobody pays twice, and the
+    /// next look without the hold decides as usual. `before` is where this step started.
+    pub(crate) fn hold(&mut self, before: Standing) {
+        let ends = |s: State| {
+            matches!(
+                s,
+                State::Settled | State::Review | State::Refunded | State::Failed
+            )
+        };
+        if !ends(self.standing.state) || self.standing.state == before.state {
+            return;
+        }
+        if ends(before.state) {
+            self.standing = before;
+        } else {
+            self.standing.settled_by = None;
+            self.standing.state = if self.standing.deposit_seen {
+                State::Unclear
+            } else {
+                before.state
+            };
+        }
+        self.settle = false;
+        self.escalate = false;
+        self.reason = Reason::Held;
+    }
 }
 
 impl Standing {
@@ -314,6 +345,9 @@ pub struct Resolve {
     tracked: bool,
     /// The provider's word right now. Empty if it wasn't asked.
     status: Option<String>,
+    /// The owner holds back everything that rests on the provider's word.
+    #[serde(default)]
+    hold: bool,
 }
 
 impl Resolve {
@@ -325,7 +359,10 @@ impl Resolve {
             Refusal::Ended,
         )?;
         need(state == Review || !self.tracked, Refusal::NotReady)?;
-        let status = self.status.as_deref().filter(|_| self.tracked);
+        let status = self
+            .status
+            .as_deref()
+            .filter(|_| self.tracked && !self.hold);
         let state = match (self.said, status) {
             (Said::Received, _) => Review,
             (Said::Returned, Some("REFUNDED")) => Refunded,
@@ -647,6 +684,7 @@ mod tests {
                 said,
                 tracked,
                 status: status.map(String::from),
+                hold: false,
             }
             .next()
             .map(|s| s.state)
@@ -692,6 +730,7 @@ mod tests {
                 said,
                 tracked: false,
                 status: None,
+                hold: false,
             }
             .next()
             .unwrap()
@@ -703,6 +742,7 @@ mod tests {
                 said: Said::Returned,
                 tracked: false,
                 status: None,
+                hold: false,
             };
             assert_eq!(again.next(), Err(Refusal::Ended));
         }
@@ -760,6 +800,25 @@ mod tests {
                 let d = step(&s, e);
                 let n = &d.standing;
                 assert!(n.last_at >= s.last_at && n.deposit_seen >= s.deposit_seen);
+                // With the hold, no news ends an open payment, and one that was seen stays locked.
+                let mut held = d.clone();
+                held.hold(s.clone());
+                let open = |s: State| {
+                    !matches!(
+                        s,
+                        State::Settled | State::Review | State::Refunded | State::Failed
+                    )
+                };
+                assert!(!held.settle || !open(s.state), "{s:?} {e:?}");
+                assert_eq!(open(held.standing.state), open(s.state), "{s:?} {e:?}");
+                assert_eq!(held.standing.settled_by, s.settled_by);
+                assert!(!held.can_pay || !n.deposit_seen);
+                if held.reason == Reason::Held && open(s.state) && n.deposit_seen {
+                    assert_eq!(held.standing.state, State::Unclear);
+                }
+                if seen.insert(held.standing.clone()) {
+                    todo.push(held.standing);
+                }
                 assert!(!d.can_pay || !n.deposit_seen, "{s:?} {e:?}");
                 if d.settle {
                     assert!(e.status == "SUCCESS" && s.settled_by.is_none());

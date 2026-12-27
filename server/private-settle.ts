@@ -11,6 +11,9 @@ import { countUse, currentAttempt, pendingAttempts, readAttempt, saveStanding, t
 const BSC_RPC = process.env.BSC_RPC ?? "https://bsc-dataseed.bnbchain.org";
 const LOOK_MS = 5_000;
 
+/** While this is on, a payment is followed and locked, but NEAR Intents' word never ends it. For the first real payment. */
+export const verdictHeld = () => process.env.NOTARA_HOLD_VERDICT === "1";
+
 async function bsc(method: string, params: unknown[], opts: CallOptions): Promise<any> {
   const res = await (opts.fetch ?? fetch)(BSC_RPC, {
     method: "POST",
@@ -46,7 +49,7 @@ export async function checkMoney(saved: Attempt, opts: CallOptions): Promise<Sta
     ? await bsc("eth_call", [{ to: BSC_USDT.contractAddress, data: `0x70a08231${attempt.depositAddress.slice(2).toLowerCase().padStart(64, "0")}` }, "latest"], opts).catch(() => null) : null;
   // Another check may save first. Then this answer is judged again on top of that one, so neither gets lost.
   for (let tries = 0, now: Attempt | undefined = saved; now && tries < 5; tries++) {
-    const answer = decide({ op: "reconcile", now: Date.now(), at, attempt, standing: now.standing, reply, chain, held: held ?? null });
+    const answer = decide({ op: "reconcile", now: Date.now(), at, attempt, standing: now.standing, reply, chain, held: held ?? null, hold: verdictHeld() });
     const next = answer.ok ? (answer.result as { standing: Standing; reason: string }) : undefined;
     if (!next || next.reason === "noAnswer") throw new OneClickError("malformed");
     if ((await saveStanding(now.id, now.version, next.standing)) === "saved") return next.standing;
@@ -101,7 +104,7 @@ export async function resolvePayment(invoiceId: string, said: unknown, opts: Cal
     const saved = await currentAttempt(invoiceId, now);
     if (!saved) throw problem("ended");
     const pay = (saved.quote as { pay: Instructions } | null)?.pay;
-    const ask = (status: string | null) => decide({ op: "resolve", standing: saved.standing, said: said ?? null, tracked: pay !== undefined, status });
+    const ask = (status: string | null) => decide({ op: "resolve", standing: saved.standing, said: said ?? null, tracked: pay !== undefined, status, hold: verdictHeld() });
     let answer = ask(null);
     // Only then does the provider's word matter.
     if (pay && !answer.ok && answer.code === "not_returned") {

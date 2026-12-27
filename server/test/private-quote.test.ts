@@ -441,6 +441,68 @@ test("a payment that arrived makes the invoice paid once, whoever looks and howe
   assert.equal(w.sent.length, 1);
 });
 
+test("while the verdict is held, a payment is followed and locked, and nothing final is decided until it is lifted", async (t) => {
+  t.after(() => void delete process.env.NOTARA_HOLD_VERDICT);
+  const stranger = "0x2222222222222222222222222222222222222222";
+  type World = Awaited<ReturnType<typeof world>>;
+  for (const [name, happens, later] of [
+    ["paid", (w: World) => w.arrives("0x" + "e1".repeat(32)), ["settled", undefined, undefined]],
+    ["wrong wallet", (w: World) => w.arrives("0x" + "e2".repeat(32), stranger), ["review", true, undefined]],
+    ["refunded", (w: World) => (w.status = "REFUNDED"), ["unpaid", undefined, "refunded"]],
+    ["failed", (w: World) => (w.status = "FAILED"), ["unpaid", undefined, "failed"]],
+  ] as const) {
+    const w = await world(t);
+    await w.pay();
+    const stands = async () => { const i = await w.invoice(); return [i.state, i.needsMerchant, i.earlier?.last]; };
+    process.env.NOTARA_HOLD_VERDICT = "1";
+    happens(w);
+    // Whoever looks: the page, the client's own press, and the hourly job.
+    await reconcile({ invoice: w.id }, opts);
+    await assert.rejects(w.pay(), { code: "already_open" }, name);
+    await reconcile({}, opts);
+    assert.deepEqual(await stands(), ["unclear", undefined, undefined], name);
+    const [held] = await w.attempts();
+    assert.deepEqual([held.settled_by, held.paid_at], [null, null], name);
+    assert.equal(w.sent.length, 1, `${name}: no second address`);
+    process.env.NOTARA_HOLD_VERDICT = "true"; // only exactly "1" holds
+    await reconcile({ invoice: w.id }, opts);
+    assert.deepEqual(await stands(), later, name);
+  }
+});
+
+test("while the verdict is held, a payment nobody made stays open", async (t) => {
+  t.after(() => void delete process.env.NOTARA_HOLD_VERDICT);
+  const w = await world(t);
+  await w.pay();
+  const { deadline } = ((await currentAttempt(w.id, Date.now()))!.quote as any).pay.attempt;
+  t.mock.timers.enable({ apis: ["Date"], now: deadline + 15 * 60_000 });
+  w.held = "0x" + "0".repeat(64);
+  process.env.NOTARA_HOLD_VERDICT = "1";
+  await reconcile({ invoice: w.id }, opts);
+  assert.equal((await w.invoice()).state, "awaiting");
+  await assert.rejects(w.pay(), { code: "too_late" });
+  delete process.env.NOTARA_HOLD_VERDICT;
+  t.mock.timers.tick(1000);
+  await reconcile({ invoice: w.id }, opts);
+  assert.deepEqual((await w.invoice()).earlier, { count: 1, last: "unpaid" });
+});
+
+test("a payment that needed a look before the hold can't be handed back on the provider's word during it", async (t) => {
+  t.after(() => void delete process.env.NOTARA_HOLD_VERDICT);
+  const w = await world(t);
+  await w.pay();
+  w.arrives("0x" + "e3".repeat(32), "0x2222222222222222222222222222222222222222");
+  await reconcile({ invoice: w.id }, opts);
+  w.says = undefined;
+  w.status = "REFUNDED";
+  process.env.NOTARA_HOLD_VERDICT = "1";
+  await assert.rejects(resolvePayment(w.id, "returned", opts), { code: "not_returned" });
+  assert.equal((await w.invoice()).state, "review");
+  delete process.env.NOTARA_HOLD_VERDICT;
+  await resolvePayment(w.id, "returned", opts);
+  assert.equal((await w.invoice()).earlier?.last, "refunded");
+});
+
 test("the client's own press of Pay finds the payment too", async (t) => {
   const w = await world(t);
   await w.pay();

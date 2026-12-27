@@ -15,6 +15,8 @@ CP-00.3 · 21 December 2026 · **Live checkout remains disabled.** This is the r
 
 Real withdrawals have their own switch, `NOTARA_REAL_WITHDRAWALS`. Exactly `1` allows them, on top of `NOTARA_CONFIDENTIAL=1`, whatever the deposit switches say. Keep it off until the owner approves the first real withdrawal. To stop withdrawals in an incident, remove it. Those on their way are still followed.
 
+`NOTARA_HOLD_VERDICT=1` holds back every final verdict on a client's payment. It is still followed and locked, but nothing NEAR Intents says makes it paid, "Needs a look", refunded or failed. Off by default, and only exactly `1` turns it on. It is for the first real payment, see the [safe order](CONFIDENTIAL_HANDOFF.md#cp-051--showing-paid). The next look after it is taken out decides as usual, but only within the 22 hours the provider's details are kept. It doesn't touch withdrawals, or a business that ends a payment itself once those details are gone.
+
 Everything private, sign-in included, also needs `NOTARA_DATA_KEY`, 32 random bytes in base64 (`openssl rand -base64 32`). Without it private requests answer 503. Keep a copy outside the host, because losing it loses every private invoice. On Vercel a private hourly schedule runs the cleanup job, which keeps working when `NOTARA_CONFIDENTIAL` is off. `CRON_SECRET` is needed only to call it by its address.
 
 1. For a deposit incident set `NOTARA_PAUSE_DEPOSITS=1`. After rollout, test that new instructions cannot be issued or redisplayed. The server checks `pay` before it asks for a real quote and again right before it returns an address, new or saved. An issued address cannot be recalled. Inventory pending attempts and continue watching late deposits.
