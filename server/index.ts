@@ -33,7 +33,7 @@ import { privateClients } from "./private-client.ts";
 import { createPrivateInvoice, privateInvoiceView, privateTerms, privateTermsMessage, TermsError } from "./private-invoice.ts";
 import { privateSessions, SessionError } from "./private-session.ts";
 import { payPrivateInvoice, quotePrivateInvoice, QuoteError } from "./private-quote.ts";
-import { reconcile, resolvePayment } from "./private-settle.ts";
+import { cancelInvoice, reconcile, resolvePayment } from "./private-settle.ts";
 import { runPrivateJob } from "./private-job.ts";
 import { privateReceipts } from "./private-receipt.ts";
 import { privateWithdrawals } from "./private-withdrawal.ts";
@@ -603,10 +603,10 @@ async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: 
     if (step === "/terms") return send(res, 200, { message: privateTermsMessage(terms), expires: terms.expires });
     return send(res, 201, { id: await createPrivateInvoice(terms, b.token) });
   }
-  const found = ["/read", "/resolve"].includes(step) && typeof b.id === "string" ? await readPrivateInvoice(b.id, { merchant }) : undefined;
+  const found = ["/read", "/resolve", "/cancel"].includes(step) && typeof b.id === "string" ? await readPrivateInvoice(b.id, { merchant }) : undefined;
   if (!found) throw new HttpError(404, "Not found");
   const opts = { partnerKey: process.env.ONECLICK_JWT };
-  await (step === "/resolve" ? resolvePayment(found.id, b.said, opts) : reconcile({ invoice: found.id }, opts));
+  await (step === "/cancel" ? cancelInvoice(found.id) : step === "/resolve" ? resolvePayment(found.id, b.said, opts) : reconcile({ invoice: found.id }, opts));
   return send(res, 200, privateInvoiceView((await readPrivateInvoice(found.id, { merchant })) ?? found));
 }
 

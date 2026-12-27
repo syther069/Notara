@@ -5,7 +5,7 @@
 import { confidentialAccess, PrivateError } from "./confidential.ts";
 import { decide } from "./core.ts";
 import { BSC_USDT, OneClickError, paymentStatus, type CallOptions, type Instructions } from "./oneclick.ts";
-import { countUse, currentAttempt, pendingAttempts, readAttempt, saveStanding, type Attempt, type Standing } from "./private-store.ts";
+import { countUse, currentAttempt, pendingAttempts, readAttempt, saveCancelled, saveStanding, type Attempt, type Standing } from "./private-store.ts";
 
 /** Sees which public transactions we ask about. Never gets a key, a name or an invoice. */
 const BSC_RPC = process.env.BSC_RPC ?? "https://bsc-dataseed.bnbchain.org";
@@ -88,6 +88,7 @@ const PROBLEMS: Record<string, [number, string]> = {
   ended: [409, "This payment has already ended. Look at the invoice again"],
   not_ready: [409, "Notara is still checking this payment, so there is nothing to decide yet"],
   not_returned: [409, "NEAR Intents doesn't say that this money went back, so your client can't pay again yet. Look at your private balance first. You can decide on your own a day after the payment was started"],
+  already_open: [409, "A payment for this invoice was already started, so it can't be cancelled. Look at the invoice again"],
   too_many: [429, "Too many requests. Wait ten minutes and try again"],
   busy: [409, "This payment is being checked right now. Try again in a minute"],
 };
@@ -95,6 +96,19 @@ const problem = (code: string) => {
   const [status, message] = PROBLEMS[code] ?? [400, "Say whether the money arrived"];
   return new PrivateError(status, code, message);
 };
+
+/** The merchant takes back an invoice nobody is paying. The caller has checked that it is theirs. It can't be undone. */
+export async function cancelInvoice(invoiceId: string): Promise<void> {
+  // If a payment gets the place first, this is decided again on top of that.
+  for (let tries = 0; tries < 5; tries++) {
+    const now = Date.now();
+    const answer = decide({ op: "cancel", standing: (await currentAttempt(invoiceId, now))?.standing ?? null });
+    if (!answer.ok && answer.code === "cancelled") return; // a second press
+    if (!answer.ok) throw problem(answer.code);
+    if (await saveCancelled(invoiceId, answer.result as Standing, now)) return;
+  }
+  throw problem("busy");
+}
 
 /** The merchant ends a payment nothing else can decide. The caller has checked that the invoice is theirs. It never becomes paid. */
 export async function resolvePayment(invoiceId: string, said: unknown, opts: CallOptions): Promise<void> {

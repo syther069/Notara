@@ -263,6 +263,45 @@ test("a returned payment can be paid again, but only when the client says so", a
   assert.equal(c.wallet.sent.length, 2);
 });
 
+test("a business cancels an unpaid invoice, and a client who has it open can't pay it any more", async () => {
+  const { b, c } = await ready("phone");
+  await main(c).getByRole("button", { name: "Get the payment address" }).waitFor();
+  await row(b).click();
+  await press(sheet(b), "Cancel this invoice");
+  await press(sheet(b), "Keep it");
+  await press(sheet(b), "Cancel this invoice");
+  await see(sheet(b), "for good");
+  await fits(b);
+  assert.equal(await sheet(b).getByText("Cancelled", { exact: true }).count(), 0, "one press isn't enough");
+  await press(sheet(b), "Yes, cancel it");
+  await sheet(b).getByText("Cancelled", { exact: true }).waitFor();
+  assert.equal(await sheet(b).getByRole("button", { name: /^(Cancel this|Yes, cancel)/ }).count(), 0);
+  await b.page.keyboard.press("Escape");
+  await row(b).getByText("Cancelled", { exact: true }).waitFor();
+
+  // The client's page still shows the price from before.
+  const before = latest()?.[0];
+  await press(main(c), "Get the payment address");
+  await see(main(c), "The business cancelled this invoice");
+  await c.page.reload();
+  await see(main(c), "The business cancelled this invoice");
+  assert.equal(await main(c).getByRole("button", { name: /pay|address/i }).count(), 0);
+  await fits(c);
+  assert.deepEqual([latest()?.[0], c.wallet.sent.length], [before, 0], "no address was opened and nothing was sent");
+});
+
+test("a business can't cancel once the client has a payment address", async () => {
+  const { b, c } = await ready();
+  await row(b).click();
+  await press(sheet(b), "Cancel this invoice");
+  await press(main(c), "Get the payment address");
+  await main(c).getByRole("button", { name: "Check my wallet" }).waitFor();
+  await press(sheet(b), "Yes, cancel it");
+  await see(sheet(b), "was already started");
+  await c.page.reload();
+  await see(main(c), "You already started this payment");
+});
+
 test("closing the wallet sends nothing, and an unclear answer never offers a second payment", async () => {
   const { c } = await ready();
   c.wallet.onPay = "reject";

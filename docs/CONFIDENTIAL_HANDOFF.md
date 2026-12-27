@@ -216,7 +216,7 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - Kept out of public invoices, the merchant page, CSV, vault, notifications and the browser's activity list, because none of them read the private tables. A test checks the public routes. Old payment routes don't accept a `cp_` id.
 - Evidence. HTTP tests cover creation, changed terms, a double click and what is returned. The whole flow also ran by hand in Chromium at 1280 and 390 px against the real server, with throwaway keys making real signatures, a stand-in for both wallets and a fake provider. A stranger, a wrong wallet, a wallet switched in the middle of signing in, an account switch and a locked page all showed nothing, and none of about 1,100 requests carried the id in its address. This repo has no automated web tests, so CI doesn't cover the screens.
 - **Exit check.** Met with synthetic wallets on SQLite and Postgres, wrong key included. Not yet done with real wallets, on Neon or on a deployed preview.
-- Limits. An invoice can't be edited or cancelled. The merchant sees their newest 100. One browser opens one client invoice at a time.
+- Limits. An invoice can't be edited. Cancelling came with [CP-10](#cp-10--what-the-audit-found). The merchant sees their newest 100. One browser opens one client invoice at a time.
 - First CP-04 test. A quote needs the signed-in client, that invoice's stored terms and an unexpired invoice, and nothing from the request may change the amount, merchant or refund address.
 
 ## CP-04 · BSC checkout
@@ -408,6 +408,13 @@ Done on 27 December 2026 on the owner's computer, with real payments and withdra
 - **Found by the new tests.** A wallet that never answered while connecting left no message at all. The page's own text contains the word "reject", which was read as the person closing the wallet.
 - **A test that failed by chance.** GitHub's first run of this stopped on an older test. It looked for the balance, "250", anywhere in a saved receipt, and a random transaction hash has those digits about once in forty runs. It looks for the whole number now.
 - **Not proven.** A real payment, a paid receipt and the wallet buttons on a real phone.
+
+### CP-10 · What the audit found
+
+Built on 27 December 2026 with stand-ins only. The [audit](steps/CP-10-private-audit.md) lists the findings, and [the notes](steps/CP-10-rules.md) say how each one was fixed and what isn't proven.
+
+- **Holding the verdict.** `NOTARA_HOLD_VERDICT=1`, for the first real payment. See the [safe order](#cp-051--showing-paid).
+- **Cancelling.** A business can cancel its own invoice while no payment is open, paid or in review. The client then sees that and gets no price or address. It can't be undone, and it is deleted on the same day as before. A cancel takes the one place an invoice has for an open payment, so the same database rule that allows one payment lets only one of a cancel and a payment win.
 
 ### Days to 2 January
 

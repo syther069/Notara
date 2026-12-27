@@ -17,7 +17,7 @@ pub struct Ask {
     now: u64,
     /// The wallet that signed in.
     payer: String,
-    /// "unpaid", or the state of the attempt that is open or paid.
+    /// "unpaid", "cancelled", or the state of the attempt that is open or paid.
     state: String,
     terms: Terms,
     /// The merchant's signature still matches these terms, and the key is still theirs.
@@ -70,6 +70,7 @@ impl Ask {
             is_evm_address(payer) && self.payer.eq_ignore_ascii_case(payer),
             Refusal::NotAllowed,
         )?;
+        need(self.state != "cancelled", Refusal::Cancelled)?;
         need(self.state == "unpaid", Refusal::AlreadyOpen)?;
         let units = base_units(amount).ok_or(Refusal::UnsafeAmount)?;
         need(units <= MAX_PAYMENT, Refusal::OverLimit)?;

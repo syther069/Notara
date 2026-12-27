@@ -18,7 +18,7 @@ const { BSC_USDT, NEAR_USDC } = await import("../oneclick.ts");
 const { createPrivateInvoice, privateTerms, privateTermsMessage } = await import("../private-invoice.ts");
 const { payPrivateInvoice, quotePrivateInvoice } = await import("../private-quote.ts");
 const { countUse, currentAttempt, openAttempt, readInvoice, saveStanding, saveTested } = await import("../private-store.ts");
-const { reconcile, resolvePayment } = await import("../private-settle.ts");
+const { cancelInvoice, reconcile, resolvePayment } = await import("../private-settle.ts");
 const { rows } = await import("../db.ts");
 
 const provider = KeyPair.fromRandom("ed25519");
@@ -649,6 +649,59 @@ test("a held payment is ended only by the merchant's word, and never becomes pai
   await assert.rejects(back.pay(), { code: "ended" }, "the client has to say they know");
   assert.equal((await payPrivateInvoice(await back.invoice(), payer.toLowerCase(), { ...opts, confirmed: 1 })).resumed, false);
   await assert.rejects(resolvePayment(back.id, "returned", opts), { code: "not_ready" }, "an old press can't end the new payment");
+});
+
+test("a business can cancel an invoice only while no payment is open, paid or in doubt", async (t) => {
+  const refused = async (w: Awaited<ReturnType<typeof world>>, state: string) => {
+    await assert.rejects(cancelInvoice(w.id), { status: 409, code: "already_open" }, state);
+    assert.equal((await w.invoice()).state, state);
+  };
+  const w = await world(t);
+  await w.pay();
+  await refused(w, "awaiting");
+  w.status = "PROCESSING";
+  await reconcile({ invoice: w.id }, opts);
+  await refused(w, "processing");
+  w.arrives("0x" + "f1".repeat(32));
+  await reconcile({ invoice: w.id }, opts);
+  await refused(w, "settled");
+  const held = await world(t);
+  await held.pay();
+  held.arrives("0x" + "f2".repeat(32), "0x2222222222222222222222222222222222222222");
+  await reconcile({ invoice: held.id }, opts);
+  await refused(held, "review");
+  await resolvePayment(held.id, "received", opts);
+  await refused(held, "review");
+
+  // One that went back leaves nothing open.
+  const back = await world(t);
+  await back.pay();
+  back.status = "REFUNDED";
+  await reconcile({ invoice: back.id }, opts);
+  await cancelInvoice(back.id);
+  await cancelInvoice(back.id); // a second press finds it done
+  assert.equal((await back.invoice()).state, "cancelled");
+  const asked = [back.sent.length, back.checked.length];
+  await assert.rejects(back.quote(), { code: "cancelled" });
+  for (const confirmed of [0, 1, 2]) await assert.rejects(payPrivateInvoice(await back.invoice(), payer, { ...opts, confirmed }), { code: "cancelled" });
+  for (const said of ["received", "returned"]) await assert.rejects(resolvePayment(back.id, said, opts), { code: "ended" });
+  assert.deepEqual([back.sent.length, back.checked.length], asked, "the provider isn't asked about it any more");
+  await assert.rejects(resolvePayment((await world(t)).id, "cancelled", opts), { status: 409 }, "and cancelling has only its own way in");
+});
+
+test("a business that cancels while the client asks for an address: exactly one of them wins", async (t) => {
+  const w = await world(t);
+  w.before = () => cancelInvoice(w.id);
+  await assert.rejects(w.pay(), (e: any) => (assert.deepEqual([e.code, /0x/.test(e.message)], ["cancelled", false]), true));
+  assert.equal((await w.attempts()).length, 1, "only the cancelling is saved, not the address");
+  assert.equal((await w.invoice()).state, "cancelled");
+  for (const first of ["pay", "cancel"]) {
+    const both = await world(t);
+    const calls = { pay: () => both.pay(), cancel: () => cancelInvoice(both.id) };
+    const [paid, ended] = first === "pay" ? await Promise.allSettled([calls.pay(), calls.cancel()]) : (await Promise.allSettled([calls.cancel(), calls.pay()])).reverse();
+    assert.notEqual(paid.status, ended.status, "never both, never neither");
+    assert.equal((await both.invoice()).state, ended.status === "fulfilled" ? "cancelled" : "awaiting");
+  }
 });
 
 test("once NEAR Intents can't be asked any more, the merchant can end any payment that isn't finished", async (t) => {

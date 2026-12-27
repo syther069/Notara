@@ -141,7 +141,7 @@ Contracts on NEAR testnet: vault [`spend-vault.agentspend-1104-p6zw.testnet`](ht
 > Notara is a prototype and has **not** had an independent security audit. Don't use it with meaningful funds.
 
 - One route: USDT on BNB Smart Chain to USDC on NEAR, 200 USDC at most for each invoice.
-- A private invoice can't be edited or cancelled. A client who misses the time to pay can start again about 20 minutes later.
+- A private invoice can't be edited. The business can cancel it while no payment was started. A client who misses the time to pay can start again about 20 minutes later.
 - A payment that doesn't match its invoice waits for a person, and Notara has no screen for that yet.
 - An account check reflects the evidence it found. It isn't proof that anyone is safe or malicious.
 

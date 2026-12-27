@@ -60,7 +60,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
       else if (e instanceof ApiError && e.code === "signed_out") onSignedOut();
       else {
         setError({ message: asSentence(String(e?.message ?? e)), code: e?.code });
-        if (e?.code === "already_open" || e?.code === "ended") await onChanged();
+        if (e?.code === "already_open" || e?.code === "ended" || e?.code === "cancelled") await onChanged();
       }
     } finally {
       running.current = false;
@@ -96,7 +96,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
   }, [pay, onChanged]);
 
   // Once money may be on its way, look again by itself for ten minutes. The server asks NEAR Intents each time.
-  const moving = !ended && !needsMerchant && !closed && state !== "settled" && (!!sent || (state !== "unpaid" && state !== "awaiting"));
+  const moving = !ended && !needsMerchant && !closed && state !== "settled" && state !== "cancelled" && (!!sent || (state !== "unpaid" && state !== "awaiting"));
   useEffect(() => {
     if (!moving) return;
     let left = 40;
@@ -105,6 +105,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
   }, [moving, onChanged]);
 
   if (state === "settled") return <Notice tone="success" title="This invoice is paid">{usdc(amount)} arrived in the business's private balance. There's nothing left to do.</Notice>;
+  if (state === "cancelled") return <Notice title="The business cancelled this invoice">There's nothing to pay, so don't send money for it. If you still expect an invoice, ask the business for a new link.</Notice>;
   if (closed) return <Notice title="The business closed this invoice">It says your payment arrived, so don't send another one. Notara couldn't confirm the payment itself, so there's no receipt here. Keep your wallet's record of it.</Notice>;
   if (needsMerchant) return <Notice tone="danger" title="This payment needs a person to look at it">{state === "review" ? "Something about it doesn't match the invoice, so Notara won't call it paid." : "Notara couldn't find out in time what became of it."} Don't send another one. Contact the business and keep your wallet's record of the payment.</Notice>;
   if (ended) {

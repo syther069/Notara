@@ -56,7 +56,7 @@ pub struct Attempt {
     pub deadline: u64,
 }
 
-/// What the merchant said about a payment that nothing else could decide.
+/// What the merchant said about a payment that nothing else could decide, or that there won't be one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Said {
@@ -64,6 +64,8 @@ pub enum Said {
     Received,
     /// It never came, or it went back.
     Returned,
+    /// They took the invoice back before anyone paid. Only `Cancel` sets it.
+    Cancelled,
 }
 
 /// Where the attempt stands, as last saved.
@@ -310,6 +312,10 @@ impl Resume {
             attempt.is_none_or(|a| a.payer.eq_ignore_ascii_case(&self.payer)),
             Refusal::NotAllowed,
         )?;
+        need(
+            self.standing.said != Some(Said::Cancelled),
+            Refusal::Cancelled,
+        )?;
         need(self.standing.is_waiting(), Refusal::AlreadyOpen)?;
         need(
             attempt.is_some_and(|a| self.now < a.pay_by()),
@@ -353,6 +359,7 @@ pub struct Resolve {
 impl Resolve {
     pub fn next(self) -> Result<Standing, Refusal> {
         use State::*;
+        need(self.said != Said::Cancelled, Refusal::BadRequest)?;
         let Standing { state, said, .. } = self.standing;
         need(
             said.is_none() && !matches!(state, Settled | Refunded | Failed),
@@ -375,6 +382,31 @@ impl Resolve {
             said: Some(self.said),
             ..self.standing
         })
+    }
+}
+
+/// Cancels an invoice that nobody is paying. The answer takes the one place an invoice has for an open payment. The
+/// server saves it under the same database rule as a payment, so of a cancel and a payment at the same moment only one
+/// gets the place.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cancel {
+    /// The attempt that is open, paid or in review. Null if there is none, and it has to say so. Ended ones don't count.
+    #[serde(deserialize_with = "Option::deserialize")]
+    standing: Option<Standing>,
+}
+
+impl Cancel {
+    pub fn next(self) -> Result<Standing, Refusal> {
+        match self.standing {
+            None => Ok(Standing {
+                state: State::Review,
+                said: Some(Said::Cancelled),
+                ..Standing::start()
+            }),
+            Some(s) if s.said == Some(Said::Cancelled) => Err(Refusal::Cancelled),
+            Some(_) => Err(Refusal::AlreadyOpen),
+        }
     }
 }
 

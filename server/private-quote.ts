@@ -21,6 +21,7 @@ const PROBLEMS: Record<string, string> = {
   bad_signature: "The signature on this invoice no longer checks out. Ask for a new one.",
   not_ready: "This business hasn't finished setting up private payments. Ask them to run the withdrawal test on their private balance page.",
   blocked: "A serious policy rule applies to this business, so there is no price to show",
+  cancelled: "The business cancelled this invoice, so there is nothing to pay",
   ended: "An earlier payment for this invoice has ended. Reload this page to start a new one.",
   too_late: "The time to pay is over. If you didn't pay, you can start again about 20 minutes later on this page.",
   paused: "Paying isn't available right now",

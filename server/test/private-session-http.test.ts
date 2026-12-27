@@ -364,6 +364,22 @@ test("private session over HTTP: off by default, then sign in, read and sign out
   const { listInvoices: publicInvoices } = await import("../invoices.ts");
   assert.deepEqual(await publicInvoices(), []);
 
+  // Cancelling: the business's own unpaid invoice only, and the client sees it.
+  const wrong = await save("alice.near");
+  const cancel = (body: object, headers: Record<string, string>) => ask("/invoices/cancel", body, headers);
+  for (const r of [await cancel({ account: "alice.near", id: await save("bob.near") }, { cookie }), await cancel({ account: "alice.near", id: "cp_" + "A".repeat(43) }, { cookie }), await cancel({ account: "alice.near" }, { cookie })])
+    assert.deepEqual([r.status, r.text], [404, nothing.text]);
+  const clients = await enter(wrong);
+  assert.deepEqual([(await cancel({ address, id: wrong }, { cookie: clients })).status, (await cancel({ account: "alice.near", id: wrong }, { cookie: clients })).status, (await cancel({ account: "alice.near", id: wrong }, { cookie, origin: "https://evil.example" })).status], [404, 401, 403]);
+  assert.equal((await read(wrong)).json.state, "unpaid", "none of those did it");
+  for (let n = 0; n < 2; n++) {
+    const r = await cancel({ account: "alice.near", id: wrong }, { cookie });
+    assert.deepEqual([r.status, r.json.state, r.json.closed, r.json.needsMerchant], [200, "cancelled", undefined, undefined]);
+    assert.doesNotMatch(r.text, /"said"|settledBy/);
+  }
+  assert.equal((await ask("/invoices/read", { address, id: wrong }, { cookie: clients })).json.state, "cancelled");
+  await rows("delete from private_invoices where id not in ($1, $2)", [own, fresh]);
+
   // A storage failure is logged without details and answered in plain words.
   const logged: unknown[][] = [];
   const log = console.error;
