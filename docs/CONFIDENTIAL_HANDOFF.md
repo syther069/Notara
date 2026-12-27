@@ -7,7 +7,7 @@ This is the continuation record for whoever works on this next. Update after eac
 | Item | Current state |
 |---|---|
 | Stage | CP-00 to CP-03 are on main. The owner merged PR #3 and PR #4 on 23 December 2026, main is at `c6c6dfb`, and both CI jobs passed there, including the Sandbox smoke test. Only CP-00 is tagged. CP-04.1 to CP-04.3 are built on `cp-04-bsc-checkout`: who may get a private price, request limits, the rules for a real deposit address, and the client's payment screen. Real addresses have their own switch, which is off everywhere, so nobody can pay yet. CP-05.1 is built on `cp-05-reconciliation`, which starts from that branch: an invoice becomes paid once NEAR Intents and BNB Smart Chain both prove it. |
-| Next action | Automatic screen tests, and a menu link to the private page once it is switched on. The first real payment (CP-04.4) waits for the owner's funded BSC wallet and approval. Follow the [safe order](#cp-051--showing-paid) for it. |
+| Next action | A menu link to the private page once it is switched on. The first real payment (CP-04.4) waits for the owner's funded BSC wallet and approval. Follow the [safe order](#cp-051--showing-paid) for it. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -362,6 +362,17 @@ Built on 26 December 2026.
 - The first push failed in CI on a test that counted log lines: Node 22, which CI uses, logs an extra SQLite notice. Run the tests on Node 22 before a push, not only on a newer version.
 - Evidence. 302 app tests on Windows and on Linux with Node 22, and the bundle check calls the packaged job from an empty folder, with and without a storage key.
 - **It runs on Vercel.** The owner saw a run in the Schedules tab on 26 December 2026. Private storage isn't set up there, so it had nothing to do. A run with real data is not proven yet. Each run shows in the project's Schedules tab and in the logs as "Private payments job: ...". Vercel doesn't retry a failed run. The next hour does the work.
+
+### CP-05.5 · Automatic screen tests
+
+Built on 27 December 2026.
+
+- **What runs.** `npm run web:build`, then `npm run test:screens`. Eight journeys are clicked through in Microsoft Edge with an empty profile: pay and show a receipt to an accountant, a stranger with the link, a returned payment paid again, a wallet that is closed or gives no clear answer, both answers to "Needs a look", a withdrawal, and the site with private payments off.
+- **What is real.** The server, its storage and encryption, the Rust rules, the built website and every signature check.
+- **What is a stand-in**, in `screens/world.ts`. NEAR, NEAR Intents, BNB Smart Chain and both wallets. The key that NEAR Intents signs its quotes with is replaced in the test process only. Any address the stand-ins don't know fails the test, on the server and in the browser, so nothing leaves the computer.
+- **A gap it found.** A business that had its list open got no way to see a new payment without reloading the page. "Check payments" now shows whenever there is an invoice.
+- Evidence. Nineteen things were broken on purpose in throwaway copies, one at a time. The tests notice 18. The other one only loads a price earlier than needed, with no payment address and nothing to see on the page. The width check first missed content that is too wide for a phone, because `<main>` and the side panel hide it. It looks inside them now.
+- **Limit.** Stand-ins can only answer the way we think the real services do. This proves the screens and the rules together, not a real payment, a real wallet or a real phone.
 
 ## Evidence carried forward
 

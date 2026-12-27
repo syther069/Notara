@@ -113,7 +113,10 @@ The tests build the payment rules first, so they also need [Rust](https://rustup
 ```bash
 npm test
 cargo test
+npm run test:screens
 ```
+
+The last one clicks through the private payment screens. It needs the built website and Microsoft Edge. Wallets and payment services are stand-ins, so no money moves.
 
 On Windows, set `AWS_LC_SYS_PREBUILT_NASM=1` before `cargo test`. The real private screens stay off until the server gets its [settings](https://notara-sable.vercel.app/docs/run-locally#private-payments-on-your-machine).
 
