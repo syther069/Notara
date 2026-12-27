@@ -409,6 +409,8 @@ Done on 27 December 2026 on the owner's computer, with real payments and withdra
 
 ### Days to 2 January
 
+A bolder order with new features waits for the owner's choice in [the upgrade plan](CONFIDENTIAL_UPGRADES.md). Until then, this one counts.
+
 Written on 27 December 2026. The owner wants the building finished before 2 January. The track page was read again that day. Its four links, its dates and what it judges are unchanged.
 
 **Tried that day with real wallets, no money moved.** With live prices on and real payments off, the client opened an invoice in Brave and saw a real mainnet price, about 1.1% above the invoice. "Get the payment address" refused, as it should. All seven groups of practice quotes passed again. The wallet chooser and "Check payments" fixes from CP-05.8 work there. The tip for a silent wallet was not tried again by hand. The client's wallet holds no USDT and no BNB yet.
