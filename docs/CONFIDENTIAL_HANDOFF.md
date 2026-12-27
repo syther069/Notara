@@ -397,6 +397,15 @@ Built on 27 December 2026.
 - **A trap.** Browsers print the page's address on the paper. The secret part of a private link is taken out of the address while the window is open, and put back after. This was tested in Edge only. Safari and Firefox may report the end of printing at another moment, so look at a real file from each. If a browser never says that printing ended, the next touch or key puts it back.
 - **Limit.** The browser inside a wallet app may not be able to print. The page tells the client to take a screenshot then. Someone can change a file, and each file says so.
 
+### CP-05.8 · A try in a real browser with real wallets
+
+Done on 27 December 2026 on the owner's computer, with real payments and withdrawals off.
+
+- **Worked.** In Brave, a real NEAR wallet connected on mainnet and signed in, a private invoice was made, and a real BNB Smart Chain wallet opened it as the client. Paying said that it isn't available. No money moved.
+- **Fixed after it.** The wallet chooser started on testnet on the private page. It starts on mainnet there now. The tip about a testnet wallet also showed on mainnet. "Check payments" said nothing when nothing had changed. Now it gives the time and what it found, without claiming that no payment exists, because a look at NEAR Intents can fail.
+- **Found by the new tests.** A wallet that never answered while connecting left no message at all. The page's own text contains the word "reject", which was read as the person closing the wallet.
+- **Not proven.** A real payment, a paid receipt and the wallet buttons on a real phone.
+
 ## Evidence carried forward
 
 The seven prior checks used the official production quote endpoint with dry mode, example recipients and a replacement partner key. Recheck using the current SDK and a controlled address. Store no real signed payloads in fixtures. None of these results demonstrate a funded transfer.
