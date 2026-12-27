@@ -91,6 +91,8 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
   const [shared, setShared] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** What "Check payments" found, for as long as that list is the one on the screen. */
+  const [checked, setChecked] = useState<{ list: PrivateInvoice[]; says: string } | null>(null);
 
   const run = useCallback(async (fn: () => Promise<unknown>) => {
     setError(null);
@@ -105,6 +107,7 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
     const r = await api.privateInvoices(account);
     setTested(r.tested);
     setList(r.invoices);
+    return r.invoices;
   }, [account]);
   useEffect(() => void run(load), [run, load, tests]);
   const close = useCallback(() => {
@@ -114,7 +117,13 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
   /** Reading the list makes the server look at payments in progress. */
   const check = async () => {
     setBusy(true);
-    await run(load);
+    setChecked(null);
+    await run(async () => {
+      const now = await load();
+      const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      // Not "no payment": the server shows what it saved last when NEAR Intents doesn't answer.
+      setChecked({ list: now, says: JSON.stringify(now) === JSON.stringify(list) ? `Checked at ${at}: nothing new to show yet. A payment can take a few minutes to appear.` : `Checked at ${at}: the list is updated.` });
+    });
     setBusy(false);
   };
 
@@ -179,6 +188,7 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
           <h2 className="text-[17px] font-bold tracking-[-0.02em]">Your private invoices</h2>
           {!!list?.length && <Button size="sm" variant="secondary" busy={busy} onClick={check}>Check payments</Button>}
         </div>
+        <p role="status" className="text-[13px] leading-relaxed text-muted">{checked?.list === list && checked?.says}</p>
         {!list ? (
           error ? <Button size="sm" variant="secondary" className="mt-3" onClick={() => run(load)}>Try again</Button> : <Shimmer className="mt-3 h-11 w-full rounded-xl" />
         ) : list.length === 0 ? (
