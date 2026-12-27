@@ -4,6 +4,7 @@
 import { after, afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import type { Locator, Page } from "playwright-core";
+import { SUPPORT, supportLinks } from "../web/src/lib/support.ts";
 import { business, client, fresh, leave, person, privatePayments, providerSays, SITE, stop } from "./world.ts";
 
 beforeEach(fresh);
@@ -34,6 +35,11 @@ const signIn = async (b: Business) => {
   await press(main(b), "Sign in with wallet");
   await main(b).getByText("250 USDC").or(main(b).getByRole("button", { name: "Register this key" })).first().waitFor();
 };
+/** Both contacts work here. Without any, nothing about support may show, not even an empty line. */
+const contacts = async (where: Locator, line: string) => {
+  assert.equal(await where.getByText(line, { exact: false }).count(), SUPPORT.length ? 1 : 0);
+  for (const { href, text } of supportLinks()) assert.equal(await where.getByRole("link", { name: text, exact: true }).getAttribute("href"), href);
+};
 /** A business that has tested its wallet, with one invoice that its client is paying right now. */
 async function paying() {
   const b = await business(), c: Client = await client();
@@ -57,6 +63,7 @@ async function paying() {
   await see(main(b), "Enter an amount.");
   assert.equal(await b.page.evaluate(() => document.activeElement?.id), "pi-amount");
   assert.equal(b.approved.length, signed);
+  await contacts(main(b), "Need help?");
   await main(b).getByLabel("Amount in USDC").first().fill("12.5");
   await main(b).getByLabel(/Client's BNB Smart Chain wallet/).fill(c.address);
   await main(b).getByLabel("What is this for?").fill("CANARY logo design");
@@ -235,19 +242,20 @@ test("a client is never asked for a NEAR wallet, and the page says nothing about
   await stranger.page.getByRole("banner").getByRole("button", { name: /Connect NEAR wallet/ }).waitFor();
 });
 
-test("the terms are linked from the footers and the private pages, say they are a draft, and no empty support line shows", async () => {
+test("the terms and the support contacts are linked from the footers and the private pages, and the terms say they are a draft", async () => {
   const p = await person("desk");
   for (const path of ["/", NO_INVOICE, "/m/studio.example.near"]) {
     await p.page.goto(SITE + path);
     const link = p.page.getByRole("contentinfo").getByRole("link", { name: /^Terms \(draft\)/ });
     await link.waitFor();
     assert.equal(await link.getAttribute("href"), "/terms");
-    assert.equal(await p.page.getByText("Need help?", { exact: false }).count(), 0);
+    await contacts(p.page.getByRole("contentinfo"), "Need help?");
+    if (path === NO_INVOICE) await contacts(main(p), "Need help?");
   }
   await p.page.goto(`${SITE}/terms`);
   await see(main(p), "This is a draft");
   await see(main(p), "hasn't approved it yet");
   assert.match(await p.page.title(), /draft/);
-  assert.equal(await main(p).getByText("You can reach us").count(), 0);
+  await contacts(main(p), "You can reach us");
   await fits(p);
 });

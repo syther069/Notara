@@ -1,7 +1,7 @@
 // The draft terms, in plain words. They say what the product does today and promise nothing new. The owner has to approve
 // them, and nothing records that someone accepted them.
 import { useEffect, type ReactNode } from "react";
-import { supportLink } from "@/lib/support";
+import { Support } from "@/components/app/TermsAndSupport";
 import { Card, Notice } from "@/components/app/ui";
 
 const DATE = "27 December 2026";
@@ -18,7 +18,6 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 export function TermsPage() {
-  const support = supportLink();
   useEffect(() => {
     const before = document.title;
     document.title = "Terms (draft) · Notara";
@@ -69,7 +68,7 @@ export function TermsPage() {
         </Part>
         <Part title="If something goes wrong">
           <p>Don't pay a second time. Keep your wallet's record of the payment, and ask the person you paid. Never give anyone your recovery phrase, whoever they say they are.</p>
-          {support && <p>You can reach us at <Out href={support.href}>{support.text}</Out>.</p>}
+          <p className="empty:hidden"><Support before="You can reach us at" /></p>
         </Part>
         <Part title="Changes to these terms">
           <p>They will change before the owner approves them. The date at the top says which version you are reading. Notara doesn't record who has read or accepted them.</p>

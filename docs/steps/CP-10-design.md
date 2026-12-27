@@ -13,7 +13,7 @@ Branch `claude/private-design-732526`, from `746faba`. Built on 27 December 2026
 | 12 | The private page has its own guide | `guide.ts` |
 | 13 | The hint about the withdrawal test shows only until the test is done | `PrivateInvoices.tsx` |
 | 14 | While a payment is in progress, the list looks again every 15 seconds for ten minutes. "Paid" also refreshes the balance and an open side panel. "Check payments" stays | `PrivateInvoices.tsx` |
-| 15 | `/terms`, marked as a draft, linked from the footers, the client's page and the new-invoice card. One constant for the support contact | `Terms.tsx`, `TermsAndSupport.tsx`, `support.ts` |
+| 15 | `/terms`, marked as a draft, linked from the footers, the client's page and the new-invoice card. The support contacts are next to it: an e-mail address and an X account, given by the owner on 27 December | `Terms.tsx`, `TermsAndSupport.tsx`, `support.ts` |
 
 The simulation shows the same sheet and the same balance panel. New files: the three of row 15 with a test, `server/test/private-switch.test.ts` and `screens/design.test.ts`. No dependency, colour or font was added.
 
@@ -33,7 +33,7 @@ The simulation shows the same sheet and the same balance panel. New files: the t
 ## Evidence
 
 - Pictures of every state at 1440, 1024, 768 and 375 px in both themes, before and after, next to Get Paid, Send, the Dashboard and an ordinary payment link. They are in the shared notes folder under `design-pictures`, not in the repository. Nothing was wider than the screen.
-- `screens/design.test.ts` clicks through the menu, the search and the phone's menu, the site with private payments off, the look by itself, a slow answer, a client without a NEAR button, a locked page that says nothing about the invoice, and the terms.
+- `screens/design.test.ts` clicks through the menu, the search and the phone's menu, the site with private payments off, the look by itself, a slow answer, a client without a NEAR button, a locked page that says nothing about the invoice, the terms and the support contacts. The same test passes with an empty list of contacts.
 - Saving a receipt as a PDF still gives one sheet, checked by the existing journeys.
 - Every new guard was removed once, and a test noticed each: 15 in all. Two had no test at first, and got one. One flag that nothing needed was taken out instead.
 
@@ -43,7 +43,7 @@ MATRIX
 
 - A real wallet, a real phone and a real payment. Everything ran against stand-ins.
 - A screen reader. The order, the names and the visible focus come from the shared parts and were checked in the page's structure, not by listening.
-- The support line on a real page. The link it makes is tested, but no contact is set.
+- Whether the support contacts are read. The links are written as the owner gave them, and nothing was sent to them.
 - The terms against the full text of NEAR Intents.
 
 ## Needs from the integrator
@@ -57,6 +57,7 @@ MATRIX
 
 ## Next
 
-1. **The owner** reads `/terms` and approves or changes it, decides which countries are excluded, and gives the support contact. It goes into `SUPPORT` in `web/src/lib/support.ts`, as an e-mail address or a web address with https.
+1. **The owner** reads `/terms` and approves or changes it, and decides which countries are excluded. Until then the page stays marked as a draft.
+   The support contacts are set. To change them, edit `SUPPORT` in `web/src/lib/support.ts`. With an empty list, nothing about support shows.
 2. Recording that someone accepted the terms is a later step.
 3. After the first real payment, the sentences marked `after-pilot` change, also the one in `Terms.tsx`.
