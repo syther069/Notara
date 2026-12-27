@@ -162,6 +162,7 @@ function Explain({ w, account, onMade, onSignedOut }: { w: FinishedWithdrawal; a
         <Card><OriginView shown={preview.shown} /></Card>
         <Notice tone="warning" title="Before you make the link">
           The invoices you picked are used for this withdrawal for good. That part of them can't explain another one, and you can't pick again. You can end the link at any time, but you can't take back a copy they already saved.
+          {preview.shown.origin.invoices.some((i) => !i.client) && " Where a client is hidden, someone could still look for a payment of that amount on that day on BNB Smart Chain, which is public."}
         </Notice>
         {error && <Notice tone="danger">{error}</Notice>}
         <div className="flex flex-wrap gap-2">

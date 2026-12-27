@@ -90,6 +90,11 @@ test("where a withdrawal came from, over HTTP: off by default, for the two parti
   const made_up = await ask("/preview", { ...choice, invoices: ["cp_" + "A".repeat(43)] }, { cookie }), other = await ask("/preview", { ...choice, invoices: [foreign] }, { cookie });
   assert.deepEqual([other.status, other.text], [made_up.status, made_up.text], "someone else's invoice looks like one that doesn't exist");
 
+  for (const step of ["/preview", "/share", "/links", "/end"]) assert.equal((await ask(`/api/confidential/earnings${step}`, choice, { cookie: client })).status, 401);
+  const earned = await ask("/api/confidential/earnings/preview", { ...choice, from: new Date(Date.now() - 96 * hour).toISOString().slice(0, 10), to: new Date().toISOString().slice(0, 10), atLeast: "12.5" }, { cookie });
+  assert.deepEqual([earned.status, earned.json.shown.proof.enough], [200, true]);
+  assert.doesNotMatch(earned.text, /alice\.near|CANARY|0x|cp_/);
+
   // The client agrees, the business shows it, one person opens it.
   const toSign = await ask("/ask", { address: payer, id: mine }, { cookie: client });
   assert.match(toSign.json.text, new RegExp(`Site: http://127\\.0\\.0\\.1:${port}\\n`), "the page's own address");

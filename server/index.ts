@@ -37,6 +37,7 @@ import { reconcile, resolvePayment } from "./private-settle.ts";
 import { runPrivateJob } from "./private-job.ts";
 import { privateReceipts } from "./private-receipt.ts";
 import { privateOrigins } from "./private-origin.ts";
+import { privateEarnings } from "./private-earnings.ts";
 import { privateWithdrawals } from "./private-withdrawal.ts";
 import { countUse, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady, testedKey } from "./private-store.ts";
 import { previewWithdrawal, WithdrawalError } from "./withdrawal.ts";
@@ -544,7 +545,7 @@ async function confidential(req: IncomingMessage, res: ServerResponse, path: str
     if (path.startsWith("/session")) return await privateSession(req, res, path.slice("/session".length), b);
     if (path.startsWith("/client")) return await privateClient(req, res, path.slice("/client".length), b);
     if (path.startsWith("/invoices/")) return await privateInvoices(req, res, path.slice("/invoices".length), b);
-    for (const [group, answer] of [["/receipts", privateReceipts], ["/withdrawals", privateWithdrawals], ["/origins", privateOrigins]] as const) {
+    for (const [group, answer] of [["/receipts", privateReceipts], ["/withdrawals", privateWithdrawals], ["/origins", privateOrigins], ["/earnings", privateEarnings]] as const) {
       const found = path.startsWith(`${group}/`) && (await answer(path.slice(group.length), b, privateAsk(req, res, b)));
       if (found) return send(res, 200, found);
     }

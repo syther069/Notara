@@ -34,7 +34,7 @@ export function ClientStatement({ invoice: { id, terms: { payer } }, onSignedOut
     <Card className="flex flex-col items-start gap-4">
       <div>
         <h2 className="text-[17px] font-bold tracking-[-0.02em]">May the business show that you paid?</h2>
-        <p className="mt-1 text-[14px] leading-relaxed text-muted">An exchange or a bank may ask the business where its money came from. If you agree, the business can show your wallet, your payment and a statement you sign, each time to one person it names. If you don't, it can still show what the invoice was for, the amount and the day, but not you. You don't have to agree to pay.</p>
+        <p className="mt-1 text-[14px] leading-relaxed text-muted">An exchange or a bank may ask the business where its money came from. If you agree, the business can show your wallet, your payment and a statement you sign, each time to one person it names. If you don't, it can still show what the invoice was for, the amount and the day, but not you. Someone who knows those could still look for your payment on BNB Smart Chain, which is public. You don't have to agree to pay.</p>
       </div>
       {agreed === undefined ? (
         !error && <Shimmer className="h-11 w-full rounded-xl" />

@@ -458,6 +458,50 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
     assert.equal(await reader("/shared", { link: made.link }), undefined);
   });
 
+  await t.test("proof of earnings says yes or no about settled invoices, and nothing else", async () => {
+    const { privateEarnings, expireEarnings } = await import("../private-earnings.ts");
+    const s = studio(), other = studio(), today = new Date(clock).toISOString().slice(0, 10);
+    const day = (back: number) => new Date(clock - back * DAY).toISOString().slice(0, 10);
+    for (const [amount, back] of [["12500000", 3], ["7500000", 2], ["50000000", 40]] as const) await s.invoice(amount, { paidAt: clock - back * DAY });
+    await s.invoice("1000000", { state: "review" });
+    await s.invoice("1000000", { forged: true });
+    await other.invoice("9000000");
+    const as = (merchant?: string) => {
+      const cookies: Record<string, string> = {};
+      const ask = { merchant: () => (merchant ? Promise.resolve(merchant) : Promise.reject(Object.assign(new Error("x"), { code: "signed_out" }))), limit: async () => {}, cookie: (k: string) => cookies[k], setCookie: (k: string, v: string) => void (cookies[k] = v) } as unknown as PrivateAsk;
+      return (step: string, body: object = {}) => privateEarnings(step, body, ask) as Promise<any>;
+    };
+    const me = as(s.merchant), choice = (over: object = {}) => ({ person: "Priya Shah, landlord", name: "Studio Nine", from: day(10), to: today, atLeast: "20", until: new Date(clock + 10 * DAY).toISOString(), ...over });
+    const { shown, look } = await me("/preview", choice());
+    assert.deepEqual(shown, { person: "Priya Shah, landlord", name: "Studio Nine", until: choice().until, madeOn: today, proof: { from: day(10), to: today, atLeast: "20000000", enough: true } });
+    assert.equal((await me("/preview", choice({ atLeast: "20.000001" }))).shown.proof.enough, false, "a closed, a forged and someone else's invoice don't count");
+    assert.equal((await me("/preview", choice({ atLeast: "70", from: day(41) }))).shown.proof.enough, true);
+    for (const [over, code] of [[{ from: today, to: day(1) }, "bad_dates"], [{ to: new Date(clock + DAY).toISOString().slice(0, 10) }, "bad_dates"], [{ from: day(366) }, "bad_dates"], [{ atLeast: "0" }, "bad_amount"], [{ atLeast: undefined }, "bad_amount"], [{ person: "" }, "bad_person"], [{ name: "" }, "bad_name"], [{ until: "" }, "bad_expiry"]] as const) await assert.rejects(me("/preview", choice(over)), refused(code));
+    await assert.rejects(me("/share", choice({ atLeast: "1", look })), refused("changed"), "not without a look at this very proof");
+    const made = await me("/share", { ...choice(), look }), landlord = as();
+    assert.equal(await landlord("/shared", { link: made.link }), undefined);
+    assert.equal(await landlord("/shared", { link: made.link, code: wrong(made.code) }), undefined);
+    assert.deepEqual(await landlord("/shared", made), shown);
+    assert.equal(await as()("/shared", made), undefined);
+    assert.equal(await browser()("/shared", made), undefined, "it isn't a link to a withdrawal");
+    for (const step of ["/preview", "/share", "/links", "/end"]) await assert.rejects(as()(step, choice()), { code: "signed_out" }, step);
+    assert.equal(await me("/nope"), undefined);
+    const stored = JSON.stringify(await raw("select * from private_earnings_links"));
+    assert.doesNotMatch(stored, secrets);
+    for (const known of [made.link, made.code, "20000000"]) assert.ok(!stored.includes(known), known);
+    const { links } = await me("/links");
+    assert.deepEqual(links.map(({ id: _, ...l }: any) => l), [{ person: "Priya Shah, landlord", until: choice().until, openedAt: new Date(clock).toISOString(), wrongCodes: 0, proof: shown.proof }]);
+    assert.deepEqual((await as(other.merchant)("/links")).links, []);
+    await as(other.merchant)("/end", { link: links[0].id });
+    assert.deepEqual(await landlord("/shared", { link: made.link }), shown);
+    await raw(`delete from private_invoices where id in (select invoice_id from private_attempts)`);
+    assert.deepEqual(await landlord("/shared", { link: made.link }), shown, "the answer stays when the invoices are gone");
+    await me("/end", { link: links[0].id });
+    assert.equal(await landlord("/shared", { link: made.link }), undefined);
+    await expireEarnings(clock);
+    assert.deepEqual(await raw("select id from private_earnings_links"), []);
+  });
+
   await t.test("the database shows no names, wallets, amounts or transactions, and refuses edited rows", async () => {
     const s = studio(), [a, w] = [await s.invoice(), await s.withdrawal()];
     await a.agree();
