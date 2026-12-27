@@ -101,7 +101,7 @@ const withdrawalOf = ({ merchant, state, amount, made }: Payout) => ({ merchant,
 
 interface Signed { site: string; nonce: string; asked: string; signature: string }
 const statementPlace = (invoice: string, answeredAt: string) => ["statement", invoice, answeredAt];
-const askedPlace = (invoice: string, payer: string) => ["statement to sign", invoice, payer.toLowerCase()];
+const askedPlace = (invoice: string) => ["statement to sign", invoice];
 
 /** The exact text about this invoice, or undefined if the rule refuses it. */
 function statementText(id: string, t: PrivateTerms, s: Pick<Signed, "site" | "nonce" | "asked">): string | undefined {
@@ -142,13 +142,13 @@ async function clientSide(step: string, b: any, ask: PrivateAsk, now: number): P
   if (step === "/ask") {
     const s = { site: ask.origin, nonce: randomBytes(16).toString("hex"), asked: iso(now) };
     // The browser holds it, encrypted, so asking stores nothing.
-    return { text: statementText(invoice, t, s), asked: seal(askedPlace(invoice, address), s) };
+    return { text: statementText(invoice, t, s), asked: seal(askedPlace(invoice), s) };
   }
   if (step !== "/sign") return undefined;
   await ask.limit("signIn");
   let s: Signed;
   try {
-    s = { ...open(askedPlace(invoice, address), String(b.asked)), signature: String(b.signature) };
+    s = { ...open(askedPlace(invoice), String(b.asked)), signature: String(b.signature) };
   } catch {
     throw statementProblem("too_late");
   }

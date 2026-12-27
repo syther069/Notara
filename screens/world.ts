@@ -49,7 +49,7 @@ registerHooks({
 const providerKey = KeyPair.fromRandom("ed25519");
 (globalThis as any).standInKey = providerKey.getPublicKey().toString();
 
-const { fakeProvider } = await import("../server/test/fake-provider.ts");
+const { fakeProvider, TX } = await import("../server/test/fake-provider.ts");
 const { BSC_USDT, NEAR_USDC } = await import("../server/oneclick.ts");
 const { signedText } = await import("../server/nep413.ts");
 /** NEAR Intents. `status` is what it says about withdrawals. */
@@ -82,6 +82,13 @@ provider.onQuote = (reply) => {
 export const latest = () => [...payments.entries()].at(-1)!;
 /** From now on NEAR Intents reports this about the newest payment. */
 export const providerSays = (word: string) => void (latest()[1].word = word);
+
+/** NEAR Intents' payout for a withdrawal is now on BNB Smart Chain: this much USDT, to this address. */
+export function payOut(to: string, units: bigint) {
+  const block = `0x${randomBytes(32).toString("hex")}`;
+  chain.set(TX, { transactionHash: TX, status: "0x1", blockHash: block, logs: [{ address: BSC_USDT.contractAddress, topics: ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", topic(BSC_USDT.contractAddress), topic(to)], data: `0x${units.toString(16).padStart(64, "0")}` }] });
+  chain.set(block, { hash: block, timestamp: `0x${Math.floor(Date.now() / 1000).toString(16)}` });
+}
 
 /** NEAR itself, for the server and for the balance in a page's header. */
 function near(p: any) {

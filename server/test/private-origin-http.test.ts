@@ -6,6 +6,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
+import { inspect } from "node:util";
 import { KeyPair } from "near-api-js";
 import { sign } from "near-sign-verify";
 import { checksumAddress } from "../private-client.ts";
@@ -134,5 +135,5 @@ test("where a withdrawal came from, over HTTP: off by default, for the two parti
   await rows("update private_payouts set sealed = 'CANARY-broken'");
   const broken = await ask("/withdrawals", { account }, { cookie });
   assert.equal(broken.status, 500);
-  assert.doesNotMatch(broken.text + JSON.stringify(logged.mock.calls.map((c) => c.arguments)), /CANARY|private_payouts|alice|0x[\da-f]{8}|[\w-]{43}/);
+  assert.doesNotMatch(broken.text + inspect(logged.mock.calls.map((c) => c.arguments), { depth: 5 }), /CANARY|private_payouts|alice|0x[\da-f]{8}|[\w-]{43}/);
 });

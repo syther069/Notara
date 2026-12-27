@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import type { TestContext } from "node:test";
+import { inspect } from "node:util";
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { KeyPair } from "near-api-js";
@@ -42,7 +43,7 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
 
   /** What BNB Smart Chain says, by transaction and block. */
   const chain = new Map<string, unknown>();
-  let asked = 0;
+  let asked = 0, limited = 0;
   const bsc = (async (_url: any, init: any) => (asked++, Response.json({ result: chain.get(JSON.parse(init.body).params[0]) ?? null }))) as unknown as typeof fetch;
   function onChain(tx: string, over: { to?: string; units?: bigint; at?: number } = {}) {
     const block = `0x${randomBytes(32).toString("hex")}`;
@@ -55,7 +56,7 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
     const out = () => Promise.reject(Object.assign(new Error("signed out"), { code: "signed_out" }));
     const ask = {
       merchant: () => (who.merchant ? Promise.resolve(who.merchant) : out()), client: () => (who.client ? Promise.resolve(who.client) : out()),
-      balance: () => assert.fail("nothing here needs the balance"), limit: async () => {},
+      balance: () => assert.fail("nothing here needs the balance"), limit: async () => void limited++,
       cookie: (name: string) => cookies[name], setCookie: (name: string, value: string) => void (cookies[name] = value), origin: "https://notara.example", partnerKey: undefined,
     } as unknown as PrivateAsk;
     return (step: string, body: object = {}) => privateOrigins(step, body, ask, { fetch: bsc, now: () => clock }) as Promise<any>;
@@ -258,7 +259,9 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
     assert.equal(await said(), null);
     clock += 1000;
     assert.deepEqual(await a.by("/sign", signed), { agreed: true });
+    const tries = limited;
     await assert.rejects(a.by("/sign", signed), refused("already_used"), "each text once");
+    assert.equal(limited, tries + 1, "answers count towards the sign-in limit");
 
     const before = await s.share(w.id, [a.id]), reader = browser();
     assert.ok((await reader("/shared", before)).origin.invoices[0].client);
@@ -321,6 +324,7 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
     await assert.rejects(s.preview(w.id, [b.id]), { message: "Private data can't be read" }, "a row copied to another invoice");
     await raw(`delete from private_statements where invoice_id = '${b.id}'`);
     await moved(store.seal(["statement", b.id, row.answered_at], words));
+    assert.equal((await s.ask("/invoices", { id: w.id })).invoices.find((i: any) => i.id === b.id).client, false);
     assert.equal((await s.preview(w.id, [b.id])).shown.origin.invoices[0].client, null, "even with our key, the signature is about the other invoice");
   });
 
@@ -339,6 +343,9 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
     const before = asked;
     assert.equal(await seen(w.id), "confirmed");
     chain.delete(w.tx);
+    const looks = asked;
+    await s.preview(w.id, []);
+    assert.equal(asked, looks, "a payout that was found isn't looked up again");
     assert.equal(await seen(w.id), "confirmed", "and stays so");
     onChain(bad.tx, { to: "0x2222222222222222222222222222222222222222" });
     assert.equal(await seen(bad.id), "wrong");
@@ -347,6 +354,11 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
     assert.equal(await seen(down.id), "notYet");
     assert.ok(asked > before);
     onChain(down.tx);
+    hook.before = (sql) => {
+      if (sql.startsWith("update private_payouts set seen")) throw new Error("CANARY-row");
+    };
+    assert.equal(await seen(down.id), "notYet", "a failed look hides nothing");
+    hook.before = undefined;
     await expireOrigins({ fetch: bsc }, clock);
     assert.equal((await raw(`select seen from private_payouts where id = '${down.id}'`))[0].seen, "confirmed", "the job looks too");
     // The chain can answer between the look and the link.
@@ -369,9 +381,14 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
     await store.saveTested(s.merchant, key.getPublicKey().toString(), clock);
     const opts = { fetch: provider.fetch, managerKey: provider.managerKey, now: () => clock };
     const run = (step: string, body: object = {}) => privateWithdrawals(step, body, { merchant: async () => s.merchant, balance: async () => ({ available: "7000000" }), limit: async () => {}, partnerKey: "SYNTHETIC" } as any, opts) as Promise<any>;
-    const w = await run("/terms", { amount: "5", destination: TO }), { request } = await run("/text", { id: w.id });
-    const signature = Buffer.from(key.sign(signedText({ ...request, nonce: Buffer.from(request.nonce, "base64") })).signature).toString("base64");
-    await run("/send", { id: w.id, publicKey: key.getPublicKey().toString(), signature });
+    const send = async () => {
+      provider.status = "PENDING_DEPOSIT";
+      const w = await run("/terms", { amount: "5", destination: TO }), { request } = await run("/text", { id: w.id });
+      const signature = Buffer.from(key.sign(signedText({ ...request, nonce: Buffer.from(request.nonce, "base64") })).signature).toString("base64");
+      await run("/send", { id: w.id, publicKey: key.getPublicKey().toString(), signature });
+      return w;
+    };
+    const w = await send();
     assert.deepEqual((await s.ask("/withdrawals")).withdrawals, [], "not while it's on its way");
     provider.status = "SUCCESS";
     hook.before = (sql) => {
@@ -383,11 +400,20 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
     await expireWithdrawals(opts, clock);
     const [got] = (await s.ask("/withdrawals")).withdrawals;
     assert.deepEqual([got.id, got.amount, got.received, got.tx, got.destination, got.made], [w.id, "5000000", "4950000000000000000", TX, TO, w.createdAt]);
+    await run("/current");
+    assert.deepEqual((await s.ask("/withdrawals")).withdrawals, [got], "looking again changes nothing");
+    clock += 1000;
+    const next = await send();
+    provider.status = "SUCCESS";
+    await run("/current");
+    assert.deepEqual((await s.ask("/withdrawals")).withdrawals.map((x: any) => x.id), [next.id, w.id], "the next one is there as soon as it ended");
+    const both = (await s.ask("/withdrawals")).withdrawals;
     clock += 25 * HOUR;
     await expireWithdrawals(opts, clock);
     assert.equal((await run("/current")).withdrawal.paid, undefined, "the provider's details are gone");
-    assert.deepEqual((await s.ask("/withdrawals")).withdrawals, [got], "our own record isn't");
-    assert.doesNotMatch(JSON.stringify(logged.mock.calls.map((c) => c.arguments)), secrets);
+    assert.deepEqual((await s.ask("/withdrawals")).withdrawals, both, "our own record isn't");
+    // Not as JSON, which leaves out what an error says.
+    assert.doesNotMatch(inspect(logged.mock.calls.map((c) => c.arguments), { depth: 5 }), secrets);
   });
 
   await t.test("a record goes after 30 days or with its last link, and its invoices stay used", async () => {
@@ -395,12 +421,14 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
     const until = new Date(clock + 80 * DAY).toISOString();
     const made = await s.share(shown.id, [a.id], { until }), reader = browser();
     assert.ok(await reader("/shared", made));
+    await s.share(shown.id, [], { until: new Date(clock + 40 * DAY).toISOString() }); // a shorter one shortens nothing
     const ids = async () => (await raw("select id from private_payouts")).map((r) => r.id).filter((id) => id === quiet.id || id === shown.id);
     clock += 30 * DAY - 1;
     await expireOrigins({ fetch: bsc }, clock);
     assert.equal((await ids()).length, 2);
     clock += 1;
     assert.equal(await s.ask("/invoices", { id: quiet.id }), undefined);
+    assert.deepEqual((await s.ask("/withdrawals")).withdrawals.map((x: any) => x.id), [shown.id], "gone on time, also before the cleanup");
     await expireOrigins({ fetch: bsc }, clock);
     assert.deepEqual(await ids(), [shown.id]);
     clock += 50 * DAY - 1;
