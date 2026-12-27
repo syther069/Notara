@@ -30,6 +30,9 @@ function StateChip({ invoice: i }: { invoice: PrivateInvoice }) {
   return <Chip tone={tone} hint={hint}>{text}</Chip>;
 }
 
+/** A payment was started and isn't finished: what the chip above calls "In progress". */
+const inProgress = (i: PrivateInvoice) => i.state !== "unpaid" && i.state !== "settled" && !i.closed && !i.needsMerchant;
+
 /** Everything the merchant signed. The same for both sides. `short` is for a sheet that already shows the first three large. */
 export function PrivateInvoiceDetails({ invoice: i, short }: { invoice: PrivateInvoice; short?: boolean }) {
   const { terms: t } = i;
@@ -130,6 +133,32 @@ export function PrivateInvoices({ account, tests, balance, withdrawal, note, onP
     return r.invoices;
   }, [account, onPaid]);
   useEffect(() => void run(load), [run, load, tests]);
+  // While a payment is in progress, look again by itself for ten minutes, like the client's page. Not while nobody sees it.
+  const moving = !!list?.some(inProgress);
+  useEffect(() => {
+    if (!moving) return;
+    let left = 40, live = true, looking = false;
+    const look = async () => {
+      looking = true;
+      const before = shown.current;
+      // An outage isn't worth an error nobody asked for. The next look, or "Check payments", says more.
+      const now = await load().catch((e) => {
+        if (live && e instanceof ApiError && e.code === "signed_out") onSignedOut();
+        return before;
+      });
+      looking = false;
+      if (live && now && now !== before) setChecked({ list: now, says: `The list was updated at ${clock()}.` });
+    };
+    const timer = setInterval(() => {
+      if (document.hidden || looking) return;
+      if (left-- > 0) void look();
+      else clearInterval(timer);
+    }, 15_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [moving, load, onSignedOut]);
   const close = useCallback(() => {
     setOpen(null);
     setSharing(false);
