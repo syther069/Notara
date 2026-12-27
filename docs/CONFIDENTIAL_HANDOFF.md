@@ -359,7 +359,7 @@ Built on 26 December 2026.
 - **Plans.** Vercel's limits page allows this on every plan. Hobby has 5,000 scheduled runs per team and billing period, and an hourly job uses about 744.
 - **Without `NOTARA_DATA_KEY` it does nothing**, not even open the database. That is the public site today.
 - **Provider details are now due after 22 hours** instead of 24. With the longest gap between two runs, 75 minutes, they are gone within the 24 hours the provider allows.
-- `GET /api/jobs/expire` with `CRON_SECRET` still does the same job, for a computer without Vercel.
+- `GET /api/jobs/expire` with `CRON_SECRET` still does the same job. Since [CP-10](#cp-10--what-the-audit-found) a server that isn't on Vercel also runs it by itself.
 - **Limit.** Ten payments per run, the longest unchecked first. That is enough for about 200 open payments a day. Raise it when more are open.
 - The first push failed in CI on a test that counted log lines: Node 22, which CI uses, logs an extra SQLite notice. Run the tests on Node 22 before a push, not only on a newer version.
 - Evidence. 302 app tests on Windows and on Linux with Node 22, and the bundle check calls the packaged job from an empty folder, with and without a storage key.
@@ -415,6 +415,7 @@ Built on 27 December 2026 with stand-ins only. The [audit](steps/CP-10-private-a
 
 - **Holding the verdict.** `NOTARA_HOLD_VERDICT=1`, for the first real payment. See the [safe order](#cp-051--showing-paid).
 - **Cancelling.** A business can cancel its own invoice while no payment is open, paid or in review. The client then sees that and gets no price or address. It can't be undone, and it is deleted on the same day as before. A cancel takes the one place an invoice has for an open payment, so the same database rule that allows one payment lets only one of a cancel and a payment win.
+- **The hourly job.** Each part runs even if another fails, and a failed part makes the run fail with its name in the log. A server that isn't on Vercel runs it by itself, at the start and every hour.
 
 ### Days to 2 January
 

@@ -66,18 +66,25 @@ async function mayAsk(attempt: string, now: number): Promise<boolean> {
 }
 
 /**
- * Checks payments in progress: one invoice's, one merchant's, or all of them. Never throws, so a page can always show
- * what was saved last. Works while new payments are paused, because money may already be on its way.
+ * Checks payments in progress: one invoice's, one merchant's, or all of them. Works while new payments are paused,
+ * because money may already be on its way. No answer from NEAR Intents is nothing special, but anything else that goes
+ * wrong is thrown, after every payment had its turn.
  * shortcut: ten per call, the longest unchecked first. Go through all of them once more than ten are open at a time.
  */
-export async function reconcile(which: { invoice?: string; merchant?: string }, opts: CallOptions): Promise<void> {
+export async function checkPayments(which: { invoice?: string; merchant?: string }, opts: CallOptions): Promise<void> {
   if (!confidentialAccess("reconcile")) return;
+  const now = Date.now();
+  const due = (await pendingAttempts(now, which)).sort((a, b) => a.standing.lastAt - b.standing.lastAt).slice(0, 10);
+  const looks = await Promise.allSettled(due.map(async (a) => {
+    if (await mayAsk(a.id, now)) await checkMoney(a, { ...opts, timeoutMs: LOOK_MS });
+  }));
+  for (const l of looks) if (l.status === "rejected" && !(l.reason instanceof OneClickError)) throw l.reason;
+}
+
+/** The same for a page, which can always show what was saved last. So this never throws. */
+export async function reconcile(which: { invoice?: string; merchant?: string }, opts: CallOptions): Promise<void> {
   try {
-    const now = Date.now();
-    const due = (await pendingAttempts(now, which)).sort((a, b) => a.standing.lastAt - b.standing.lastAt).slice(0, 10);
-    await Promise.allSettled(due.map(async (a) => {
-      if (await mayAsk(a.id, now)) await checkMoney(a, { ...opts, timeoutMs: LOOK_MS });
-    }));
+    await checkPayments(which, opts);
   } catch (e: any) {
     // Database errors can quote rows, so only the kind of error is logged.
     console.error("Checking private payments failed:", e?.code ?? e?.name);
