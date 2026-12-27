@@ -7,6 +7,7 @@
 // shortcut: one key and no rotation, add a key id to `seal` before the key ever has to change.
 
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { decide } from "./core.ts";
 import { rows } from "./db.ts";
 
 /** The provider's terms let us keep its data for 24 hours. Cleanup runs once an hour, up to 15 minutes late, so it is due before that. */
@@ -46,11 +47,14 @@ export interface Standing {
   said?: "received" | "returned" | "cancelled";
 }
 export type Viewer = { merchant: string } | { payer: string };
-export interface PrivateInvoice {
+export interface PrivateInvoice extends Stands {
   id: string;
   role: "merchant" | "payer";
   createdAt: string;
   terms: unknown;
+}
+/** What the Rust core makes of an invoice's attempts. */
+interface Stands {
   /** "unpaid" when no attempt is open or paid. "cancelled" when the merchant took it back before that. */
   state: State | "unpaid" | "cancelled";
   /** Attempts that ended without paying it, and how the newest one ended. */
@@ -150,20 +154,18 @@ async function find(viewer: Viewer, now: number, id?: string): Promise<PrivateIn
      where i.${role} = $1 and a.state in ${ENDED}${id === undefined ? "" : " and i.id = $2"} order by a.quote_until`,
     id === undefined ? [ref(role, who)] : [ref(role, who), id],
   );
-  const earlier = new Map<string, PrivateInvoice["earlier"]>();
-  for (const r of ended) {
-    const { depositSeen, said } = open(["standing", r.id, r.version, r.state], r.standing) as Standing;
-    earlier.set(r.invoice_id, { count: (earlier.get(r.invoice_id)?.count ?? 0) + 1, last: r.state === "refunded" ? "refunded" : said ? "cleared" : depositSeen ? "failed" : "unpaid" });
-  }
+  const standing = (id: string, r: any): Standing => open(["standing", id, r.version, r.state], r.standing);
   return found.map((r) => {
-    const said = r.state === "review" ? (open(["standing", r.attempt, r.version, r.state], r.standing) as Standing).said : undefined;
-    const cancelled = said === "cancelled", closed = !!said && !cancelled;
-    return {
-      id: r.id, role, createdAt: r.created_at, terms: open(["invoice", r.id, r.merchant, r.payer], r.sealed), state: cancelled ? "cancelled" : (r.state ?? "unpaid"),
-      ...(earlier.has(r.id) && { earlier: earlier.get(r.id) }),
-      ...(closed && { closed }),
-      ...(!said && r.state && r.state !== "settled" && (r.state === "review" || !r.tracked) && { needsMerchant: true as const }),
-    };
+    const answer = decide({
+      op: "invoiceState",
+      open: r.state ? { state: r.state, said: (r.state === "review" && standing(r.attempt, r).said) || null, tracked: !!r.tracked } : null,
+      ended: ended.filter((e) => e.invoice_id === r.id).map((e) => {
+        const { said = null, depositSeen } = standing(e.id, e);
+        return { state: e.state, said, depositSeen };
+      }),
+    });
+    if (!answer.ok) throw new Error("An invoice's payments don't add up");
+    return { id: r.id, role, createdAt: r.created_at, terms: open(["invoice", r.id, r.merchant, r.payer], r.sealed), ...(answer.result as Stands) };
   });
 }
 /** The invoice, if this signed-in viewer is its merchant or its client. */
@@ -326,18 +328,18 @@ export async function countUse(action: string, caller: string, now: number): Pro
   return Number(r.used);
 }
 
-/** How long a paid invoice stays, counted from the payment. */
-const KEEP_PAID_MS = 365 * 24 * 3_600_000;
 /**
  * Removes provider data that is due, old sign-ins, tests and counts, then invoices that are due, except while a payment
- * on them is unresolved or was made within the last year. One in review with a date was ended or cancelled by the merchant.
+ * on them is unresolved or was made in the time that paid invoices are kept. One in review with a date was ended or cancelled by the merchant.
  */
 export async function expire(now = Date.now()): Promise<void> {
   for (const table of ["private_sessions", "private_tested", "private_counts"]) await sql(`delete from ${table} where until <= $1`, [iso(now)]);
   await sql("update private_attempts set quote = null where quote is not null and quote_until <= $1", [iso(now)]);
+  const paid = decide({ op: "keepPaid", now });
+  if (!paid.ok) throw new Error("No date to keep paid invoices from");
   await sql(
     `delete from private_invoices where delete_at <= $1 and not exists
      (select 1 from private_attempts a where a.invoice_id = private_invoices.id and (a.state in ('incomplete', 'processing', 'unclear') or (a.state = 'review' and a.paid_at is null and a.cancelled_at is null) or a.paid_at > $2))`,
-    [iso(now), iso(now - KEEP_PAID_MS)],
+    [iso(now), paid.result],
   );
 }

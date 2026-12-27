@@ -16,6 +16,8 @@ test("the text a business signs, and what is refused, is the same as when the fi
     if (error) assert.throws(make, { message: error }, name);
     else assert.equal(make(), message, name);
   }
+  // Half an emoji was let through to the wallet once, but no signature over it ever passed. Now it is refused before that.
+  assert.throws(() => privateTerms({ payer: "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed", amount: "10", description: "a\ud83cb" }, "merchant.example.near"), { message: "These invoice details can't be used" });
 });
 
 test("invoices saved by the first version still open, check out and get paid, on SQLite", async (t) => {

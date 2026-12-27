@@ -3,8 +3,8 @@
 //! The server does everything else: network calls, the provider's signature check, sessions, storage and wallets.
 //! Nothing here reads a clock, so the caller passes the time. Amounts are decimal strings and `u128`, never floats.
 //! An answer carries a fixed code, never a value from the request, so it is safe to log. The exceptions carry
-//! data on purpose: a receipt view, the units of an amount the merchant typed, the route to pay an invoice by, the
-//! deposit instructions of a real quote, and a withdrawal's route, terms and text to sign.
+//! data on purpose: a receipt view, an invoice's terms, text and view, the units of an amount the merchant typed, the
+//! route to pay an invoice by, the deposit instructions of a real quote, and a withdrawal's route, terms and text to sign.
 
 mod evidence;
 mod invoice;
@@ -43,6 +43,11 @@ pub enum Refusal {
     BadAmount,
     BadPayer,
     BadExpiry,
+    BadDescription,
+    HiddenText,
+    BadDueDate,
+    DuePast,
+    DueTooFar,
     OverLimit,
     LowBalance,
     NotAllowed,
@@ -80,6 +85,11 @@ impl Refusal {
             Self::BadAmount => "bad_amount",
             Self::BadPayer => "bad_payer",
             Self::BadExpiry => "bad_expiry",
+            Self::BadDescription => "bad_description",
+            Self::HiddenText => "hidden_text",
+            Self::BadDueDate => "bad_due_date",
+            Self::DuePast => "due_past",
+            Self::DueTooFar => "due_too_far",
             Self::OverLimit => "over_limit",
             Self::LowBalance => "low_balance",
             Self::NotAllowed => "not_allowed",
@@ -111,7 +121,11 @@ pub(crate) fn need(ok: bool, why: Refusal) -> Result<(), Refusal> {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase")]
 enum Request {
-    Invoice(invoice::Terms),
+    Invoice(invoice::Entry),
+    InvoiceText(invoice::Signed),
+    InvoiceView(invoice::View),
+    InvoiceState(settlement::Attempts),
+    KeepPaid(invoice::KeepPaid),
     Limit(limit::Used),
     Payable(payable::Ask),
     Route(quote::RouteCheck),
@@ -140,7 +154,11 @@ fn answer(request: &str) -> Result<Value, Refusal> {
         Refusal::UnsupportedVersion,
     )?;
     match serde_json::from_value(body).map_err(|_| Refusal::BadRequest)? {
-        Request::Invoice(r) => r.check().map(|units| json!(units.to_string())),
+        Request::Invoice(r) => r.terms().map(|t| json!(t)),
+        Request::InvoiceText(r) => r.text(),
+        Request::InvoiceView(r) => Ok(r.shown()),
+        Request::InvoiceState(r) => r.stands().map(|s| json!(s)),
+        Request::KeepPaid(r) => r.since().map(|t| json!(t)),
         Request::Limit(r) => r.check().map(|()| Value::Null),
         Request::Payable(r) => r.route(),
         Request::Route(r) => r.check().map(|()| Value::Null),

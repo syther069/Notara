@@ -111,10 +111,47 @@ pub fn utc_ms(s: &str, round_up: bool) -> Option<u64> {
     Some((((days - EPOCH_DAYS) * 24 + h) * 60 + min) * 60_000 + sec * 1000 + ms)
 }
 
+/// The reverse of `utc_ms`: "2026-12-24T12:00:00.000Z". Nothing after the year 9999, which would need more digits.
+pub fn utc_text(ms: u64) -> Option<String> {
+    let (days, ms) = (ms / 86_400_000, ms % 86_400_000);
+    // Counted from 1 March of the year 0, so that a leap day is the last day of its year.
+    let days = days + 719_468;
+    let (era, day) = (days / 146_097, days % 146_097); // 400 years
+    let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    let month = (5 * day + 2) / 153;
+    let d = day - (153 * month + 2) / 5 + 1;
+    let (m, y) = if month < 10 {
+        (month + 3, 400 * era + year)
+    } else {
+        (month - 9, 400 * era + year + 1)
+    };
+    let (s, ms) = (ms / 1000, ms % 1000);
+    (y <= 9999).then(|| {
+        let (h, min, sec) = (s / 3600, s / 60 % 60, s % 60);
+        format!("{y:04}-{m:02}-{d:02}T{h:02}:{min:02}:{sec:02}.{ms:03}Z")
+    })
+}
+
+/// The address with its EIP-55 capitals. Only for one that `is_evm_address` accepted.
+pub fn checksummed(address: &str) -> String {
+    use sha3::{Digest, Keccak256};
+    let plain = address.to_ascii_lowercase();
+    let hash = Keccak256::digest(&plain.as_bytes()[2..]);
+    let capital = |i: usize| (hash[i / 2] >> (4 * (1 - i % 2))) & 0xf >= 8;
+    let hex = plain[2..].char_indices().map(|(i, c)| {
+        if capital(i) {
+            c.to_ascii_uppercase()
+        } else {
+            c
+        }
+    });
+    format!("0x{}", hex.collect::<String>())
+}
+
 /// A usable EVM address. Mixed case must carry a valid EIP-55 checksum, which catches typos.
 /// The zero address and the USDT contract itself would lose the money, so they are refused.
 pub fn is_evm_address(s: &str) -> bool {
-    use sha3::{Digest, Keccak256};
     let Some(hex) = s.strip_prefix("0x") else {
         return false;
     };
@@ -125,14 +162,7 @@ pub fn is_evm_address(s: &str) -> bool {
     if plain.bytes().all(|b| b == b'0') || format!("0x{plain}") == BSC_USDT_CONTRACT {
         return false;
     }
-    if hex == plain {
-        return true;
-    }
-    let hash = Keccak256::digest(plain.as_bytes());
-    hex.bytes().enumerate().all(|(i, c)| {
-        let nibble = (hash[i / 2] >> (4 * (1 - i % 2))) & 0xf;
-        c.is_ascii_digit() || c.is_ascii_uppercase() == (nibble >= 8)
-    })
+    hex == plain || s == checksummed(s)
 }
 
 #[cfg(test)]
@@ -205,6 +235,21 @@ mod tests {
         ] {
             assert_eq!(utc_ms(s, false), Some(ms), "{s}");
         }
+        // Every day for 200 years, and the ends of what can be written.
+        for day in 0..73_000 {
+            let ms = day * 86_400_000 + day % 86_400_000;
+            let text = utc_text(ms).unwrap();
+            assert_eq!((text.len(), utc_ms(&text, false)), (24, Some(ms)), "{text}");
+        }
+        assert_eq!(
+            utc_text(951_868_799_999).as_deref(),
+            Some("2000-02-29T23:59:59.999Z")
+        );
+        assert_eq!(
+            utc_text(253_402_300_799_999).as_deref(),
+            Some("9999-12-31T23:59:59.999Z")
+        );
+        assert_eq!(utc_text(253_402_300_800_000), None);
         assert_eq!(utc_ms("1970-01-01T00:00:00.0000001Z", false), Some(0));
         assert_eq!(utc_ms("1970-01-01T00:00:00.0000001Z", true), Some(1));
         for s in [

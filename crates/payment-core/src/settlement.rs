@@ -6,6 +6,7 @@
 use crate::units::{base_units, is_evm_address, Asset};
 use crate::{need, Refusal};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -381,6 +382,102 @@ impl Resolve {
             state,
             said: Some(self.said),
             ..self.standing
+        })
+    }
+}
+
+/// An invoice's attempts, as last saved.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attempts {
+    /// The one that has the place of an open payment. Null if there is none, and it has to say so.
+    #[serde(deserialize_with = "Option::deserialize")]
+    open: Option<Open>,
+    /// The ones that ended, the newest last.
+    ended: Vec<Ended>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Open {
+    state: State,
+    /// Only read for one in review.
+    said: Option<Said>,
+    /// Whether the provider can still be asked.
+    tracked: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Ended {
+    state: State,
+    said: Option<Said>,
+    deposit_seen: bool,
+}
+
+/// Where an invoice stands, for both sides.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stands {
+    /// "unpaid", "cancelled", or the state of the attempt that is open or paid.
+    state: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    earlier: Option<Earlier>,
+    /// The merchant said the money arrived. Nothing proved it, so it isn't paid, but it can't be paid again either.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    closed: Option<bool>,
+    /// Only the merchant can say what became of the payment. Nothing will find out by itself any more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    needs_merchant: Option<bool>,
+}
+
+/// Attempts that ended without paying it, and how the newest one ended.
+#[derive(Debug, Serialize)]
+struct Earlier {
+    count: usize,
+    last: &'static str,
+}
+
+impl Attempts {
+    pub fn stands(self) -> Result<Stands, Refusal> {
+        use State::*;
+        let over = |s: State| matches!(s, Refunded | Failed);
+        need(
+            self.ended.iter().all(|e| over(e.state))
+                && !self.open.as_ref().is_some_and(|o| over(o.state)),
+            Refusal::BadRequest,
+        )?;
+        let earlier = self.ended.last().map(|e| Earlier {
+            count: self.ended.len(),
+            last: match e {
+                Ended {
+                    state: Refunded, ..
+                } => "refunded",
+                Ended { said: Some(_), .. } => "cleared",
+                Ended {
+                    deposit_seen: true, ..
+                } => "failed",
+                _ => "unpaid",
+            },
+        });
+        let Some(open) = self.open else {
+            return Ok(Stands {
+                state: json!("unpaid"),
+                earlier,
+                ..Stands::default()
+            });
+        };
+        let said = open.said.filter(|_| open.state == Review);
+        let waits = said.is_none() && open.state != Settled;
+        Ok(Stands {
+            state: if said == Some(Said::Cancelled) {
+                json!("cancelled")
+            } else {
+                json!(open.state)
+            },
+            earlier,
+            closed: (said.is_some() && said != Some(Said::Cancelled)).then_some(true),
+            needs_merchant: (waits && (open.state == Review || !open.tracked)).then_some(true),
         })
     }
 }

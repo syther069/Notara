@@ -418,6 +418,7 @@ Built on 27 December 2026 with stand-ins only. The [audit](steps/CP-10-private-a
 - **The hourly job.** Each part runs even if another fails, and a failed part makes the run fail with its name in the log. A server that isn't on Vercel runs it by itself, at the start and every hour.
 - **A second BNB Smart Chain address.** Asked only when the first (`BSC_RPC` or its default) doesn't answer or answers with an error. A transaction's receipt and block always come from the same one.
 - **No registry on mainnet.** The client reads that once, as a plain note under the price. A registry that exists but doesn't answer is still a warning. The risk decision didn't change.
+- **More rules in Rust.** What a business may enter, the exact text it signs, how long an invoice can be paid and is kept, where it stands and what is shown of it. The signed text of version 1 is pinned byte for byte by vectors that the earlier TypeScript answered. **Never change it.** Saved invoices are checked against it again.
 
 ### Days to 2 January
 
