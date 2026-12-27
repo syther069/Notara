@@ -339,9 +339,9 @@ test("with private payments off, as on the public site, the pages say so and the
   privatePayments(false);
   const b = await business("phone");
   await b.page.goto(`${SITE}/private`);
-  await press(main(b), "Connect NEAR wallet");
-  await press(sheet(b), /Stand-in Wallet/);
+  // Said before anyone is asked to connect a wallet for nothing.
   await see(main(b), "aren't available on this site yet");
+  assert.equal(await main(b).getByRole("button", { name: "Connect NEAR wallet" }).count(), 0);
   const visitor = await person();
   for (const [path, words] of [["/", "Private invoices, paid from BNB Smart Chain"], ["/private-demo", "Simulation"], ["/docs/private-payments", "Needs a look"], ["/docs/privacy", "What is stored"], ["/get-paid", "USDC"]] as const) {
     await visitor.page.goto(SITE + path);
