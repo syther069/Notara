@@ -35,9 +35,10 @@ const signIn = async (b: Business) => {
   await press(main(b), "Sign in with wallet");
   await main(b).getByText("250 USDC").or(main(b).getByRole("button", { name: "Register this key" })).first().waitFor();
 };
-/** Both contacts work here. Without any, nothing about support may show, not even an empty line. */
+/** Both contacts work here. Without any, nothing about support may show, not even an empty line. Only once the page is drawn. */
 const contacts = async (where: Locator, line: string) => {
-  assert.equal(await where.getByText(line, { exact: false }).count(), SUPPORT.length ? 1 : 0);
+  if (SUPPORT.length) await where.getByText(line).waitFor();
+  else assert.equal(await where.getByText(line).count(), 0);
   for (const { href, text } of supportLinks()) assert.equal(await where.getByRole("link", { name: text, exact: true }).getAttribute("href"), href);
 };
 /** A business that has tested its wallet, with one invoice that its client is paying right now. */
@@ -250,7 +251,9 @@ test("the terms and the support contacts are linked from the footers and the pri
     await link.waitFor();
     assert.equal(await link.getAttribute("href"), "/terms");
     await contacts(p.page.getByRole("contentinfo"), "Need help?");
-    if (path === NO_INVOICE) await contacts(main(p), "Need help?");
+    if (path !== NO_INVOICE) continue;
+    await main(p).getByRole("heading", { level: 1 }).waitFor();
+    await contacts(main(p), "Need help?");
   }
   await p.page.goto(`${SITE}/terms`);
   await see(main(p), "This is a draft");
