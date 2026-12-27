@@ -32,8 +32,8 @@ function StateChip({ invoice: i }: { invoice: PrivateInvoice }) {
   return <Chip tone={tone} hint={hint}>{text}</Chip>;
 }
 
-/** A payment was started and isn't finished: what the chip above calls "In progress". */
-const inProgress = (i: PrivateInvoice) => i.state !== "unpaid" && i.state !== "settled" && !i.closed && !i.needsMerchant;
+/** A payment was started and isn't finished, so looking again can bring news. By name, so that a new state never counts by accident. */
+const inProgress = (i: PrivateInvoice) => ["awaiting", "incomplete", "processing", "unclear"].includes(i.state) && !i.closed && !i.needsMerchant;
 
 /** Everything the merchant signed. The same for both sides. `short` is for a sheet that already shows the first three large. */
 export function PrivateInvoiceDetails({ invoice: i, short }: { invoice: PrivateInvoice; short?: boolean }) {

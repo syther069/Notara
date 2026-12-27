@@ -70,6 +70,13 @@ async function paying() {
   await row(b).getByText("In progress").waitFor();
   return { b, c };
 }
+/** Waits for something only the test knows, and gives up instead of waiting forever. */
+const until = async ({ page }: { page: Page }, done: () => unknown) => {
+  for (let i = 0; !done(); i++) {
+    assert.ok(i < 3000, "waited for too long");
+    await page.waitForTimeout(10);
+  }
+};
 const count = (b: Business, path: string) => b.asked.filter((url) => url.endsWith(`/api/confidential/${path}`)).length;
 
 test("private payments are in the menu, the search and the phone's menu, with their own guide", async () => {
@@ -148,7 +155,7 @@ test("the look by itself pauses while the page is hidden, ends at sign-out, and 
   /** One turn of the timer, and the answer to what it asked. */
   const turn = async () => {
     await b.page.clock.runFor(15_000);
-    while (answered < lists() - start) await b.page.waitForTimeout(5);
+    await until(b, () => answered >= lists() - start);
     await b.page.evaluate(() => null);
   };
   const hide = (hidden: boolean) => b.page.evaluate((h) => Object.defineProperty(document, "hidden", { configurable: true, get: () => h }), hidden);
@@ -156,7 +163,9 @@ test("the look by itself pauses while the page is hidden, ends at sign-out, and 
   for (let i = 0; i < 4; i++) await turn();
   assert.equal(lists(), start, "asked while nobody could see it");
   await hide(false);
-  for (let i = 0; i < 45; i++) await turn();
+  // A turn that comes while an answer is still being read is skipped, and doesn't count either.
+  for (let i = 0; i < 120 && lists() < start + 40; i++) await turn();
+  for (let i = 0; i < 5; i++) await turn();
   assert.equal(lists(), start + 40, "ten minutes, counted only while the page was seen");
   await press(main(b), "Check payments");
   await see(main(b), "nothing new to show yet");
@@ -187,7 +196,7 @@ test("a slow answer isn't asked for twice, and never replaces a newer one", asyn
     await answered;
   }, { times: 1 });
   await b.page.clock.runFor(15_000);
-  while (!answered) await b.page.waitForTimeout(5);
+  await until(b, () => answered);
   await b.page.clock.runFor(60_000);
   assert.equal(count(b, "invoices/list"), start + 1, "asked again before the answer came");
   providerSays("SUCCESS");
