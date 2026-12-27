@@ -10,6 +10,8 @@ import { PrivateReceipt } from "@/components/app/PrivateReceipt";
 import { ResolvePayment } from "@/components/app/ResolvePayment";
 import { ReceiptLinks, ShareReceipt } from "@/components/app/ShareReceipt";
 import { TermsAndSupport } from "@/components/app/TermsAndSupport";
+import { MainnetBadge } from "@/components/ui";
+import { cn } from "@/lib/utils";
 import { Button, buttonClass, Card, CharCount, Chip, CopyChip, EmptyState, FormField, Notice, Row, Sheet, Shimmer, TextInput, type Tone } from "@/components/app/ui";
 
 /** The id goes after "#", which browsers keep to themselves, so it reaches no server log and no link preview. */
@@ -48,6 +50,23 @@ export function PrivateInvoiceDetails({ invoice: i, short }: { invoice: PrivateI
     </div>
   );
 }
+
+/** The client's sheet, like the one on an ordinary payment page. `as` is for the simulation, which has its own page title. */
+export function PrivateInvoiceSheet({ invoice: i, as: Title = "h1" }: { invoice: PrivateInvoice; as?: "h1" | "h3" }) {
+  return (
+    <Card className="shadow-none sm:!p-7">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="flex flex-wrap items-center gap-2 text-[14px] text-muted"><Lock size={15} aria-hidden /> Private invoice {Title === "h1" && <MainnetBadge />}</span>
+        <StateChip invoice={i} />
+      </div>
+      <Title className={cn("mt-4", SHEET_TITLE)}>{i.terms.description}</Title>
+      <p className="tnum mt-4 break-words text-[36px] font-extrabold leading-[1.1] tracking-[-0.03em] sm:text-[44px]">{usdc(i)}</p>
+      <div className="mt-3"><PrivateInvoiceDetails invoice={i} short /></div>
+    </Card>
+  );
+}
+/** The title of a payment page, in the sizes of pages.css, which these pages don't use. */
+export const SHEET_TITLE = "text-[clamp(34px,2.2vw+18px,56px)] font-semibold leading-[1.04] tracking-[-0.035em] [overflow-wrap:anywhere] [text-wrap:balance]";
 
 /** Who can see it. Shown to both sides, before anyone relies on it. */
 export const PrivacyNote = () => (

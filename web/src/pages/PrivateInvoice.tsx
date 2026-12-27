@@ -5,21 +5,30 @@ import { useLocation } from "react-router-dom";
 import { api, ApiError, type PrivateInvoice } from "@/lib/api";
 import { connectedEvmAccount, evmAccount, evmSignText, hasEvmWallet, isPhone, onEvmAccountChange, onEvmWallet, walletApps } from "@/lib/evm";
 import { asSentence } from "@/lib/format";
-import { PrivacyNote, PrivateInvoiceDetails } from "@/components/app/PrivateInvoices";
+import { PrivacyNote, PrivateInvoiceSheet, SHEET_TITLE } from "@/components/app/PrivateInvoices";
 import { PrivatePay } from "@/components/app/PrivatePay";
 import { PrivateReceipt } from "@/components/app/PrivateReceipt";
+import { TermsAndSupport } from "@/components/app/TermsAndSupport";
+import { useDeployment } from "@/components/Layout";
+import { StepBar } from "@/components/ui";
 import { Button, buttonClass, Card, CopyChip, Notice, Shimmer } from "@/components/app/ui";
 
 export function PrivateInvoicePage() {
   const id = useLocation().hash.slice(1);
+  const { dep } = useDeployment();
   if (!/^cp_[\w-]{43}$/.test(id)) return <Frame><Notice tone="warning" title="This link isn't complete">If a button brought you into your wallet app, go back, press "Copy link" and paste it into the app's browser. Otherwise ask the person who sent it to copy the whole link again.</Notice></Frame>;
+  // Said before a wallet is asked for anything. The same for every link, so it tells nothing about this one.
+  if (dep && !dep.privatePayments) return <Frame><Notice tone="warning" title="Private invoices are switched off on this site">Nothing can be opened or paid here right now. If you already paid, don't pay again. Keep your wallet's record and ask the person who sent the link.</Notice></Frame>;
   return <Locked key={id} id={id} />;
 }
 
-const Frame = ({ children }: { children: React.ReactNode }) => (
-  <div className="mx-auto flex max-w-[560px] flex-col gap-5 py-10">
-    <h1 className="text-[clamp(28px,2.4vw+14px,40px)] font-extrabold leading-[1.08] tracking-[-0.035em]">Private invoice</h1>
+/** The ordinary payment page's width, steps and closing line. `step` is 0 until a wallet has opened the invoice. */
+const Frame = ({ step = 0, sheet, children }: { step?: number; sheet?: React.ReactNode; children: React.ReactNode }) => (
+  <div className="mx-auto flex max-w-[720px] flex-col gap-5">
+    <div className="legacy -mb-5"><StepBar steps={["Open it", "Pay", "Done"]} current={step} /></div>
+    {sheet ?? <h1 className={SHEET_TITLE}>Private invoice</h1>}
     {children}
+    <p className="text-[13.5px] leading-relaxed text-muted">Carried out by NEAR Intents. We never hold your money. This is a prototype and has not been audited, so use small amounts. <TermsAndSupport /></p>
   </div>
 );
 
@@ -117,23 +126,21 @@ function Locked({ id }: { id: string }) {
 
   if (!ready) return <Frame><Shimmer className="h-40 w-full rounded-2xl" /></Frame>;
   return (
-    <Frame>
+    <Frame step={!invoice ? 0 : invoice.state === "settled" || invoice.closed ? 3 : 1} sheet={invoice && <PrivateInvoiceSheet invoice={invoice} />}>
       {invoice ? (
         <>
-          {invoice.state === "settled" ? (
-            <Card>
-              <h2 className="mb-4 text-[17px] font-bold tracking-[-0.02em]">Receipt</h2>
+          <PrivatePay invoice={invoice} onChanged={changed} onSignedOut={lock} />
+          {invoice.state === "settled" && (
+            <Card className="shadow-none sm:!p-7">
+              <h2 className="mb-4 text-[18px] font-bold tracking-[-0.015em]">Receipt</h2>
               <PrivateReceipt invoice={invoice} onSignedOut={lock} />
             </Card>
-          ) : (
-            <Card><PrivateInvoiceDetails invoice={invoice} /></Card>
           )}
-          <PrivatePay invoice={invoice} onChanged={changed} onSignedOut={lock} />
           <PrivacyNote />
           <Button variant="secondary" onClick={lock} className="self-start">Lock this page</Button>
         </>
       ) : (
-        <Card className="flex flex-col items-start gap-4">
+        <Card className="flex flex-col items-start gap-4 shadow-none sm:!p-7">
           <p className="text-[15px] leading-relaxed text-muted">Only the BNB Smart Chain wallet it was made for can open it. You'll sign a short message, which is free and can't move money.</p>
           {wallet ? (
             <Button busy={busy} onClick={unlock}>{busy ? "Waiting for your wallet…" : "Open with my wallet"}</Button>

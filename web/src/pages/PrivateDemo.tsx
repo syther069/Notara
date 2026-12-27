@@ -7,7 +7,7 @@ import { ACCOUNTANT, PAYMENT, SCREEN, WHO, demoInvoice, demoReceipt, shortAddres
 import { NotaraMark } from "@/components/Layout";
 import { ArrowLeft, ArrowRight, FlaskConical, Lock } from "@/components/icons";
 import { SpinThemeToggle } from "@/components/app/SpinThemeToggle";
-import { PrivacyNote, PrivateInvoiceDetails } from "@/components/app/PrivateInvoices";
+import { PrivacyNote, PrivateInvoiceDetails, PrivateInvoiceSheet } from "@/components/app/PrivateInvoices";
 import { SharedReceiptView } from "@/components/app/PrivateReceipt";
 import { RecoveryNote } from "@/components/app/PrivateWithdrawal";
 import { Button, Card, LinkButton, Notice, Row } from "@/components/app/ui";
@@ -63,19 +63,19 @@ const VIEWS: View[] = [
     after: "You see exactly what the agency signed. The note under it says who else can read it.",
     screen: (done, act) => (
       <Screen path={LINK}>
-        <h3 className="text-[26px] font-extrabold tracking-[-0.035em]">Private invoice</h3>
         {done ? (
           <>
-            <Card>
-              <PrivateInvoiceDetails invoice={demoInvoice("unpaid")} />
-            </Card>
+            <PrivateInvoiceSheet invoice={demoInvoice("unpaid")} as="h3" />
             <PrivacyNote />
           </>
         ) : (
-          <Card className="flex flex-col items-start gap-4">
-            <p className="text-[15px] leading-relaxed text-muted">{SCREEN.locked}</p>
-            <Button onClick={act}>{SCREEN.open}</Button>
-          </Card>
+          <>
+            <h3 className="text-[26px] font-extrabold tracking-[-0.035em]">Private invoice</h3>
+            <Card className="flex flex-col items-start gap-4">
+              <p className="text-[15px] leading-relaxed text-muted">{SCREEN.locked}</p>
+              <Button onClick={act}>{SCREEN.open}</Button>
+            </Card>
+          </>
         )}
       </Screen>
     ),
@@ -101,17 +101,19 @@ const VIEWS: View[] = [
     screen: (done, act) => (
       <Screen path="/private">
         <h3 className="text-[26px] font-extrabold tracking-[-0.035em]">Private payments</h3>
-        <Card className="flex flex-col items-start gap-4">
-          <p className="break-all font-mono text-[13px] font-semibold text-muted">{WHO.agency}</p>
-          {done ? (
-            <>
-              <p className="text-[32px] font-extrabold tracking-[-0.03em]">{PAYMENT.receive} USDC</p>
-              <p className="text-[14px] leading-relaxed text-muted">{SCREEN.balance}</p>
-            </>
-          ) : (
+        {done ? (
+          <div data-theme="dark" className="stage-dark rounded-3xl bg-canopy p-6 text-cream shadow-card">
+            <p className="text-[13.5px] font-semibold text-mint">Your private balance</p>
+            <p className="tnum mt-3 text-[36px] font-extrabold leading-none tracking-[-0.04em]">{PAYMENT.receive} <span className="text-[16px] font-bold tracking-normal text-mint">USDC</span></p>
+            <p className="mt-3 break-all font-mono text-[13.5px] font-semibold">{WHO.agency}</p>
+            <p className="mt-3 text-[13.5px] leading-relaxed text-cream/75">{SCREEN.balance}</p>
+          </div>
+        ) : (
+          <Card className="flex flex-col items-start gap-4">
+            <p className="break-all font-mono text-[13px] font-semibold text-muted">{WHO.agency}</p>
             <Button onClick={act}>{SCREEN.signIn}</Button>
-          )}
-        </Card>
+          </Card>
+        )}
         {done && (
           <Card>
             <PrivateInvoiceDetails invoice={demoInvoice("settled")} />
@@ -142,7 +144,7 @@ const VIEWS: View[] = [
     before: "The agency's accountant asks for proof of this payment. The agency sends them a link, and a code by phone. Open the link as the accountant.",
     after: "The accountant needs no wallet and no account. They see this one payment and nothing else, and the agency can end the link at any time.",
     screen: (done, act) => (
-      <div className="grid gap-x-5 md:grid-cols-2">
+      <div className="grid items-start gap-5 md:grid-cols-2">
         <div className="md:col-span-2">
           <Screen path="/private-receipt#…">
             <h3 className="text-[26px] font-extrabold tracking-[-0.035em]">Payment receipt</h3>
@@ -157,12 +159,12 @@ const VIEWS: View[] = [
             </Card>
           </Screen>
         </div>
-        <Card className="mt-5">
+        <Card>
           <h3 className={TITLE}>Take the money out</h3>
           <p className="mt-1 text-[14px] leading-relaxed text-muted">The agency withdraws to its own BNB Smart Chain address. It sees exact terms first and signs once. That payout is public. Taking out the same amount soon after a payment makes the two easy to match.</p>
         </Card>
         <RecoveryNote />
-        <Card className="mt-5 flex flex-col items-start gap-4">
+        <Card className="flex flex-col items-start gap-4">
           <div>
             <h3 className={TITLE}>That's the whole simulation</h3>
             {/* after-pilot */}

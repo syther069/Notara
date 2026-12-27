@@ -126,7 +126,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
   const seen = state !== "unpaid" && state !== "awaiting";
   if (sent?.hash) {
     return (
-      <Card className="flex flex-col gap-5">
+      <Card className="flex flex-col gap-5 shadow-none sm:!p-7">
       <PaymentSteps done={seen ? 2 : 1} />
       <Notice tone="success" title="Your wallet sent the payment">
         Don't send it again. This page checks every few seconds and shows "Paid" once the payment is confirmed. That can take a few minutes. You can also close it and come back.{" "}
@@ -136,7 +136,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
     );
   }
   if (sent) return <Notice tone="danger" title="Check your wallet first">Your wallet didn't say whether it sent the payment. Look at its activity. If the payment is there, don't send it again. If it isn't, reload this page.</Notice>;
-  if (seen) return <Card className="flex flex-col gap-5"><PaymentSteps done={2} /><Notice tone="warning" title="A payment was already started">Don't send another one. This page checks every few seconds and shows "Paid" once the payment is confirmed. If that takes more than an hour, contact the business.</Notice></Card>;
+  if (seen) return <Card className="flex flex-col gap-5 shadow-none sm:!p-7"><PaymentSteps done={2} /><Notice tone="warning" title="A payment was already started">Don't send another one. This page checks every few seconds and shows "Paid" once the payment is confirmed. If that takes more than an hour, contact the business.</Notice></Card>;
 
   const problem = error && (error.code === "paused"
     ? <Notice tone="warning" title="Paying isn't available right now">You can read this invoice, but don't send money for it to any address.</Notice>
@@ -149,8 +149,8 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
 
   if (!pay) {
     return (
-      <Card className="flex flex-col gap-4">
-        <h2 className="text-[17px] font-bold tracking-[-0.02em]">Pay this invoice</h2>
+      <Card className="flex flex-col gap-4 shadow-none sm:!p-7">
+        <h2 className="text-[18px] font-bold tracking-[-0.015em]">Pay this invoice</h2>
         <div>
           <Row label="You send about">{usdt(price!.amountIn)}</Row>
           <Row label="They receive exactly">{usdc(price!.amountOut)}</Row>
@@ -174,8 +174,8 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
   }
   const ready = funds?.enoughUsdt && funds.enoughBnb;
   return (
-    <Card className="flex flex-col gap-4">
-      <h2 className="text-[17px] font-bold tracking-[-0.02em]">Check the payment</h2>
+    <Card className="flex flex-col gap-4 shadow-none sm:!p-7">
+      <h2 className="text-[18px] font-bold tracking-[-0.015em]">Check the payment</h2>
       <div>
         <p className="text-[13px] font-semibold text-muted">You send</p>
         <p className="tnum break-all text-[26px] font-extrabold leading-tight tracking-[-0.03em]">{usdt(pay.amountIn)}</p>
