@@ -6,14 +6,14 @@ This is the continuation record for whoever works on this next. Update after eac
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00 to CP-03 are on main. The owner merged PR #3 and PR #4 on 23 December 2026, main is at `c6c6dfb`, and both CI jobs passed there, including the Sandbox smoke test. Only CP-00 is tagged. CP-04.1 to CP-04.3 are built on `cp-04-bsc-checkout`: who may get a private price, request limits, the rules for a real deposit address, and the client's payment screen. Real addresses have their own switch, which is off everywhere, so nobody can pay yet. CP-05.1 is built on `cp-05-reconciliation`, which starts from that branch: an invoice becomes paid once NEAR Intents and BNB Smart Chain both prove it. |
-| Next action | A menu link to the private page once it is switched on. The first real payment (CP-04.4) waits for the owner's funded BSC wallet and approval. Follow the [safe order](#cp-051--showing-paid) for it. |
+| Stage | CP-00 to CP-06 and CP-08.1 and CP-08.2 are built and on main, tested with stand-ins. Private payments are switched off on the public site. No real payment or withdrawal has been made. |
+| Next action | Follow [the days to 2 January](#days-to-2-january). The first real payment (CP-04.4) waits for a funded BSC wallet and the owner's approval. Follow the [safe order](#cp-051--showing-paid) for it. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
 | Credentials | Prior dry checks used a locally configured partner key. Never print it or put it in a prompt, PR, log, screenshot or browser. CI and examples use fake data. No user wallet keys needed for development. |
 | Approval boundary | A plan or previous dry-run permission does not authorize funded tests, key registration, signing, changes to live secrets, deploying, publishing or contacting anyone. Check current owner instructions before external actions. |
-| Release process | One branch per phase. Review, test and build each step, then gate the entire diff before each push. Draft PR, review, checks, PR merge, post-merge verification, annotated tag. No direct main pushes. |
+| Release process | Since 26 December 2026: separate commits straight to `main`, never with force, each after every check passed. No PRs. Tags wait for the owner. |
 
 Read [the plan](CONFIDENTIAL_PAYMENTS.md) and [release register](CONFIDENTIAL_RELEASES.md) before beginning. Each numbered item under a phase is its step ID, e.g. CP-02.3 means step 3 of CP-02. Check the remote tag target and review state before advancing. Do not repeat a completed or ambiguous money movement.
 
@@ -406,6 +406,27 @@ Done on 27 December 2026 on the owner's computer, with real payments and withdra
 - **Found by the new tests.** A wallet that never answered while connecting left no message at all. The page's own text contains the word "reject", which was read as the person closing the wallet.
 - **A test that failed by chance.** GitHub's first run of this stopped on an older test. It looked for the balance, "250", anywhere in a saved receipt, and a random transaction hash has those digits about once in forty runs. It looks for the whole number now.
 - **Not proven.** A real payment, a paid receipt and the wallet buttons on a real phone.
+
+### Days to 2 January
+
+Written on 27 December 2026. The owner wants the building finished before 2 January. The track page was read again that day. Its four links, its dates and what it judges are unchanged.
+
+**Tried that day with real wallets, no money moved.** With live prices on and real payments off, the client opened an invoice in Brave and saw a real mainnet price, about 1.1% above the invoice. "Get the payment address" refused, as it should. All seven groups of practice quotes passed again. The wallet chooser and "Check payments" fixes from CP-05.8 work there. The tip for a silent wallet was not tried again by hand. The client's wallet holds no USDT and no BNB yet.
+
+**Missing against the plan**, found by comparing it with the code:
+
+- Nobody accepts terms before paying or making an invoice, and there is no terms page. The [operations review](CONFIDENTIAL_OPERATIONS.md#human-review-before-provider-use-and-public-release) asks for it before release.
+- No support contact is shown anywhere. The same review asks for one.
+- No menu link leads to `/private`.
+
+| Day | Work | Needs from the owner |
+|---|---|---|
+| 27–28 Dec | The three missing parts | The support contact, and a look at the terms |
+| 28–29 Dec | CP-04.4: one real payment of 1–2 USDC, run locally, then the search for traces | USDT and a little BNB in the client's wallet, and approval of the wallets, the amount and the fees |
+| 30 Dec | CP-06: one real withdrawal, after reading the field names of the real text | A separate approval |
+| 31 Dec | CP-07: storage, key and switches on the hosted site, then a rehearsal there | Approval for production |
+| 1 Jan | Every `after-pilot` sentence, and the video script | The video and the X post |
+| 2 Jan | Spare day for what the real payment teaches us | HackQuest registration confirmed |
 
 ## Evidence carried forward
 
