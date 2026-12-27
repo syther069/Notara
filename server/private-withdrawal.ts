@@ -9,6 +9,7 @@ import { verifyQuoteSignature, type QuoteResponse } from "@defuse-protocol/one-c
 import { confidentialAccess, PrivateError, type PrivateAsk } from "./confidential.ts";
 import { decide } from "./core.ts";
 import { call, OneClickError, paymentStatus, type CallOptions, type DryRoute } from "./oneclick.ts";
+import { recordPayout } from "./private-origin.ts";
 import { signedData, type LoginRequest } from "./private-session.ts";
 import { countUse, iso, moreTables, newId, open, PROVIDER_DATA_MS, ref, seal, testedKey } from "./private-store.ts";
 import { WithdrawalError } from "./withdrawal.ts";
@@ -126,17 +127,25 @@ async function apply(w: Withdrawal, event: { kind: string } & Record<string, unk
   throw new OneClickError("unavailable");
 }
 
+/** A finished one leaves a record that outlives the provider's details, so that the merchant can explain it later. */
+async function ended(w: Withdrawal): Promise<Withdrawal> {
+  const { paid, terms } = w.details ?? {};
+  if (w.state === "done" && paid && terms)
+    await recordPayout({ ...w, merchant: terms.account, paid }).catch((e) => console.error("Keeping a finished withdrawal failed:", e?.code ?? e?.name)); // the next look does it
+  return w;
+}
+
 /** Where it stands now. Asks the provider only about money that may be on its way, and shows the last answer if that fails. */
 async function refresh(w: Withdrawal, opts: Options): Promise<Withdrawal> {
   w = await apply(w, { kind: "clock" }, opts);
-  if (!w.details || (w.state !== "sending" && w.state !== "moving")) return w;
+  if (!w.details || (w.state !== "sending" && w.state !== "moving")) return ended(w);
   try {
     const at = clockOf(opts);
     const callers = [await countUse("check", w.id, at)];
     const allowed = (total: number) => decide({ op: "limit", action: "check", callers, total }).ok;
     if (!allowed(0) || !allowed(await countUse("check", "everyone", at))) return w;
     const reply = await paymentStatus(w.details.terms.depositAddress, { ...opts, timeoutMs: LOOK_MS });
-    return await apply(w, { kind: "report", at, reply, accepted: w.details.accepted === true }, opts);
+    return await ended(await apply(w, { kind: "report", at, reply, accepted: w.details.accepted === true }, opts));
   } catch (e: any) {
     // Errors can quote rows or replies, so only the kind of error is logged.
     console.error("Checking a withdrawal failed:", e?.code ?? e?.name);
@@ -240,7 +249,8 @@ export async function privateWithdrawals(name: string, b: any, ask: PrivateAsk, 
  */
 export async function expireWithdrawals(opts: CallOptions, now = Date.now()): Promise<void> {
   if (confidentialAccess("reconcile")) {
-    const out = await sql("select * from private_withdrawals where state in ('sending', 'moving') order by created_at limit 50");
+    // A finished one is only recorded, in case that failed when it ended.
+    const out = await sql("select * from private_withdrawals where state in ('sending', 'moving') or (state = 'done' and details is not null) order by state = 'done', created_at limit 50");
     await Promise.allSettled(out.map(async (r) => refresh(read(r, now), { ...opts, now: () => now })));
   }
   await sql("update private_withdrawals set details = null where details is not null and details_until <= $1", [iso(now)]);
