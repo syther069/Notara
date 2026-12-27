@@ -8,9 +8,9 @@ import { SaveReceipt } from "@/components/app/SaveReceipt";
 import { Button, Notice, Row, Shimmer } from "@/components/app/ui";
 
 export const moment = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-const mono = "break-all font-mono text-[13px]";
+export const mono = "break-all font-mono text-[13px]";
 
-function Part({ title, note, children }: { title: string; note: ReactNode; children?: ReactNode }) {
+export function Part({ title, note, children }: { title: string; note: ReactNode; children?: ReactNode }) {
   return (
     <section className="border-t border-border pt-4 first:border-0 first:pt-0">
       <h3 className="text-[15px] font-bold tracking-[-0.01em]">{title}</h3>
@@ -80,7 +80,8 @@ export function PrivateReceipt({ invoice, onSignedOut }: { invoice: PrivateInvoi
   );
 }
 
-const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "long", timeZone: "UTC" });
+/** A day such as "2026-12-24" the way people write it, the same everywhere. */
+export const dayUtc = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "long", timeZone: "UTC" });
 const SHAREABLE: Record<Exclude<ShareableField, "asset">, string> = { merchantName: "Business name", description: "What it was for", amount: "Amount", paidAt: "Day it was paid", invoiceId: "Invoice number" };
 
 /** What the person behind a link sees. The merchant's preview is this same component, with the same answer from the server. `saved` is for a copy in a file. */
@@ -106,7 +107,7 @@ export function SharedReceiptView({ shown: { person, until, receipt: r }, saved 
       )}
       <Part title="Checked by Notara" note="NEAR Intents reported that the full amount reached the business. Notara then found the client's payment on BNB Smart Chain.">
         <Row label="Status">Paid</Row>
-        {r.paidAt !== undefined && <Row label="Confirmed on">{day(r.paidAt)} (UTC)</Row>}
+        {r.paidAt !== undefined && <Row label="Confirmed on">{dayUtc(r.paidAt)} (UTC)</Row>}
       </Part>
       <Notice title="What isn't shown">
         {hidden.length > 0 && <>The business left out: {hidden.join(", ")}. </>}

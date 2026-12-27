@@ -20,6 +20,7 @@ const ProfilePage = lazy(() => import("./pages/Profile").then((m) => ({ default:
 const PrivateBalancePage = lazy(() => import("./pages/PrivateBalance").then((m) => ({ default: m.PrivateBalancePage })));
 const PrivateInvoicePage = lazy(() => import("./pages/PrivateInvoice").then((m) => ({ default: m.PrivateInvoicePage })));
 const PrivateReceiptPage = lazy(() => import("./pages/PrivateReceipt").then((m) => ({ default: m.PrivateReceiptPage })));
+const PrivateOriginPage = lazy(() => import("./pages/PrivateOrigin").then((m) => ({ default: m.PrivateOriginPage })));
 const InvoicePage = lazy(() => import("./pages/Invoice").then((m) => ({ default: m.InvoicePage })));
 const PayPage = lazy(() => import("./pages/Pay").then((m) => ({ default: m.PayPage })));
 const MerchantPage = lazy(() => import("./pages/Merchant").then((m) => ({ default: m.MerchantPage })));
@@ -84,6 +85,7 @@ createRoot(document.getElementById("root")!).render(
             <Route element={wait(<PublicShell plain />)}>
               <Route path="private-invoice" element={page(<PrivateInvoicePage />)} />
               <Route path="private-receipt" element={page(<PrivateReceiptPage />)} />
+              <Route path="private-origin" element={page(<PrivateOriginPage />)} />
             </Route>
 
             <Route path="docs" element={wait(<DocsPage />)} />

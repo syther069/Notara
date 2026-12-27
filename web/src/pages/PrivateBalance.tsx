@@ -6,6 +6,7 @@ import { useWallet } from "@/lib/wallet";
 import { asSentence, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
 import { assertHarmless } from "@/lib/signing";
 import { ConnectPanel, PageHead } from "@/components/shell/AppShell";
+import { FinishedWithdrawals } from "@/components/app/FinishedWithdrawals";
 import { PrivateInvoices } from "@/components/app/PrivateInvoices";
 import { PrivateWithdrawal, RecoveryNote, SignText } from "@/components/app/PrivateWithdrawal";
 import { Button, Card, Notice, Shimmer } from "@/components/app/ui";
@@ -89,6 +90,8 @@ function Panel({ account }: { account: string }) {
   const signedOut = useCallback(() => setView({ is: "out" }), []);
   const [tests, setTests] = useState(0);
   const tested = useCallback(() => setTests((n) => n + 1), []);
+  const [paidOut, setPaidOut] = useState(0);
+  const ended = useCallback(() => setPaidOut((n) => n + 1), []);
   const signOut = () => run(() => api.privateEnd().then(() => show({ is: "out" })));
 
   return (
@@ -132,7 +135,8 @@ function Panel({ account }: { account: string }) {
         {error && <Notice tone="danger">{error}</Notice>}
       </Card>
       {view.is === "in" && <PrivateInvoices account={account} tests={tests} onSignedOut={signedOut} />}
-      {view.is === "in" && <div id="withdraw" className="scroll-mt-24"><PrivateWithdrawal account={account} onTested={tested} /></div>}
+      {view.is === "in" && <div id="withdraw" className="scroll-mt-24"><PrivateWithdrawal account={account} onTested={tested} onEnded={ended} /></div>}
+      {view.is === "in" && <FinishedWithdrawals account={account} ended={paidOut} onSignedOut={signedOut} />}
       {view.is !== "off" && view.is !== "loading" && <RecoveryNote />}
     </>
   );
