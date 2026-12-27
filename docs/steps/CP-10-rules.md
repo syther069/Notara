@@ -49,7 +49,7 @@ To add a part to the job, add one line to `PARTS` in `server/private-job.ts`: it
 - **Screens.** Two new journeys. A business cancels while the client has the price open, and a business that is too late because the client already has an address. The first journey also checks that the note isn't among the warnings.
 - **The whole matrix on Windows**, Node 24, from a clean clone of `ca4b7c1`: both installs, type check, both audits, 323 app tests, the web build, 12 screen journeys, the Vercel build, the bundle check, format, lint and all Rust tests. No contract builds, because no contract changed. Only documents changed after that commit.
 - **One older test failed in the first of two runs.** "A missing, broken or incompatible build" starts seven small servers, and Node itself crashed in one (`0xC0000409`, no message) with the computer at full load. The second run passed 323 of 323. The same probe crashed once in 19 tries on the starting commit too, and not once in 25 here, so it isn't from this change.
-- **Linux** with Node 22 was still running when this was written.
+- **Linux with Node 22**, through WSL: both installs, type check, the core and its Rust tests, 323 of 323 app tests, the Vercel build and the bundle check, all from the same commit. No screen journeys there, because it has no browser. CI has one.
 
 ## Not proven
 
