@@ -10,9 +10,9 @@ import { AccountDataProvider, useAccountData } from "@/lib/data";
 import { GUIDES } from "@/lib/guide";
 import { useLocal } from "@/lib/local";
 import { formatAsset, timeAgo, validAccount } from "@/lib/format";
-import { NotaraMark } from "@/components/Layout";
+import { NotaraMark, useDeployment } from "@/components/Layout";
 import Combobox, { type ComboboxOption } from "@/components/smoothui/combobox";
-import { Bell, Book, Bot, ChevronDown, ChevronRight, Dashboard, ArrowUpRight, Link2, LogOut, Menu, Page, SidebarCollapse, SidebarExpand, Search, Send, HelpCircle, ShieldCheck, TriangleAlert, User, Wallet, X } from "@/components/icons";
+import { Bell, Book, Bot, ChevronDown, ChevronRight, Dashboard, ArrowUpRight, Link2, Lock, LogOut, Menu, Page, SidebarCollapse, SidebarExpand, Search, Send, HelpCircle, ShieldCheck, TriangleAlert, User, Wallet, X } from "@/components/icons";
 import { Button, EASE, Hint, IconButton, Sheet } from "@/components/app/ui";
 import { WalletChip, WalletModal } from "@/components/app/wallet";
 import { SpinThemeToggle } from "@/components/app/SpinThemeToggle";
@@ -34,6 +34,9 @@ const NAV: Item[] = [
   },
   { to: "/transactions", label: "Transactions", icon: Page },
 ];
+const PRIVATE: Item = { to: "/private", label: "Private payments", icon: Lock };
+/** Private payments only where this server has them switched on. No answer yet, or none at all, counts as off. */
+const usePrivate = () => !!useDeployment().dep?.privatePayments;
 
 /** Where you are, for the breadcrumb and the Guide. */
 function place(path: string): { crumbs: string[]; guide: keyof typeof GUIDES } {
@@ -62,6 +65,7 @@ function Rail({ onNavigate, pinned }: { onNavigate?: () => void; pinned?: boolea
   }, [inAgents]);
   const reduce = useReducedMotion();
   const { openGuide } = useShell();
+  const nav = usePrivate() ? [NAV[0], PRIVATE, ...NAV.slice(1)] : NAV;
   // Closed rail: icons only, each named on hover (title) and for screen readers (sr-only label).
   const label = cn("whitespace-nowrap text-[14.5px] font-semibold", !pinned && "sr-only");
   const tip = (t: string) => (pinned ? undefined : t);
@@ -69,7 +73,7 @@ function Rail({ onNavigate, pinned }: { onNavigate?: () => void; pinned?: boolea
   const active = "bg-accent text-accent-foreground hover:bg-accent hover:text-accent-foreground";
   return (
     <nav aria-label="App" className="flex flex-1 flex-col gap-1 overflow-y-auto overflow-x-hidden px-3 py-3">
-      {NAV.map((item) =>
+      {nav.map((item) =>
         item.children ? (
           <div key={item.to}>
             <button type="button" aria-expanded={agentsOpen} aria-controls="rail-agents" onClick={() => setAgentsOpen((o) => !o)} title={tip(item.label)} className={cn(row, "w-full", inAgents && !agentsOpen && active)}>
@@ -135,9 +139,11 @@ function Rail({ onNavigate, pinned }: { onNavigate?: () => void; pinned?: boolea
 function GlobalSearch({ open, setOpen }: { open: boolean; setOpen: (o: boolean) => void }) {
   const nav = useNavigate();
   const { links } = useAccountData();
+  const priv = usePrivate();
   const options = useMemo<ComboboxOption[]>(() => {
     const pages: ComboboxOption[] = [
       { value: "/dashboard", label: "Dashboard", description: "Your totals and activity" },
+      ...(priv ? [{ value: PRIVATE.to, label: PRIVATE.label, description: "Private balance, and invoices for one client" }] : []),
       { value: "/get-paid", label: "Create a payment link", description: "Get Paid" },
       { value: "/send", label: "Send a payment", description: "Send" },
       { value: "/agents/vault", label: "Vault Console", description: "Agents" },
@@ -148,7 +154,7 @@ function GlobalSearch({ open, setOpen }: { open: boolean; setOpen: (o: boolean) 
     ];
     const mine = (links ?? []).slice(0, 40).map((l) => ({ value: `/transactions?q=${encodeURIComponent(l.id)}`, label: l.description || l.id, description: `${l.id} · ${formatAsset(l.amount, l.asset)}` }));
     return [...pages, ...mine];
-  }, [links]);
+  }, [links, priv]);
   const root = useRef<HTMLDivElement>(null);
   // "/" (outside a field) focuses search from anywhere.
   useEffect(() => {

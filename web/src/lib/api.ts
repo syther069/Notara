@@ -53,6 +53,8 @@ export interface Deployment {
   mainnetRegistry?: string;
   /** Mainnet Send by link is set up (a mainnet sponsor account pays the gas). */
   mainnetSend?: boolean;
+  /** Private payments are switched on here. Only on or off: whether paying or withdrawing is open isn't said. */
+  privatePayments?: boolean;
   /** Public deploy: owner and agent-pay routes run locally only. */
   public?: boolean;
 }

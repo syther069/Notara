@@ -69,7 +69,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="agents/check" element={page(<CheckPage />)} />
               <Route path="transactions" element={page(<TransactionsPage />)} />
               <Route path="profile" element={page(<ProfilePage />)} />
-              {/* Not linked from the menu until the server switch is on for merchants. */}
+              {/* In the menu only where the server says private payments are on. */}
               <Route path="private" element={page(<PrivateBalancePage />)} />
               {/* Settings were merged into Profile: old links land on its Preferences section. */}
               <Route path="settings" element={<Moved to="/profile#preferences" />} />

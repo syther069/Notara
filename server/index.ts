@@ -728,8 +728,10 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const d = loadDeployment(NET);
     const mainnetRegistry = loadDeployment("mainnet")?.registry;
     const mainnetSend = hasSponsor("mainnet");
-    if (!d) return send(res, 200, { deployed: false, network: NET, mainnetRegistry, mainnetSend });
-    return send(res, 200, { deployed: true, ...d, mainnetRegistry, mainnetSend, public: PUBLIC, explorer: NETWORKS[NET].explorer, agentMode: llmConfigured() ? "llm" : "scripted" });
+    // The same two checks as the private routes above, so a page never offers what they refuse. Only on or off.
+    const privatePayments = confidentialAccess("read") && storeReady();
+    if (!d) return send(res, 200, { deployed: false, network: NET, mainnetRegistry, mainnetSend, privatePayments });
+    return send(res, 200, { deployed: true, ...d, mainnetRegistry, mainnetSend, privatePayments, public: PUBLIC, explorer: NETWORKS[NET].explorer, agentMode: llmConfigured() ? "llm" : "scripted" });
   }
 
   if (m === "GET" && path === "/api/vault") return send(res, 200, await vaultSummary(pickVault(url.searchParams.get("vault"))));
