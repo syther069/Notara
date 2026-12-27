@@ -39,7 +39,9 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
     /** What the provider says about money at an address, and who asked. */
     status: "PENDING_DEPOSIT", checked: [] as any[], says: undefined as undefined | ((address: string) => unknown),
     /** What BNB Smart Chain knows, by transaction or block hash, and what it was asked. */
-    chain: {} as Record<string, unknown>, chainAsked: [] as any[], chainDown: false, held: undefined as unknown };
+    chain: {} as Record<string, unknown>, chainAsked: [] as any[], chainDown: false,
+    /** What only the first RPC address does, and what the second was asked. */
+    first: undefined as undefined | ((method: string) => Response | undefined), secondAsked: [] as string[], held: undefined as unknown };
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.includes("/v0/status")) {
       const depositAddress = new URL(url).searchParams.get("depositAddress")!;
@@ -49,8 +51,11 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
       return Response.json(said ?? { status: w.status, updatedAt: new Date().toISOString(), quoteResponse: { quote: { depositAddress } }, swapDetails: {} });
     }
     const body = JSON.parse(String(init.body));
-    if (url === "https://bsc-dataseed.bnbchain.org") {
+    if (url === "https://bsc-dataseed-public.bnbchain.org") w.secondAsked.push(body.method);
+    if (url === "https://bsc-dataseed.bnbchain.org" || url === "https://bsc-dataseed-public.bnbchain.org" || url === process.env.BSC_RPC) {
       w.chainAsked.push([body.method, body.params, [...new Headers(init.headers).keys()]]);
+      const own = url !== "https://bsc-dataseed-public.bnbchain.org" && w.first?.(body.method);
+      if (own) return own;
       return w.chainDown ? new Response("CANARY", { status: 503 }) : Response.json({ jsonrpc: "2.0", id: body.id, result: body.method === "eth_call" ? w.held : (w.chain[body.params[0]] ?? null) });
     }
     if (url.includes("1click")) {
@@ -530,6 +535,67 @@ test("without the chain's answer a payment stays in progress, and settles once t
   w.says = says;
   await reconcile({ invoice: w.id }, opts);
   assert.equal((await w.invoice()).state, "settled");
+});
+
+const READ = ["eth_getTransactionReceipt", "eth_getBlockByHash"];
+test("a second BNB Smart Chain address is asked only when the first doesn't answer or answers with an error", async (t) => {
+  let n = 0;
+  for (const [name, first] of [
+    ["down", () => new Response("CANARY", { status: 503 })],
+    ["no connection", () => { throw new TypeError("CANARY"); }],
+    ["too slow", () => { throw new DOMException("CANARY", "TimeoutError"); }],
+    ["not JSON", () => new Response("<html>")],
+    ["an error", () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32005, message: "limit" } })],
+  ] as [string, () => Response][]) {
+    const w = await world(t);
+    await w.pay();
+    w.arrives("0x" + `a${n++}`.repeat(32));
+    w.first = first;
+    await reconcile({ invoice: w.id }, opts);
+    assert.equal((await w.invoice()).state, "settled", name);
+    assert.deepEqual(w.secondAsked, READ, name);
+    assert.ok(w.chainAsked.every(([, , headers]) => headers.join() === "content-type"), "neither gets a key");
+  }
+  // "I don't know this transaction" is an answer. Another address might know it, but then it isn't final yet either.
+  const early = await world(t);
+  await early.pay();
+  early.arrives("0x" + "a9".repeat(32));
+  early.first = () => Response.json({ result: null });
+  await reconcile({ invoice: early.id }, opts);
+  assert.deepEqual([(await early.invoice()).state, early.secondAsked], ["unclear", []]);
+  // The owner's own address comes first.
+  process.env.BSC_RPC = "https://own.example";
+  t.after(() => void delete process.env.BSC_RPC);
+  early.first = () => new Response("", { status: 500 });
+  await reconcile({ invoice: early.id }, opts);
+  assert.deepEqual([(await early.invoice()).state, early.secondAsked], ["settled", READ]);
+});
+
+test("a receipt from one address is never joined with a block from the other", async (t) => {
+  const w = await world(t);
+  await w.pay();
+  const tx = "0x" + "b1".repeat(32);
+  w.arrives(tx);
+  // The first gives the receipt and then breaks. The second doesn't know the transaction, but has the block.
+  let receipt: unknown;
+  w.first = (method) => method === READ[0] ? Response.json({ result: (receipt = w.chain[tx], delete w.chain[tx], receipt) }) : new Response("", { status: 503 });
+  await reconcile({ invoice: w.id }, opts);
+  assert.ok(receipt);
+  assert.deepEqual([(await w.invoice()).state, w.secondAsked], ["unclear", [READ[0]]], "it starts again with the receipt");
+  w.first = (method) => method === READ[0] ? undefined : new Response("", { status: 503 });
+  await reconcile({ invoice: w.id }, opts);
+  assert.deepEqual([(await w.invoice()).state, w.secondAsked.slice(1)], ["settled", READ]);
+});
+
+test("whether a one-time address is empty can come from the second address too", async (t) => {
+  const w = await world(t);
+  await w.pay();
+  const { deadline } = ((await currentAttempt(w.id, Date.now()))!.quote as any).pay.attempt;
+  t.mock.timers.enable({ apis: ["Date"], now: deadline + 15 * 60_000 });
+  w.held = "0x" + "0".repeat(64);
+  w.first = () => new Response("", { status: 503 });
+  await reconcile({ invoice: w.id }, opts);
+  assert.deepEqual([(await w.invoice()).earlier, w.secondAsked], [{ count: 1, last: "unpaid" }, ["eth_call"]]);
 });
 
 test("a payment from another wallet is never called paid", async (t) => {

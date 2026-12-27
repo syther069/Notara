@@ -7,32 +7,49 @@ import { decide } from "./core.ts";
 import { BSC_USDT, OneClickError, paymentStatus, type CallOptions, type Instructions } from "./oneclick.ts";
 import { countUse, currentAttempt, pendingAttempts, readAttempt, saveCancelled, saveStanding, type Attempt, type Standing } from "./private-store.ts";
 
-/** Sees which public transactions we ask about. Never gets a key, a name or an invoice. */
-const BSC_RPC = process.env.BSC_RPC ?? "https://bsc-dataseed.bnbchain.org";
+/** They see which public transactions and addresses we ask about. They never get a key, a name or an invoice. The second is on BNB Chain's own list too. */
+const bscSources = () => [process.env.BSC_RPC || "https://bsc-dataseed.bnbchain.org", "https://bsc-dataseed-public.bnbchain.org"];
 const LOOK_MS = 5_000;
 
 /** While this is on, a payment is followed and locked, but NEAR Intents' word never ends it. For the first real payment. */
 export const verdictHeld = () => process.env.NOTARA_HOLD_VERDICT === "1";
 
-async function bsc(method: string, params: unknown[], opts: CallOptions): Promise<any> {
-  const res = await (opts.fetch ?? fetch)(BSC_RPC, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    redirect: "error",
-    signal: AbortSignal.timeout(LOOK_MS),
-  });
-  return (await res.json()).result;
+type Ask = (method: string, params: unknown[]) => Promise<any>;
+/**
+ * Reads something from BNB Smart Chain. If the first source doesn't answer, or answers with an error, all of it is read
+ * again from the second, so one fact never mixes the two. "I don't know that one" (null) is an answer.
+ */
+async function fromBsc<T>(opts: CallOptions, read: (ask: Ask) => Promise<T>): Promise<T> {
+  let failure: unknown;
+  for (const url of bscSources()) {
+    try {
+      return await read(async (method, params) => {
+        const res = await (opts.fetch ?? fetch)(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+          redirect: "error",
+          signal: AbortSignal.timeout(LOOK_MS),
+        });
+        const { result } = await res.json();
+        if (!res.ok || result === undefined) throw new Error("no answer");
+        return result;
+      });
+    } catch (e) {
+      failure = e;
+    }
+  }
+  throw failure;
 }
 
 /** Each transaction's receipt and block. One that can't be read is left out, and the core then waits for it. */
 export async function mined(reply: any, opts: CallOptions) {
   const listed: unknown = reply?.swapDetails?.originChainTxHashes;
-  const found = (Array.isArray(listed) ? listed.slice(0, 10) : []).map(async (t) => {
-    const receipt = await bsc("eth_getTransactionReceipt", [t?.hash], opts);
-    return { receipt, block: await bsc("eth_getBlockByHash", [receipt.blockHash, false], opts) };
-  });
-  return (await Promise.allSettled(found)).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const found = (Array.isArray(listed) ? listed.slice(0, 10) : []).map((t) => fromBsc(opts, async (ask) => {
+    const receipt = await ask("eth_getTransactionReceipt", [t?.hash]);
+    return receipt && { receipt, block: await ask("eth_getBlockByHash", [receipt.blockHash, false]) };
+  }));
+  return (await Promise.allSettled(found)).flatMap((r) => (r.status === "fulfilled" && r.value ? [r.value] : []));
 }
 
 /**
@@ -46,10 +63,10 @@ export async function checkMoney(saved: Attempt, opts: CallOptions): Promise<Sta
   const chain = reply.status === "SUCCESS" ? await mined(reply, opts) : [];
   // Once the time is over, an empty address is half of the proof that nobody paid.
   const held = reply.status === "PENDING_DEPOSIT" && at >= attempt.deadline
-    ? await bsc("eth_call", [{ to: BSC_USDT.contractAddress, data: `0x70a08231${attempt.depositAddress.slice(2).toLowerCase().padStart(64, "0")}` }, "latest"], opts).catch(() => null) : null;
+    ? await fromBsc(opts, (ask) => ask("eth_call", [{ to: BSC_USDT.contractAddress, data: `0x70a08231${attempt.depositAddress.slice(2).toLowerCase().padStart(64, "0")}` }, "latest"])).catch(() => null) : null;
   // Another check may save first. Then this answer is judged again on top of that one, so neither gets lost.
   for (let tries = 0, now: Attempt | undefined = saved; now && tries < 5; tries++) {
-    const answer = decide({ op: "reconcile", now: Date.now(), at, attempt, standing: now.standing, reply, chain, held: held ?? null, hold: verdictHeld() });
+    const answer = decide({ op: "reconcile", now: Date.now(), at, attempt, standing: now.standing, reply, chain, held, hold: verdictHeld() });
     const next = answer.ok ? (answer.result as { standing: Standing; reason: string }) : undefined;
     if (!next || next.reason === "noAnswer") throw new OneClickError("malformed");
     if ((await saveStanding(now.id, now.version, next.standing)) === "saved") return next.standing;

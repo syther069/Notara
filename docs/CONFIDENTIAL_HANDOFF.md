@@ -416,6 +416,7 @@ Built on 27 December 2026 with stand-ins only. The [audit](steps/CP-10-private-a
 - **Holding the verdict.** `NOTARA_HOLD_VERDICT=1`, for the first real payment. See the [safe order](#cp-051--showing-paid).
 - **Cancelling.** A business can cancel its own invoice while no payment is open, paid or in review. The client then sees that and gets no price or address. It can't be undone, and it is deleted on the same day as before. A cancel takes the one place an invoice has for an open payment, so the same database rule that allows one payment lets only one of a cancel and a payment win.
 - **The hourly job.** Each part runs even if another fails, and a failed part makes the run fail with its name in the log. A server that isn't on Vercel runs it by itself, at the start and every hour.
+- **A second BNB Smart Chain address.** Asked only when the first (`BSC_RPC` or its default) doesn't answer or answers with an error. A transaction's receipt and block always come from the same one.
 
 ### Days to 2 January
 
