@@ -27,8 +27,8 @@ export function PrivatePayments() {
         </Step>
         <Step title="Only that client can open the link">
           <p>
-            The link is <C>/private-invoice#…</C>. Browsers don't send the part after <C>#</C>. The page shows nothing until the right wallet signs a short message. A wrong wallet gets the same answer as a made-up link. On a phone, buttons open the page inside MetaMask or OKX Wallet. For another wallet, the
-            client copies the link into the browser of its app.
+            The link is <C>/private-invoice#…</C>. Browsers don't send the part after <C>#</C>. The page shows nothing until the right wallet signs a short message. A wrong wallet gets the same answer as a made-up link. On a phone, buttons are meant to open the page inside MetaMask or OKX Wallet. For another wallet, or if
+            that fails, the client copies the link into the browser of the wallet's app.
           </p>
         </Step>
         <Step title="The client pays in USDT">
@@ -98,6 +98,7 @@ export function PrivatePayments() {
           ["Signing a practice withdrawal", "Done with the same real wallet. Nothing was sent"],
           ["Prices", "Practice quotes from the live service on 24 December 2026 for 1, 2, 10 and 200 USDC. Each asked for about 1.13% more than the invoice. A real one can differ"],
           ["The locked invoice, the payment and the change to Paid", "Tests on both databases, and by hand in a browser with a pretend wallet and provider"],
+          ["The buttons that open a wallet app on a phone", "The links are tested, but no real phone has tried them yet"],
           ["A real payment, its credit and a real withdrawal", "Not done yet"],
         ]}
       />

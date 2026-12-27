@@ -380,10 +380,13 @@ Built on 27 December 2026.
 
 - **The problem.** A phone's normal browser has no wallet in it, so a client who tapped the link got stuck at "No BNB wallet found".
 - **Now** the page offers "Open in MetaMask", "Open in OKX Wallet" and "Copy link" for any other wallet. It also notices a wallet that the app adds after the page has started.
-- **The part after "#" reaches no web server on the way.** MetaMask's link keeps it after "#", and its app opens the address with it, as its source shows. OKX's own scheme goes straight to the app. OKX's page about that scheme is offline today. The format is the one other projects use.
+- **The part after "#" isn't sent with a web request on the way.** MetaMask's link keeps it after "#", and its app opens the address with it, as its source shows. OKX's own scheme goes straight to the app. The wallet app itself sees the whole address and may report it to its maker. That part alone opens nothing without the client's signature.
+- **When MetaMask's app doesn't catch the link**, its server sends the phone to the app or the app store without the part after "#". The client then sees "This link isn't complete", which now says to use "Copy link".
+- **OKX's format is second-hand.** OKX's own page about it is offline today. It's the format other projects use.
 - **No button for Trust Wallet or Binance.** Trust's developer pages are offline and iPhones may not have its browser. Binance's package has no such link. "Copy link" covers both. Don't add a button from memory.
 - **A wallet without BNB Smart Chain** is offered the network, and shows it before it adds it. The payment still stops unless the wallet is really on chain 56.
 - **Not proven.** No wallet app on a real phone has opened a link yet. Try both buttons on Android and on an iPhone before the first real payment.
+- Evidence for this step and the next. 304 app tests on Windows and on Linux with Node 22, 60 Rust tests, both builds, the bundle check and nine screen journeys. Eleven things were broken on purpose. The tests noticed ten, and the eleventh after one test was fixed.
 
 ### CP-05.7 · Saving a receipt as a PDF
 
@@ -391,7 +394,7 @@ Built on 27 December 2026.
 
 - **Who.** The business, the client and the person who was shown a receipt. Each file has only what that person sees, without the business's balance.
 - **How.** The browser's own print window, so there is no new library, every language works and the file is made on the person's device. `SaveReceipt.tsx` prints only the receipt.
-- **A trap that is closed.** Browsers print the page's address on the paper. The secret part of a private link is taken out of the address while the window is open, and put back after. If a browser never says that printing ended, the next touch or key puts it back.
+- **A trap.** Browsers print the page's address on the paper. The secret part of a private link is taken out of the address while the window is open, and put back after. This was tested in Edge only. Safari and Firefox may report the end of printing at another moment, so look at a real file from each. If a browser never says that printing ended, the next touch or key puts it back.
 - **Limit.** The browser inside a wallet app may not be able to print. The page tells the client to take a screenshot then. Someone can change a file, and each file says so.
 
 ## Evidence carried forward
