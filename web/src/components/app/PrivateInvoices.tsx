@@ -1,19 +1,22 @@
 // A merchant's private invoices: make one, copy its locked link, look at it again. Nothing here is saved in the browser.
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, type PrivateInvoice } from "@/lib/api";
 import { useWallet } from "@/lib/wallet";
 import { asSentence, shortHash, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
 import { isoDay, todayIso } from "@/lib/invoice";
-import { CircleCheck } from "@/components/icons";
+import { CircleCheck, Lock, Plus, RefreshCw } from "@/components/icons";
+import { AmountInput, DrawnCheck } from "@/components/app/preview";
 import { PrivateReceipt } from "@/components/app/PrivateReceipt";
 import { ResolvePayment } from "@/components/app/ResolvePayment";
 import { ReceiptLinks, ShareReceipt } from "@/components/app/ShareReceipt";
-import { Button, Card, Chip, CopyChip, FloatInput, FormField, Notice, Row, Sheet, Shimmer, TextInput, type Tone } from "@/components/app/ui";
+import { TermsAndSupport } from "@/components/app/TermsAndSupport";
+import { Button, buttonClass, Card, CharCount, Chip, CopyChip, EmptyState, FormField, Notice, Row, Sheet, Shimmer, TextInput, type Tone } from "@/components/app/ui";
 
 /** The id goes after "#", which browsers keep to themselves, so it reaches no server log and no link preview. */
 const linkTo = (id: string) => `${location.origin}/private-invoice#${id}`;
 const usdc = (i: PrivateInvoice) => `${unitsToDecimal(i.terms.amount, USDC_MAINNET)} USDC`;
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "medium" });
+const clock = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 function StateChip({ invoice: i }: { invoice: PrivateInvoice }) {
   const [tone, text, hint]: [Tone, string, string] =
@@ -27,14 +30,14 @@ function StateChip({ invoice: i }: { invoice: PrivateInvoice }) {
   return <Chip tone={tone} hint={hint}>{text}</Chip>;
 }
 
-/** Everything the merchant signed. The same for both sides. */
-export function PrivateInvoiceDetails({ invoice: i }: { invoice: PrivateInvoice }) {
+/** Everything the merchant signed. The same for both sides. `short` is for a sheet that already shows the first three large. */
+export function PrivateInvoiceDetails({ invoice: i, short }: { invoice: PrivateInvoice; short?: boolean }) {
   const { terms: t } = i;
   return (
     <div>
-      <Row label="Status"><StateChip invoice={i} /></Row>
-      <Row label="For">{t.description}</Row>
-      <Row label="Amount">{usdc(i)}</Row>
+      {!short && <Row label="Status"><StateChip invoice={i} /></Row>}
+      {!short && <Row label="For">{t.description}</Row>}
+      {!short && <Row label="Amount">{usdc(i)}</Row>}
       <Row label="From"><span className="break-all">{t.merchant}</span></Row>
       <Row label="Only for"><span className="break-all font-mono text-[13px]">{t.payer}</span></Row>
       {t.dueDate && <Row label="Due">{day(`${t.dueDate}T12:00:00`)}</Row>}
@@ -61,7 +64,7 @@ function Setup({ tested, sent }: { tested: boolean; sent: boolean }) {
     [sent, "Send your first private invoice", "You need your client's BNB Smart Chain address."],
   ];
   return (
-    <Card className="mt-5 max-w-[560px]">
+    <Card>
       <h2 className="text-[17px] font-bold tracking-[-0.02em]">Get ready for your first private payment</h2>
       <ol className="mt-3 flex flex-col gap-3">
         {steps.map(([done, title, body]) => (
@@ -78,8 +81,12 @@ function Setup({ tested, sent }: { tested: boolean; sent: boolean }) {
   );
 }
 
-/** `tests` goes up when the wallet test passes, so the list and the steps load again. */
-export function PrivateInvoices({ account, tests, onSignedOut }: { account: string; tests?: number; onSignedOut: () => void }) {
+/**
+ * The signed-in page in the two columns of Get Paid: the new invoice and the list on the left, the balance, the first steps
+ * and the withdrawal on the right. Written in the order of a phone, which is also the order of the Tab key.
+ * `tests` goes up when the wallet test passes, so the list and the steps load again. `onPaid` runs when an invoice turns to Paid.
+ */
+export function PrivateInvoices({ account, tests, balance, withdrawal, note, onPaid, onSignedOut }: { account: string; tests: number; balance: ReactNode; withdrawal: ReactNode; note: ReactNode; onPaid: () => void; onSignedOut: () => void }) {
   const { signLink } = useWallet();
   const [form, setForm] = useState(BLANK);
   const [list, setList] = useState<PrivateInvoice[] | null>(null);
@@ -90,25 +97,38 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
   /** Goes up with each new link to a receipt, so the list of links loads again. */
   const [shared, setShared] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** Shown next to what went wrong: the form, or the list. */
+  const [error, setError] = useState<{ at: "form" | "list"; says: string } | null>(null);
+  const [tried, setTried] = useState(false);
   /** What "Check payments" found, for as long as that list is the one on the screen. */
   const [checked, setChecked] = useState<{ list: PrivateInvoice[]; says: string } | null>(null);
 
-  const run = useCallback(async (fn: () => Promise<unknown>) => {
+  const run = useCallback(async (fn: () => Promise<unknown>, at: "form" | "list" = "list") => {
     setError(null);
     try {
       await fn();
     } catch (e: any) {
       if (e instanceof ApiError && e.code === "signed_out") return onSignedOut();
-      setError(asSentence(String(e?.message ?? e)));
+      setError({ at, says: asSentence(String(e?.message ?? e)) });
     }
   }, [onSignedOut]);
+  /** The list on the screen. It stays the same object while nothing changed. */
+  const shown = useRef<PrivateInvoice[] | null>(null);
+  const asked = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++asked.current;
     const r = await api.privateInvoices(account);
+    // A newer request is on its way, and an older answer must not replace what it brings.
+    if (mine !== asked.current) return shown.current;
+    const before = shown.current;
     setTested(r.tested);
+    if (JSON.stringify(before) === JSON.stringify(r.invoices)) return before;
+    shown.current = r.invoices;
     setList(r.invoices);
+    setOpen((o) => o && (r.invoices.find((i) => i.id === o.id) ?? o));
+    if (before?.some((b) => b.state !== "settled" && r.invoices.some((i) => i.id === b.id && i.state === "settled"))) onPaid();
     return r.invoices;
-  }, [account]);
+  }, [account, onPaid]);
   useEffect(() => void run(load), [run, load, tests]);
   const close = useCallback(() => {
     setOpen(null);
@@ -119,10 +139,10 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
     setBusy(true);
     setChecked(null);
     await run(async () => {
+      const before = shown.current;
       const now = await load();
-      const at = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       // Not "no payment": the server shows what it saved last when NEAR Intents doesn't answer.
-      setChecked({ list: now, says: JSON.stringify(now) === JSON.stringify(list) ? `Checked at ${at}: nothing new to show yet. A payment can take a few minutes to appear.` : `Checked at ${at}: the list is updated.` });
+      if (now) setChecked({ list: now, says: now === before ? `Checked at ${clock()}: nothing new to show yet. A payment can take a few minutes to appear.` : `Checked at ${clock()}: the list is updated.` });
     });
     setBusy(false);
   };
@@ -131,8 +151,17 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
     const { value } = e.target as HTMLInputElement; // read now: React may run the update later
     setForm((f) => ({ ...f, [k]: value }));
   };
+  // Only what is empty. What an invoice may say is the server's to decide.
+  const wrong = {
+    amount: tried && !form.amount.trim() && "Enter an amount.",
+    payer: tried && !form.payer.trim() && "Enter the wallet your client pays from.",
+    description: tried && !form.description.trim() && "Say what the payment is for. Your client sees this.",
+  };
   const create = async (e: FormEvent) => {
     e.preventDefault();
+    setTried(true);
+    const empty = (["amount", "payer", "description"] as const).find((k) => !form[k].trim());
+    if (empty) return document.getElementById(`pi-${empty}`)?.focus();
     setBusy(true);
     await run(async () => {
       const entry = { account, payer: form.payer.trim(), amount: form.amount.trim(), description: form.description.trim(), dueDate: form.dueDate || undefined };
@@ -145,75 +174,112 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
       });
       setMade((await api.createPrivateInvoice({ ...entry, expires, token })).id);
       setForm(BLANK);
+      setTried(false);
       await load();
-    });
+    }, "form");
     setBusy(false);
   };
 
   return (
     <>
-      {list && <Setup tested={tested} sent={list.length > 0} />}
-      <Card className="mt-5 flex max-w-[560px] flex-col gap-4">
-        <div>
-          <h2 className="text-[17px] font-bold tracking-[-0.02em]">New private invoice</h2>
-          <p className="mt-1 text-[14px] leading-relaxed text-muted">Only the wallet you name can open it. Do the withdrawal test on this page first, or your client can't get a price. Their page says whether paying is open.</p>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,56fr)_minmax(0,44fr)] lg:grid-rows-[auto_1fr]">
+        <div className="flex flex-col gap-6 lg:col-start-2">
+          {balance}
+          {list && <Setup tested={tested} sent={list.length > 0} />}
         </div>
-        {made ? (
-          <>
-            <Notice tone="success" title="Your private invoice is ready">The link shows nothing until your client signs in with the wallet you named.</Notice>
-            <div className="break-all rounded-xl border border-border bg-surface-secondary px-4 py-3 font-mono text-[13px]">{linkTo(made)}</div>
-            <div className="flex flex-wrap gap-2">
-              <CopyChip text={linkTo(made)} label="Copy link" />
-              <a href={linkTo(made)} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-full border border-border px-3.5 text-[13px] font-semibold hover:bg-default">See what a stranger sees</a>
-              <Button size="sm" variant="secondary" onClick={() => setMade(null)}>Make another</Button>
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <Card className="flex flex-col gap-6 !p-6 sm:!p-7">
+            {made ? (
+              <>
+                <div role="status" className="flex items-center gap-4">
+                  <DrawnCheck className="shrink-0 text-success" />
+                  <div>
+                    <h2 className="text-[24px] font-extrabold leading-tight tracking-[-0.03em]">Your private invoice is ready</h2>
+                    <p className="mt-1 text-[14.5px] leading-relaxed text-muted">The link shows nothing until your client signs in with the wallet you named.</p>
+                  </div>
+                </div>
+                <div className="break-all rounded-xl border border-border bg-surface-secondary px-4 py-3 font-mono text-[13.5px]">{linkTo(made)}</div>
+                <div className="flex flex-wrap gap-2">
+                  <CopyChip text={linkTo(made)} label="Copy link" />
+                  <a href={linkTo(made)} target="_blank" rel="noopener noreferrer" className={buttonClass({ variant: "ghost", size: "sm" })}>See what a stranger sees</a>
+                </div>
+                <Button onClick={() => setMade(null)} className="self-start"><Plus size={17} aria-hidden /> Make another</Button>
+              </>
+            ) : (
+              <>
+                <div>
+                  <h2 className="text-[19px] font-bold tracking-[-0.02em]">New private invoice</h2>
+                  <p className="mt-1 text-[14.5px] leading-relaxed text-muted">
+                    Only the wallet you name can open it. {list && !tested && "Do the withdrawal test on this page first, or your client can't get a price. "}Their page says whether paying is open.
+                  </p>
+                </div>
+                <form onSubmit={create} noValidate>
+                  <fieldset disabled={busy} className="flex flex-col gap-6">
+                    <div className="flex flex-col gap-2">
+                      <label htmlFor="pi-amount" className="text-[13.5px] font-semibold">Amount in USDC</label>
+                      <AmountInput id="pi-amount" value={form.amount} onChange={(amount) => setForm((f) => ({ ...f, amount }))} invalid={!!wrong.amount} describedBy="pi-amount-note" aside={<span className="text-[15px] font-bold">USDC</span>} />
+                      <p id="pi-amount-note" className={wrong.amount ? "text-[13px] font-semibold text-danger" : "text-[13px] text-muted"}>{wrong.amount || "200 USDC at most. Real money, so keep amounts small."}</p>
+                    </div>
+                    <FormField label="Client's BNB Smart Chain wallet" note="The address they pay from. It starts with 0x." error={wrong.payer}>
+                      <TextInput id="pi-payer" value={form.payer} onChange={set("payer")} autoComplete="off" spellCheck={false} className="font-mono" />
+                    </FormField>
+                    <FormField label="What is this for?" note="Your client sees this on the invoice. It's never public." counter={<CharCount value={form.description} max={200} />} error={wrong.description}>
+                      <TextInput id="pi-description" value={form.description} onChange={set("description")} maxLength={200} placeholder="Logo design, two rounds of changes" autoComplete="off" />
+                    </FormField>
+                    <FormField label={<>Due date <span className="font-normal text-muted">(optional)</span></>} note="It can be paid for 30 days after this day, or after today if you leave it empty.">
+                      <TextInput type="date" value={form.dueDate} onChange={set("dueDate")} min={todayIso()} max={isoDay(new Date(Date.now() + 365 * 86_400_000))} className="max-w-[220px]" />
+                    </FormField>
+                    <PrivacyNote />
+                    {error?.at === "form" && <Notice tone="danger" title="The invoice wasn't created">{error.says}</Notice>}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button type="submit" size="lg" busy={busy}><Lock size={18} aria-hidden /> {busy ? "Waiting for your wallet…" : "Sign and create"}</Button>
+                      <p className="max-w-[34ch] text-[13px] text-muted">Your wallet opens to sign a short message. No fee, and no money moves.</p>
+                    </div>
+                    <p className="text-[13px] text-muted">Before you send an invoice, read the <TermsAndSupport /></p>
+                  </fieldset>
+                </form>
+              </>
+            )}
+          </Card>
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-[19px] font-bold tracking-[-0.02em]">Your private invoices</h2>
+              {!!list?.length && <Button size="sm" variant="secondary" busy={busy} onClick={check}><RefreshCw size={14} aria-hidden /> Check payments</Button>}
             </div>
-          </>
-        ) : (
-          <form onSubmit={create} className="flex flex-col gap-3">
-            <FloatInput label="Client's BNB Smart Chain wallet (0x…)" value={form.payer} onChange={set("payer")} disabled={busy} autoComplete="off" spellCheck={false} required />
-            <FloatInput label="Amount in USDC" note="200 USDC at most." value={form.amount} onChange={set("amount")} disabled={busy} inputMode="decimal" autoComplete="off" required />
-            <FloatInput label="What is this for?" value={form.description} onChange={set("description")} disabled={busy} maxLength={200} autoComplete="off" required />
-            <FormField label={<>Due date <span className="font-normal text-muted">(optional)</span></>} note="It can be paid for 30 days after this day, or after today if you leave it empty.">
-              <TextInput type="date" value={form.dueDate} onChange={set("dueDate")} disabled={busy} min={todayIso()} max={isoDay(new Date(Date.now() + 365 * 86_400_000))} className="max-w-[220px]" />
-            </FormField>
-            <PrivacyNote />
-            <Button type="submit" busy={busy} className="self-start">{busy ? "Waiting for your wallet…" : "Sign and create"}</Button>
-          </form>
-        )}
-        {error && <Notice tone="danger">{error}</Notice>}
-      </Card>
-
-      <Card className="mt-5 max-w-[560px]">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-[17px] font-bold tracking-[-0.02em]">Your private invoices</h2>
-          {!!list?.length && <Button size="sm" variant="secondary" busy={busy} onClick={check}>Check payments</Button>}
+            <p role="status" className="text-[13px] leading-relaxed text-muted">{checked?.list === list && checked?.says}</p>
+            {error?.at === "list" && <div className="mt-3"><Notice tone="danger" action={!list && <Button size="sm" variant="secondary" onClick={() => run(load)}>Try again</Button>}>{error.says}</Notice></div>}
+            {!list ? (
+              !error && <Shimmer className="mt-3 h-12 w-full rounded-xl" />
+            ) : list.length === 0 ? (
+              <EmptyState title="No private invoices yet" body="Make your first one above. Only the client you name can open it." />
+            ) : (
+              <ul className="mt-2">
+                {list.map((i) => (
+                  <li key={i.id} className="border-b border-border/60 last:border-0">
+                    <button type="button" onClick={() => setOpen(i)} className="flex w-full items-center justify-between gap-4 rounded-lg px-1 py-3 text-left text-[14px] transition-colors hover:bg-surface-secondary/60">
+                      <span className="min-w-0">
+                        <span className="block truncate font-semibold">{i.terms.description}</span>
+                        <span className="block font-mono text-[12px] text-muted">{shortHash(i.terms.payer)}</span>
+                      </span>
+                      <span className="flex shrink-0 flex-col items-end gap-1">
+                        <span className="tnum font-bold">{usdc(i)}</span>
+                        <StateChip invoice={i} />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {list && list.length >= 100 && <p className="mt-2 text-[13px] text-muted">Showing the newest 100.</p>}
+          </Card>
+          <ReceiptLinks account={account} made={shared} onSignedOut={onSignedOut} />
         </div>
-        <p role="status" className="text-[13px] leading-relaxed text-muted">{checked?.list === list && checked?.says}</p>
-        {!list ? (
-          error ? <Button size="sm" variant="secondary" className="mt-3" onClick={() => run(load)}>Try again</Button> : <Shimmer className="mt-3 h-11 w-full rounded-xl" />
-        ) : list.length === 0 ? (
-          <p className="mt-1 text-[14px] text-muted">None yet.</p>
-        ) : (
-          <ul className="mt-2">
-            {list.map((i) => (
-              <li key={i.id} className="border-b border-border/70 last:border-0">
-                <button type="button" onClick={() => setOpen(i)} className="flex w-full items-center justify-between gap-4 rounded-lg px-1 py-3 text-left text-[14px] hover:bg-default">
-                  <span className="min-w-0">
-                    <span className="block truncate font-semibold">{i.terms.description}</span>
-                    <span className="block font-mono text-[12px] text-muted">{shortHash(i.terms.payer)}</span>
-                  </span>
-                  <span className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="tnum font-bold">{usdc(i)}</span>
-                    <StateChip invoice={i} />
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {list && list.length >= 100 && <p className="mt-2 text-[13px] text-muted">Showing the newest 100.</p>}
-      </Card>
-      <ReceiptLinks account={account} made={shared} onSignedOut={onSignedOut} />
+        {/* Not sticky: with exact terms on it, it's taller than a screen, and "Sign and withdraw" has to stay in reach. */}
+        <div className="flex flex-col gap-6 lg:col-start-2">
+          <div id="withdraw" className="scroll-mt-24">{withdrawal}</div>
+          {note}
+        </div>
+      </div>
       <Sheet
         open={!!open}
         onClose={close}

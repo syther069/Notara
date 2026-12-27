@@ -127,7 +127,7 @@ export function PrivateWithdrawal({ account, onTested }: { account: string; onTe
   // One may be on its way, so nothing else is offered or claimed until the server has said.
   if (!now) {
     return (
-      <Card className="mt-5 flex max-w-[560px] flex-col gap-4">
+      <Card className="flex flex-col gap-4">
         {title}
         {problem}
         {busy ? <Shimmer className="h-24 w-full rounded-xl" /> : <Button variant="secondary" onClick={() => run(load)} className="self-start">Check again</Button>}
@@ -137,7 +137,7 @@ export function PrivateWithdrawal({ account, onTested }: { account: string; onTe
   // One at a time. While one is open, only that one is on screen.
   if (w && (w.state === "ready" || isOut)) {
     return (
-      <Card className="mt-5 flex max-w-[560px] flex-col gap-4">
+      <Card className="flex flex-col gap-4">
         {title}
         {isOut ? <WithdrawalStatus w={w} /> : <WithdrawalTerms key={w.id} w={w} busy={busy} signing={signing && <SignText text={signing} />} onSign={() => sign(w)} onCancel={() => real(() => withdrawals.cancel(account, w.id))} />}
         {problem}
@@ -145,7 +145,7 @@ export function PrivateWithdrawal({ account, onTested }: { account: string; onTe
     );
   }
   return (
-    <Card className="mt-5 flex max-w-[560px] flex-col gap-4">
+    <Card className="flex flex-col gap-4">
       <div>
         {title}
         <p className="mt-1 text-[14px] leading-relaxed text-muted">{now.real ? "You get exact terms first. No money moves until you agree to them and your wallet signs." : "This is a rehearsal. The terms are real, but no money can move from this page yet."}</p>
@@ -207,7 +207,7 @@ export function SignText({ text }: { text: string }) {
 /** How to reach the money without Notara. Shown before anyone relies on it. */
 export function RecoveryNote() {
   return (
-    <Card className="mt-5 max-w-[560px] text-[14px] leading-relaxed">
+    <Card className="text-[14px] leading-relaxed">
       <h2 className="text-[17px] font-bold tracking-[-0.02em]">If Notara is unavailable</h2>
       <p className="mt-1 text-muted">
         Your private balance belongs to your NEAR account, not to Notara. Sign in at{" "}
