@@ -138,6 +138,7 @@ export const stop = async () => {
 
 // ---- people
 
+const ANDROID = "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36";
 const PHONE = { width: 375, height: 812 }, DESK = { width: 1280, height: 800 };
 /** Hosts a page may ask for and doesn't get: a font, and the public list of NEAR wallets, which is answered below. */
 const KNOWN = ["fonts.googleapis.com"];
@@ -154,7 +155,7 @@ const people: Person[] = [];
 
 /** A new browser profile with nothing in it. */
 export async function person(size: "phone" | "desk" = "phone", prepare?: (c: BrowserContext) => Promise<void>): Promise<Person> {
-  const context = await browser.newContext({ viewport: size === "phone" ? PHONE : DESK, hasTouch: size === "phone", isMobile: size === "phone", reducedMotion: "reduce", locale: "en-US" });
+  const context = await browser.newContext({ viewport: size === "phone" ? PHONE : DESK, hasTouch: size === "phone", isMobile: size === "phone", ...(size === "phone" && { userAgent: ANDROID }), reducedMotion: "reduce", locale: "en-US" });
   context.setDefaultTimeout(process.env.CI ? 30_000 : 10_000);
   const asked: string[] = [], trouble: string[] = [];
   await context.route("**/*", (route) => {
@@ -168,6 +169,8 @@ export async function person(size: "phone" | "desk" = "phone", prepare?: (c: Bro
   });
   // tsx wraps functions in this helper, and the ones sent to the page need it there too.
   await context.addInitScript("globalThis.__name = (f) => f");
+  // Nobody can click in the browser's print window. This only notes that the page asked for it.
+  await context.addInitScript(() => void (window.print = () => document.documentElement.setAttribute("data-asked-to-print", "")));
   await prepare?.(context);
   const page = await context.newPage();
   await page.clock.install();

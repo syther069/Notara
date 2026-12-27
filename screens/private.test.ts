@@ -88,6 +88,32 @@ async function ready(size?: "phone" | "desk") {
 
 const row = (b: Business) => main(b).getByRole("button", { name: /CANARY logo design/ });
 
+/**
+ * Saves the receipt on the screen as a PDF and returns the words in it. The page has to be itself again after. With
+ * `silent`, the browser prints nothing and never says so, as in some wallet apps, and the next touch has to do it.
+ */
+async function savePdf({ page }: { page: Page }, where: Locator, silent = false) {
+  const [address, title] = [page.url(), await page.title()];
+  await press(where, "Save as PDF");
+  await page.locator("[data-asked-to-print]").waitFor({ state: "attached" });
+  // Browsers print these two on the paper.
+  assert.ok(!page.url().includes("#"), "the link's secret part would be printed");
+  assert.match(await page.title(), /^Notara receipt, saved \d{4}-\d\d-\d\d$/);
+  await page.emulateMedia({ media: "print" });
+  const words = await page.locator("body").innerText();
+  assert.match(words, /^Payment receipt/, "nothing of the page around it");
+  if (silent) await page.evaluate(() => window.dispatchEvent(new Event("pointerdown")));
+  else {
+    // Making the file also tells the page that printing ended.
+    const pdf = (await page.pdf({ format: "A4" })).toString("latin1");
+    assert.equal(pdf.match(/\/Type\s*\/Page\b/g)?.length, 1, "one sheet of paper");
+  }
+  await page.emulateMedia({ media: null });
+  await page.evaluate(() => document.documentElement.removeAttribute("data-asked-to-print"));
+  assert.deepEqual([page.url(), await page.title()], [address, title]);
+  return words;
+}
+
 // ---- journeys
 
 test("a client pays a private invoice, and the business shows one receipt to its accountant", async () => {
@@ -104,11 +130,17 @@ test("a client pays a private invoice, and the business shows one receipt to its
   await see(main(c), "This invoice is paid");
   await see(main(c), "Checked by Notara");
   await fits(c);
+  const [, { tx }] = latest();
+  const clients = await savePdf(c, main(c), true);
+  for (const part of ["CANARY logo design", "12.5 USDC", c.address, tx!]) assert.ok(clients.toLowerCase().includes(part.toLowerCase()), `the client's file has no ${part}`);
 
   await press(main(b), "Check payments");
   await row(b).getByText("Paid", { exact: true }).waitFor();
   await row(b).click();
   await see(sheet(b), "Your private balance now");
+  const own = await savePdf(b, sheet(b));
+  assert.ok(own.includes("CANARY logo design") && own.includes(b.account));
+  assert.ok(!/balance now|250/.test(own), "the business's balance is in the file");
   await press(sheet(b), "Show it to someone");
   await fill(sheet(b), "Who is it for?", "Priya Shah, accountant");
   await press(sheet(b), "See what they'll see");
@@ -129,6 +161,9 @@ test("a client pays a private invoice, and the business shows one receipt to its
   const shown = await main(priya).innerText();
   for (const secret of [c.address, b.account, latest()[1].tx!, id, "CANARY"]) assert.ok(!shown.toLowerCase().includes(secret.toLowerCase()), `the accountant sees ${secret}`);
   await fits(priya);
+  const file = await savePdf(priya, main(priya));
+  assert.ok(file.includes("Priya Shah, accountant") && file.includes("12.5 USDC") && file.includes("The business left out"));
+  for (const secret of [c.address, b.account, tx!, id, "CANARY"]) assert.ok(!file.toLowerCase().includes(secret.toLowerCase()), `the accountant's file has ${secret}`);
 
   // The right code in another browser, and any browser once the link is ended.
   const other = await person();
@@ -159,6 +194,28 @@ test("someone else's wallet learns nothing from the link", async () => {
   const shown = await stranger.page.content();
   for (const secret of ["CANARY", "12.5", b.account]) assert.ok(!shown.includes(secret), `a stranger sees ${secret}`);
   await fits(stranger);
+});
+
+test("on a phone without a wallet, the link opens in a wallet app, and the page notices a wallet that comes late", async () => {
+  const { link } = await ready();
+  const c = await person();
+  await c.page.goto(link);
+  await see(main(c), "Open it in your wallet app");
+  await main(c).getByRole("button", { name: "Copy link" }).waitFor();
+  const [metamask, okx] = await Promise.all(["Open in MetaMask", "Open in OKX Wallet"].map((name) => main(c).getByRole("link", { name }).getAttribute("href")));
+  assert.equal(metamask, `https://link.metamask.io/dapp/${link.replace("http://", "")}`);
+  assert.equal(new URL(okx!).searchParams.get("dappUrl"), link);
+  await fits(c);
+  await c.page.evaluate(() => {
+    (window as any).ethereum = { on() {}, removeListener() {}, request: async () => [] };
+    window.dispatchEvent(new Event("ethereum#initialized"));
+  });
+  await main(c).getByRole("button", { name: "Open with my wallet" }).waitFor();
+  // A computer has no wallet apps, so it isn't offered any.
+  const desk = await person("desk");
+  await desk.page.goto(link);
+  await see(main(desk), "No BNB wallet found");
+  assert.equal(await main(desk).getByRole("link", { name: /MetaMask/ }).count(), 0);
 });
 
 test("a returned payment can be paid again, but only when the client says so", async () => {
