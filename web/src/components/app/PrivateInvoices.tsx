@@ -177,7 +177,7 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
       <Card className="mt-5 max-w-[560px]">
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-[17px] font-bold tracking-[-0.02em]">Your private invoices</h2>
-          {list?.some((i) => !["unpaid", "settled", "review"].includes(i.state) && !i.needsMerchant) && <Button size="sm" variant="secondary" busy={busy} onClick={check}>Check payments</Button>}
+          {!!list?.length && <Button size="sm" variant="secondary" busy={busy} onClick={check}>Check payments</Button>}
         </div>
         {!list ? (
           error ? <Button size="sm" variant="secondary" className="mt-3" onClick={() => run(load)}>Try again</Button> : <Shimmer className="mt-3 h-11 w-full rounded-xl" />
