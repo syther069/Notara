@@ -119,6 +119,8 @@ async function savePdf({ page }: { page: Page }, where: Locator, silent = false)
 test("a client pays a private invoice, and the business shows one receipt to its accountant", async () => {
   const { b, c, link, id } = await ready();
   await see(main(c), "12.5 USDC");
+  await press(main(b), "Check payments");
+  await see(main(b), "nothing new to show yet");
   await pay(c);
   await see(main(c), "Your wallet sent the payment");
   assert.equal(c.wallet.sent.length, 1);
@@ -136,6 +138,8 @@ test("a client pays a private invoice, and the business shows one receipt to its
 
   await press(main(b), "Check payments");
   await row(b).getByText("Paid", { exact: true }).waitFor();
+  await see(main(b), "the list is updated");
+  assert.equal(await main(b).getByText("nothing new").count(), 0);
   await row(b).click();
   await see(sheet(b), "Your private balance now");
   const own = await savePdf(b, sheet(b));
@@ -216,6 +220,25 @@ test("on a phone without a wallet, the link opens in a wallet app, and the page 
   await desk.page.goto(link);
   await see(main(desk), "No BNB wallet found");
   assert.equal(await main(desk).getByRole("link", { name: /MetaMask/ }).count(), 0);
+});
+
+test("the wallet chooser starts on the network the page needs, and a wallet that never answers gets a fitting tip", async () => {
+  const b = await business();
+  b.wallet.silent = true;
+  for (const [path, network, tip] of [["/get-paid", "Testnet", true], ["/private", "Mainnet", false], ["/get-paid", "Testnet", true]] as const) {
+    await b.page.goto(SITE + path);
+    const before = b.wallet.asked;
+    await b.page.getByRole("banner").getByRole("button", { name: "Connect NEAR wallet" }).click();
+    assert.ok(await sheet(b).getByRole("radio", { name: network }).isChecked(), `${path} doesn't start on ${network}`);
+    await press(sheet(b), /Stand-in Wallet/);
+    while (b.wallet.asked === before) await b.page.waitForTimeout(50);
+    await b.page.clock.fastForward(121_000);
+    const said = b.page.getByText("Your wallet didn't answer within 2 minutes");
+    await said.waitFor();
+    assert.equal((await said.innerText()).includes("On testnet, Intear Wallet"), tip, `the tip on ${network}`);
+    // Picking a network is remembered. This visitor never finished, so start the next page as a new one.
+    await b.page.evaluate(() => localStorage.clear());
+  }
 });
 
 test("a returned payment can be paid again, but only when the client says so", async () => {

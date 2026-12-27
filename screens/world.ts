@@ -189,8 +189,11 @@ export async function business(size: "phone" | "desk" = "desk", balance = "25000
   balances.set(account, balance);
   /** The texts and transactions this wallet approved. */
   const approved: any[] = [];
+  /** With `silent`, the wallet is asked to connect and never answers. */
+  const wallet = { silent: false, asked: 0 };
   const who = await person(size, async (c) => {
-    await c.exposeFunction("nearWallet", (what: "sign" | "send", p: any) => {
+    await c.exposeFunction("nearWallet", (what: "connect" | "sign" | "send", p: any) => {
+      if (what === "connect") return ++wallet.asked && wallet.silent ? new Promise(() => {}) : undefined;
       approved.push(p);
       if (what === "send") {
         const [{ params: { methodName, args } }] = p.actions;
@@ -202,13 +205,11 @@ export async function business(size: "phone" | "desk" = "desk", balance = "25000
       return { accountId: account, publicKey, signature: Buffer.from(key.sign(text).signature).toString("base64") };
     });
     await c.addInitScript(({ accountId, publicKey }) => {
-      // What someone gets by picking mainnet in the header.
-      localStorage.setItem("notara-network", "mainnet");
       const ask = (window as any).nearWallet;
       const yes = { signMessage: true, signTransaction: true, signAndSendTransaction: true, signAndSendTransactions: true, signInWithoutAddKey: true, mainnet: true, testnet: true };
       const detail = {
         manifest: { id: "stand-in", name: "Stand-in Wallet", icon: "data:image/gif;base64,R0lGODlhAQABAAAAACw=", description: "", website: "", version: "1.0.0", type: "injected", permissions: {}, features: yes },
-        signIn: async () => [{ accountId, publicKey }], getAccounts: async () => [{ accountId, publicKey }], signOut: async () => {},
+        signIn: async () => (await ask("connect"), [{ accountId, publicKey }]), getAccounts: async () => [{ accountId, publicKey }], signOut: async () => {},
         // The nonce is a typed array, which can't leave the page as it is.
         signMessage: (p: any) => ask("sign", { ...p, nonce: Array.from(p.nonce) }),
         signAndSendTransaction: (p: any) => ask("send", p),
@@ -216,7 +217,7 @@ export async function business(size: "phone" | "desk" = "desk", balance = "25000
       window.addEventListener("near-selector-ready", () => window.dispatchEvent(new CustomEvent("near-wallet-injected", { detail })));
     }, { accountId: account, publicKey });
   });
-  return { ...who, account, approved };
+  return { ...who, account, approved, wallet };
 }
 
 /** A client with a BNB Smart Chain wallet that holds enough USDT and BNB. */
