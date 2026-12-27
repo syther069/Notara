@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api";
 import { asSentence } from "@/lib/format";
 import { receipts, type SharedReceipt } from "@/lib/privateReceipt";
 import { SharedReceiptView } from "@/components/app/PrivateReceipt";
+import { SaveReceipt } from "@/components/app/SaveReceipt";
 import { Button, Card, FloatInput, Notice, Shimmer } from "@/components/app/ui";
 
 export function PrivateReceiptPage() {
@@ -56,7 +57,10 @@ function Closed({ link }: { link: string }) {
   if (shown) {
     return (
       <Frame>
-        <Card><SharedReceiptView shown={shown} /></Card>
+        <Card className="flex flex-col gap-4">
+          <SharedReceiptView shown={shown} />
+          <SaveReceipt note="The file has only what you see here."><SharedReceiptView shown={shown} saved /></SaveReceipt>
+        </Card>
         <p className="text-[13px] leading-relaxed text-muted">Only this browser can open the link now. The person who sent it can end it at any time.</p>
       </Frame>
     );

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { ApiError, type PrivateInvoice } from "@/lib/api";
 import { asSentence } from "@/lib/format";
 import { receipts, type Receipt, type SharedReceipt, type ShareableField } from "@/lib/privateReceipt";
+import { SaveReceipt } from "@/components/app/SaveReceipt";
 import { Button, Notice, Row, Shimmer } from "@/components/app/ui";
 
 export const moment = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -38,8 +39,8 @@ export function PrivateReceipt({ invoice, onSignedOut }: { invoice: PrivateInvoi
 
   if (error) return <Notice tone="danger" action={<Button size="sm" variant="secondary" onClick={load}>Try again</Button>}>{error}</Notice>;
   if (!r) return <Shimmer className="h-64 w-full rounded-2xl" />;
-  return (
-    <div className="flex flex-col gap-4">
+  const parts = (
+    <>
       <Part title="Signed by the business" note="The business signed these terms with its wallet when it made the invoice. Notara checked the signature.">
         <Row label="For">{r.description}</Row>
         <Row label="Amount">{r.amount} {r.asset}</Row>
@@ -61,11 +62,20 @@ export function PrivateReceipt({ invoice, onSignedOut }: { invoice: PrivateInvoi
           )}
         </Row>
       </Part>
+    </>
+  );
+  return (
+    <div className="flex flex-col gap-4">
+      {parts}
       {role === "merchant" && (
         <Part title="Your private balance now" note="Only you see this. It's everything in your private balance, so it can't prove this one payment.">
           <Row label="Balance">{r.merchantBalance === undefined ? "Couldn't be read right now" : `${r.merchantBalance} USDC`}</Row>
         </Part>
       )}
+      {/* Never the balance, because it's about the whole business. */}
+      <SaveReceipt note={role === "merchant" ? "The file has the client's wallet and the transaction, but not your balance. To show someone less, use \"Show it to someone\"." : "The file has your wallet and the transaction. A wallet app's browser may not be able to save files. Then take a screenshot."}>
+        <div className="flex flex-col gap-4">{parts}</div>
+      </SaveReceipt>
     </div>
   );
 }
@@ -73,14 +83,14 @@ export function PrivateReceipt({ invoice, onSignedOut }: { invoice: PrivateInvoi
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateStyle: "long", timeZone: "UTC" });
 const SHAREABLE: Record<Exclude<ShareableField, "asset">, string> = { merchantName: "Business name", description: "What it was for", amount: "Amount", paidAt: "Day it was paid", invoiceId: "Invoice number" };
 
-/** What the person behind a link sees. The merchant's preview is this same component, with the same answer from the server. */
-export function SharedReceiptView({ shown: { person, until, receipt: r } }: { shown: SharedReceipt }) {
+/** What the person behind a link sees. The merchant's preview is this same component, with the same answer from the server. `saved` is for a copy in a file. */
+export function SharedReceiptView({ shown: { person, until, receipt: r }, saved }: { shown: SharedReceipt; saved?: boolean }) {
   const hidden = Object.entries(SHAREABLE).filter(([field]) => r[field as ShareableField] === undefined).map(([, label]) => label.toLowerCase());
   return (
     <div className="flex flex-col gap-4">
       <div>
         <Row label="Shown to">{person}</Row>
-        <Row label="Can be opened until">{moment(until)}</Row>
+        {!saved && <Row label="Can be opened until">{moment(until)}</Row>}
       </div>
       {r.merchantName !== undefined && (
         <Part title="Written by the business" note="The business typed this name for you. Notara didn't check it.">

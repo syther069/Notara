@@ -593,3 +593,12 @@ ol.steps { padding: 0; margin: 0; }
 
 /* ---------------------------------------------------------------- illustrations that look like live UI say so */
 .example-tag { display: inline-flex; align-items: center; margin-left: auto; padding: 1px 8px; border-radius: var(--r-pill); font: 700 11.5px/1.6 var(--font-body); letter-spacing: 0.02em; color: var(--text-muted); border: 1px dashed var(--border-strong); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- a saved receipt: only on paper or in a PDF, and nothing else with it */
+.receipt-print { display: none; }
+@media print {
+  body:has(> .receipt-print) > :not(.receipt-print) { display: none !important; }
+  html:has(.receipt-print), body:has(> .receipt-print) { background: #fff !important; overflow: visible !important; }
+  .receipt-print { display: block; background: #fff; }
+  .receipt-print section { break-inside: avoid; }
+}
