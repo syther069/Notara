@@ -72,7 +72,7 @@ export function FinishedWithdrawals({ account, ended, onSignedOut }: { account: 
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-[13px] leading-relaxed text-muted">A withdrawal stays here for 30 days, or until the last link you make for it ends.</p>
+            <p className="mt-2 text-[13px] leading-relaxed text-muted">A withdrawal stays here for 30 days, or until the end date of the last link you make for it.</p>
           </>
         )}
         {error && <div className="mt-3"><Notice tone="danger" action={<Button size="sm" variant="secondary" disabled={busy} onClick={() => run(load)}>Try again</Button>}>{error}</Notice></div>}

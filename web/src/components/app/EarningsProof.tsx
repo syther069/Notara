@@ -1,7 +1,6 @@
 // A business shows one person that it was paid at least an amount between two days, such as a landlord or a visa office.
 // They see yes or no, never a client or a single amount. Nothing here is saved in the browser.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { isoDay, todayIso } from "@/lib/invoice";
 import { earnings, type EarningsChoice, type EarningsLink, type SharedEarnings } from "@/lib/privateEarnings";
 import { EndNote, endOf, inDays, LastDay, LinkMade, LinkRow, useRequest } from "@/components/app/LinkParts";
 import { usdc } from "@/components/app/OriginView";
@@ -73,10 +72,11 @@ export function EarningsProof({ account, onSignedOut }: { account: string; onSig
   );
 }
 
-const YEAR_MS = 364 * 86_400_000;
+/** The day it is in UTC, some days back. The rule counts in UTC, and a day that hasn't started there is refused. */
+const utcDay = (back = 0) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
 
 function NewProof({ account, onMade, onSignedOut }: { account: string; onMade: () => void; onSignedOut: () => void }) {
-  const [form, setForm] = useState({ person: "", name: "", atLeast: "", from: "", to: todayIso() });
+  const [form, setForm] = useState({ person: "", name: "", atLeast: "", from: "", to: utcDay() });
   const [date, setDate] = useState(() => inDays(14));
   /** What was entered, with what it looks like. Making the link sends these same choices. */
   const [preview, setPreview] = useState<{ choice: EarningsChoice; shown: SharedEarnings; look: string } | null>(null);
@@ -88,7 +88,7 @@ function NewProof({ account, onMade, onSignedOut }: { account: string; onMade: (
   useEffect(() => top.current?.focus(), [step]);
   const heading = (text: string) => <h3 ref={top} tabIndex={-1} className="text-[15px] font-bold outline-none">{text}</h3>;
   const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
-  const oldest = isoDay(new Date(Date.now() - YEAR_MS));
+  const oldest = utcDay(364);
 
   const look = (e: FormEvent) => {
     e.preventDefault();
@@ -133,7 +133,7 @@ function NewProof({ account, onMade, onSignedOut }: { account: string; onMade: (
         <TextInput type="date" value={form.from} onChange={set("from")} disabled={busy} min={oldest} max={form.to} required className="max-w-[220px]" />
       </FormField>
       <FormField label="Last day" note="Days start and end in UTC.">
-        <TextInput type="date" value={form.to} onChange={set("to")} disabled={busy} min={form.from || oldest} max={todayIso()} required className="max-w-[220px]" />
+        <TextInput type="date" value={form.to} onChange={set("to")} disabled={busy} min={form.from || oldest} max={utcDay()} required className="max-w-[220px]" />
       </FormField>
       <FloatInput label="Who is it for?" note="They see this too. For example: Priya Shah, landlord." value={form.person} onChange={set("person")} disabled={busy} maxLength={80} autoComplete="off" required />
       <FloatInput label="Your business name" note="The page will say that Notara didn't check it." value={form.name} onChange={set("name")} disabled={busy} maxLength={80} autoComplete="organization" required />

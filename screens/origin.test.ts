@@ -187,12 +187,15 @@ for (const [size, theme] of [["desk", "light"], ["phone", "dark"], ["desk", "dar
     for (const secret of [c.address, deposit!]) assert.ok(!later.includes(secret.toLowerCase()), `the reviewer still sees ${secret}`);
 
     // A landlord learns yes or no, and nothing about clients or payments.
+    // It counts days in UTC, so it is asked from a place where it's another day.
+    const timezoneId = new Date().getUTCHours() < 11 ? "Etc/GMT+12" : "Pacific/Kiritimati";
+    await (await b.context.newCDPSession(b.page)).send("Emulation.setTimezoneOverride", { timezoneId });
     await b.page.reload();
     await press(main(b), "New proof");
     const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
     await fill(sheet(b), "At least, in USDC", "25");
     await fill(sheet(b), "First day", day(3));
-    await sheet(b).getByLabel("Last day", { exact: true }).fill(day(0));
+    assert.equal(await sheet(b).getByLabel("Last day", { exact: true }).inputValue(), day(0));
     await fill(sheet(b), "Who is it for?", "Lena, landlord");
     await fill(sheet(b), "Your business name", "Studio Nine");
     await looksRight(b, theme);
