@@ -1,0 +1,79 @@
+{
+ "madeAt": 1798372800000,
+ "merchant": "saved.example.near",
+ "payer": "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed",
+ "ids": {
+  "unpaid": "cp_gTpspNUDM8_zQCulgxQOhZWNS9igMDGs0zmuHlhCipc",
+  "returned": "cp_2IG9dSZWsP5_tbHO7BStnjAI30nf__b1ASHFe1eXbWc",
+  "closed": "cp_0tNEVAgWaeFDnbsT1hgKejpLkMRVyNDa3-NhKtQZyB0"
+ },
+ "schema": [
+  "CREATE TABLE private_invoices (\n    id text primary key, merchant text not null, payer text not null, created_at text not null, delete_at text not null, sealed text not null)",
+  "CREATE INDEX private_invoices_merchant on private_invoices (merchant, created_at)",
+  "CREATE INDEX private_invoices_payer on private_invoices (payer, created_at)",
+  "CREATE TABLE private_attempts (\n    id text primary key, invoice_id text not null references private_invoices (id) on delete cascade, version integer not null default 0,\n    state text not null check (state in ('awaiting', 'incomplete', 'processing', 'unclear', 'review', 'settled', 'refunded', 'failed')),\n    standing text not null, deposit text not null unique, settled_by text unique, quote text, quote_until text not null, paid_at text,\n    check ((state = 'settled') = (settled_by is not null)))",
+  "CREATE UNIQUE INDEX private_attempts_open on private_attempts (invoice_id) where state not in ('refunded', 'failed')",
+  "CREATE TABLE private_tested (merchant text primary key, until text not null, sealed text not null)"
+ ],
+ "rows": {
+  "private_invoices": [
+   {
+    "id": "cp_gTpspNUDM8_zQCulgxQOhZWNS9igMDGs0zmuHlhCipc",
+    "merchant": "-RD7ldkuc6e0lIidtOxSoCXIENlDgJdyzGs28kl8SGI",
+    "payer": "lb_GIhGgD2fbDWROCsz8I1c1YqvlfTgGrZJgDO4i2Kc",
+    "created_at": "2026-12-27T12:00:00.000Z",
+    "delete_at": "2027-03-12T00:00:00.000Z",
+    "sealed": "a2KHxZ7qqRyhMmmTOfBGqJEBK5q7nWTsCkgHDiU1HAHXiKqpieDuxvUHdbDSYN5RJxFNO_jxLkpU2kVVDRvRhWMkSKE4lzwfBbJG7Kgqlf57zlJ_fBiPyt5K1wH_tMWZsbV5DEwc96BQ3TbynjAKTrzOw5AOXxoKIsztnQLqumKXNh5im9O0U5Ds_iQPxlyCqw_0lbMqOwAKnio-9vh48_LXgL-CDXSlKDUy32erTCb-6eEdLmixY7-7LcEh9N8iQcDYg9pYUxspTQOHXNcq_D88qfRIDZuPky7KL1LqcATSdO28JElsut4tWxFqAcRJzuDnKTTZOntR5qZQNDY9au8K64HqwI5sxKneoPaGzHkGzT6DEdd2q7R1HLKkxNGJ3w-OKhwEWwtj2ZcYHnZ_bg0RuLY0SnVHEQFC-0eSKhF5ODh7IMurJtUF6ofPYcQa5lkOEN6QgZynJWj0ZijO-icBvdbJCVOw4Fte-ny_qZcCq8DAMH5hRezQvoOEVIf8DxpS9oEnXwXCkGQXgQrKgFY15CutnC5nqQlXOIyvVwUR32lQGzW9Ye3nxhwUERBclJarf4HraNzovZCwuwY4sZeHgrfWBni7dtZohqxtZdeUEgtiJ0XvwuNzc6MUFZrvHqzPro4YC2IbQV7O9M9u0cN4zADA9Q-C9n3dXwIvZlkTgLPfhWqymulpp7BrBwWxbsvjoE9tu1wEeUW6xt8LWJnVxMOdb6a808ZBcKijbEWUgFb049BDy94szPxUiMiD-o3IGrtGSzD3KyOi612ZiVH8zMaRy7CjCpJBssUBSGaOyexHwTd5qDzic41pSvdFJwp3VE6g5BodzwcUzYTUllXeEuEvP5iY3zVR_lFHdXQopHmr-hBA3D7dFJBB8hcSs0Bl-TV_JtH5FnQeYrbFnMSQYU4NRQWYqPLeRmi2WavAJoJ1lJvPeDUXdPnFChSPVblHRRGj-MyCFzbSyp3ARPoYpSAsIz01-LNOiuzx_JA8muj-l7fHnth1EpyYsab7-WgNRMobxGMaGcewwXhQb7LqaiEoAYDuRGPxNEvySah59hg3PbTM_pNNAhKqyJ-riI_tP1wi7I9CZ2K-9st6ulgTT65AIPbUM0r5G3w5tE0YaRqlFmg2GBsZIdCHqyKizBzD4fuBy7iTgH54tAII1t_5X5dIKufSASKApr3HibR995GUNuSJVdIR4-wlNXZwcjNSPg0NjioXrxdIgJhtgMItwSXKVG3qNBATnJ2OTTKxacNGmSSF_Aycza5S2OKVEIqMl20VlypDMwB-0MOGwH997z7nfMot0eUC06_vVkxC56-JRyGn1x_FdZ_mfPx5L3jUsGOjf90QEkwAiHu2bGe-pYMFtPsTEHuKo5uJ5lig3c1XfqS5RdsPPsGTKfxilxzSKec910YRjO5l0VCw1qOdopH1bkzbf0QNfWiJ9_TmuBRE58swOe_ZL0rb7l6YcCtcjsOL4pccYXiqtL33wQBrYCk0p-oIwHCZ92BnhlkQw8l_z0jCiteAf948U0kxCYDWdyMbWS5qy_weyEEIeaQr8Fky9WlRmi1QGw2yc_NboN13og"
+   },
+   {
+    "id": "cp_2IG9dSZWsP5_tbHO7BStnjAI30nf__b1ASHFe1eXbWc",
+    "merchant": "-RD7ldkuc6e0lIidtOxSoCXIENlDgJdyzGs28kl8SGI",
+    "payer": "lb_GIhGgD2fbDWROCsz8I1c1YqvlfTgGrZJgDO4i2Kc",
+    "created_at": "2026-12-27T12:00:00.000Z",
+    "delete_at": "2027-02-25T12:00:00.000Z",
+    "sealed": "d-mWpc7CISemwU6tJKKsC0kOA5_qQ-TjmkBFLhe7ub3NwGkI__gHf44dLFMqt5G2vMfGL2U2QvJvCDXnN7ZrmuhL16HwiLRfEuVDq3G79bQO6KibGemECHteICF5kwbl2vOrIVbntlNVAs5AlWOV8NTTuRP7zs_6tv2Lq-0bkkIA2wGmYdqXWYEW8WiHEe6jeap_dv7ptzY-Dcswve84QqXQTQkDnwx7d_c1mSb-MUIVlJ9FULzR-N_htIRK1Cq_xxbaUnFplWnkeCs0lYoYyIUf1n9R2WNd1eAxAVxVxYyLoXZjjvbqawuOe4cXpPWHV3qJ_kJK-1MCnLuOsP-L5LMo7qnNNtRMIMo5Hg2H0ICQxg4UgL57ppobkYs3g5oQKy8i8wiWuEiZTvChiWqP6x_fP2xUDhLR6g3HILYMPWHaAcgyHi6b9gW174wFA7eX7nGFY_94XbXP1mT1qbuwx7Yr3nMp2Goa66I-D1gLfCmGLWiPH3QXBRLNs7SdV1myyjdiX0bbdwNrWbIywIxDMW-feM2cVVKgFlzka9KMmH-Dnuiw0DoeAYdpOTuihKNN-thXulAD5bdNnlyT7H8ELyc4ik17dfqf3CGigyMuiJQhSkphbXj3UzbiZPAHKrr147qPfYa1gB8-LMVSVkS8pCTXi02b-anmOtqR8y-2wFunPt5VQoVE7HBgtz1gCslefkFitO7NXy6_AWX68zM-EkRn_EUMQijSMrtIMOWcEFt5UAwaLJhGEbyybYGWINlgm6-EzNkt5b0E0KFIU5_VNIUqStu3OBovSUDLXmHHD2EDUG-HsTY0s_BTtqbMoRZNkhYtA2tKEuD44ksz6Mq1G8dri0tFKpJWLZS2DelkTAlm6xkD2Z3ui0GpK4D9KzNC6n2rYHqUYoS3nw9xv4y-MxjeTy7aeDFAMNBJTdwsQUhTWo1XxC7pkhQLnVor8VfUmbkfMqca-qwr8ReSVFN5B2nLQ8Pp_a0wOxLiohWUiTJHcFtJBYhB4jniaMRYBGM-uebZ8KZQRx4n9YiXQSPQQirgYfln4ZXukMbGwgi6EiEG7v6uG2KIMOEqdwVhKrtas02kKaj8iKSqtfEJRCEc63bpY6ab-2W8fF7MuXcj2pYrTLgnVUfoj_WTD_oGXTdo6buwbCJ0Z-tKm6wBSOmQK0pHMV1aSlF_e-vXs5d4vGjwM4UI8NMltIiRiXOIQ5vICOHwALLPFGq0cIWS280zwgfZ0Vx6bx3FuFAmCdg-8B4USOWUpMMraE6AQb0javzibqj6Cy2j4SWtOPJN3C9hKqLO-TewylwWjPwIcMdihTZ-gIqC5hUH-RLyFW67cKnjL3ou2s3GiRspm4s8o3I7PYARi5kN5ECPeOEJ-zEFyaUch_d2Ajxeqkaba4aarEqO4nMlXj76VZnBAXUfzhK4scafVm1VSLaoVrt0A2eFsPVetKdyJPLABc0U0V1DgBPAz8zHE_-Mhd8gs5EkzeLMElepOzsCcmJ_236j693T-TI"
+   },
+   {
+    "id": "cp_0tNEVAgWaeFDnbsT1hgKejpLkMRVyNDa3-NhKtQZyB0",
+    "merchant": "-RD7ldkuc6e0lIidtOxSoCXIENlDgJdyzGs28kl8SGI",
+    "payer": "lb_GIhGgD2fbDWROCsz8I1c1YqvlfTgGrZJgDO4i2Kc",
+    "created_at": "2026-12-27T12:00:00.000Z",
+    "delete_at": "2027-02-25T12:00:00.000Z",
+    "sealed": "xL88rbn7K7nwlpnxCjtGU1JPI6YW21aTZbuKIzFyL0GEn8-yUCB6H8bedJ_CA6Wq-IT7e2o_LFtv878tOITJCp7s2cMRB8_iSYpqEpPe-AHEUemizw1Gc3FvlwNd9II2hFZAtLjq3g9SxBr1DzA9QcNBZAcD6u-QyWMiK1pOx4qUcdsTTwVktFG3ztX2WPrQP15ov7ydVc-v3G3AURl5tctEo63ywn74z-_4nhLbKLrUjjEMilXQjdr44_MKvHF6wys0RxHPvZibxsiQbX3haAORAGG9R4P_dtbPlvSfEU_a9yMTOx_wuqIM--erZw6nBdAf1jH_lRzqWLSuIA9sftDOtRUN2rhhBueyBbuHQyz1DNLRhjFkio7bwzStnZgS6klMroY8r-p2YUkfMUyKCc4LGX6t0aTW3IttQKsWZdNCi7BUP3zOvWdhK0vC7bUKzRUhYh9YW0FkhvqNNkoJxxV4Ml5wrIqB39Tc-L5_a8QDz0_k_Halpkr_JHIt_a5dNuLSDlube8lkzzlRhJQFLAJ87bGfoVIZyfVY5Wq0vWFGXNInINHG6v78bmc76s255BvVW3yzXFtkPXmDdn8OvK6EcgAYPFj8tfsYf5bopFroVRLGmRB3YzsMCDt2iQNOQ57ItBIDTtRugXSpd5yaJLMGdD5TKKBVKKdPdsHl2dMCTbuT04Z1nvO4NUjea4gDab8wPOw7fVI6ymoJdkNR5MpJHZXmcz42h9Ye2IFS4l9xnoSxjNoslvZ7mgLxapvY4AK1963TcDYyelG1-1ous4ngi44H-iJToLq7V4Um1lmBJ8MT2ShQioNsKMJgheWpQjKf6I46nQEEruxeBFIMVtdxQC88WySP25Cs2R88F5zvkJ8nzQ3-Pr7m5BVgOYjz3pgxSFdWmzvjDjXKj9cpnDgwzbQMiiw6DnR7ZvG3sB93JG0gUhhZSGllNP-Rro-WbY1QzijzPNTaeQntDDVOV9EMfzunLKQSoE3t2HmAuthB0AaMczDWU48wHBYe6h1Wu-gD7ITmD6_UYOOgbYzUHrff-ITeSRilNi_eDoCyDu1Sp06hRyzfeB-9xSs3ExuQMT62Ezhu4jcrUBkz1v_4EgV3qFhyrD0dB3deHzSlT36HC2b9bg1J8TLo9hklgGUlGJbc0afI8L0JyChvFhQ3dEb9Bjlhv7NxXXNQ3PsoGneMSu-OxygLMvfizvCd8KQxQ79cYSgHYhkLW1J_oiMpfFjwvOIkM7yhjI5aoEJwpIdqOnZrcjUfurkd6JH-XYmnnUNyGAmWQ7QSvZ4rfG84yoKjVV5yNmAluHWel_vW-1QwyfWOygsxgG6PhO5BX9mg6GbbD6EyHTG5QM2rKmzouia3KO9jETrmIs_VPeuOq5_nJVKK9LitmslB896yoeyREkm5bXuTrFu61yCcFTNVqPIZ6TE5aUFUWr3BAZDOsyAXDBDghJs9w9mt_oIyWo0esN_gl9mhf4PouuzbWU1RwI2JwwNcKVLJ_bp64JG9bZRTID-aKyUCL3TEWu8a71jX"
+   }
+  ],
+  "private_attempts": [
+   {
+    "id": "at_ErMESOiiXWPKOLrzrVrDk_5DarUHRxHZzzvE2EeITfY",
+    "invoice_id": "cp_2IG9dSZWsP5_tbHO7BStnjAI30nf__b1ASHFe1eXbWc",
+    "version": 1,
+    "state": "refunded",
+    "standing": "k9XlCi7_8U7Co8GbMjo8BTjvMSWlO9lFgYjD8kJDvpM1fOf4pOayHpQOQbMYpVxyK9DP5mVVMZVzaqsfAL5ny0zRfcETY5of8Xb-CKfZzdr3BzjnmAn-aIx8-7guYIII8gkRkNkvRnnLEMk",
+    "deposit": "dojj7FgxYrgBW002Cj3Kixw3RfgjUjrtI9kJo1q97Og",
+    "settled_by": null,
+    "quote": "tgxYOrfjzSwOsSVaImJahjPMMJX8yJgQqmnXYzj1",
+    "quote_until": "2026-12-27T12:00:01.000Z",
+    "paid_at": null
+   },
+   {
+    "id": "at_DfWQZ-U8gNLI8dFu-CMS-0z2mbJaKrruAbmmwA4kHrw",
+    "invoice_id": "cp_0tNEVAgWaeFDnbsT1hgKejpLkMRVyNDa3-NhKtQZyB0",
+    "version": 1,
+    "state": "review",
+    "standing": "s8zdMmnHJ0Vjwi7h6Mf4Fc3O5dxstcFkXHBty3rNEvnpwZ1cbgFoYVx-Iiclkr6de5a9wNQ8-E4IpNGkUaS-8VVRZxJFhhcMoIlMKaXlQYAIg8x7AH4Jl5ekOEEbjfTJatHqYmI9X5bpTrdl3jH_0-ps6ATnerHC4WaO",
+    "deposit": "6k1eQtN-OtDOUjBdVES_VII_NDhRs-RPzZpM-kOMAvY",
+    "settled_by": null,
+    "quote": "8xiWoTrrPryYRz4QElueGwTvklkcLvVnRyZH7Cnx",
+    "quote_until": "2026-12-27T12:00:01.000Z",
+    "paid_at": "2026-12-27T12:00:00.000Z"
+   }
+  ],
+  "private_tested": [
+   {
+    "merchant": "-RD7ldkuc6e0lIidtOxSoCXIENlDgJdyzGs28kl8SGI",
+    "until": "2027-03-27T12:00:00.000Z",
+    "sealed": "iGxsQnVgXnzmJpDlsEFE-U73XiTE4H_G5uOEW1vOhvgNPnG-Oynuo-Fnug3oMGx_G058CZIOAuse0ZGaKhYRofkH7v1-O9rmGPpW86RnmkpRUA"
+   }
+  ]
+ }
+}
