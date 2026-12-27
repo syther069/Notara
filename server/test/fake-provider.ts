@@ -16,8 +16,7 @@ export function versionedNonce(end: number, fill: number): string {
 
 /** Counts on across providers, because a real one never repeats an address. */
 let made = 0;
-export function fakeProvider(now: () => number = Date.now) {
-  const key = KeyPair.fromRandom("ed25519");
+export function fakeProvider(now: () => number = Date.now, key = KeyPair.fromRandom("ed25519")) {
   const p = {
     managerKey: key.getPublicKey().toString(),
     /** Every request, in order. */

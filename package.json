@@ -24,6 +24,7 @@
     "build:core": "node scripts/build-core.mjs",
     "pretest": "npm run build:core",
     "test": "tsx --test passport/test/*.test.ts agent/test/*.test.ts server/test/*.test.ts web/src/lib/*.test.ts",
+    "test:screens": "tsx --test screens/*.test.ts",
     "typecheck": "tsc --noEmit",
     "test:contracts": "cargo test",
     "web:install": "npm --prefix web install",
@@ -45,6 +46,7 @@
     "@types/node": "^22.15.0",
     "esbuild": "0.28.2",
     "near-sandbox": "0.3.6",
+    "playwright-core": "1.66.1",
     "tsx": "4.23.15",
     "typescript": "5.9.3"
   },
