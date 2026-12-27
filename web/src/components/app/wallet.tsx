@@ -108,9 +108,10 @@ const RECOMMENDED = { testnet: { key: "intear", label: "Recommended for testnet"
  * The wallet picker (HeroUI Modal; a bottom sheet on a phone). It lists the wallets NEAR Connect offers
  * for the chosen network, read live, and hands the chosen one to its own sign-in.
  */
-export function WalletModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function WalletModal({ open, onClose, only }: { open: boolean; onClose: () => void; /** The one network this page works on. */ only?: "mainnet" }) {
   const w = useWallet();
-  const [net, setNet] = useState<"mainnet" | "testnet">(w.network);
+  const start = only ?? w.network;
+  const [net, setNet] = useState<"mainnet" | "testnet">(start);
   const [waiting, setWaiting] = useState<WalletInfo | null>(null);
   const rec = RECOMMENDED[net];
   const isRec = (x: WalletInfo) => matches(x, rec.key);
@@ -129,8 +130,10 @@ export function WalletModal({ open, onClose }: { open: boolean; onClose: () => v
     setWaiting(null);
   }
   useEffect(() => {
-    if (open) setWaiting(null);
-  }, [open]);
+    if (!open) return;
+    setWaiting(null);
+    setNet(start);
+  }, [open, start]);
   // Closes itself once the wallet is connected.
   if (open && w.accountId && waiting === null && w.network === net) queueMicrotask(onClose);
 

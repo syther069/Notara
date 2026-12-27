@@ -298,6 +298,7 @@ function Frame({ children }: { children: ReactNode }) {
   const w = useWallet();
   const reduce = useReducedMotion();
   const here = place(loc.pathname);
+  const onPrivate = loc.pathname.startsWith("/private");
   const [guide, setGuide] = useState(false);
   const [connect, setConnect] = useState(false);
   const [profile, setProfile] = useState(false);
@@ -440,7 +441,7 @@ function Frame({ children }: { children: ReactNode }) {
             <div className="px-4 pt-4 sm:px-6 lg:px-10">
               <div className="flex items-center gap-2.5 rounded-full border border-warning/25 bg-warning-soft py-1.5 pl-4 pr-1.5 text-[13px] font-semibold text-warning">
                 <TriangleAlert size={15} aria-hidden className="shrink-0" />
-                <span className="min-w-0 flex-1">Prototype, not audited. {loc.pathname.startsWith("/private") ? "Private payments run on mainnet, so an invoice or a withdrawal here can move real money." : w.network === "mainnet" && w.accountId ? "You're on mainnet: links and sends move real money." : "Test money moves nothing of value."}</span>
+                <span className="min-w-0 flex-1">Prototype, not audited. {onPrivate ? "Private payments run on mainnet, so an invoice or a withdrawal here can move real money." : w.network === "mainnet" && w.accountId ? "You're on mainnet: links and sends move real money." : "Test money moves nothing of value."}</span>
                 <IconButton
                   label="Dismiss"
                   className="!size-8 shrink-0 hover:!bg-warning/15"
@@ -478,7 +479,7 @@ function Frame({ children }: { children: ReactNode }) {
         <Sheet open={profile && !!w.accountId} onClose={closeProfile} title="Your profile" footer={<Link to="/profile" onClick={closeProfile} className="text-[14px] font-semibold underline underline-offset-4">Open the full profile page</Link>}>
           {w.accountId && <ProfileEditor compact onNavigate={closeProfile} />}
         </Sheet>
-        <WalletModal open={connect} onClose={() => setConnect(false)} />
+        <WalletModal open={connect} onClose={() => setConnect(false)} only={onPrivate ? "mainnet" : undefined} />
       </div>
     </ShellCtx.Provider>
   );
