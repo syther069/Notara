@@ -1,14 +1,14 @@
 // The page behind a private invoice's link. It shows nothing about the invoice until the client's own wallet signs in,
 // and it forgets everything when that wallet changes. The invoice's id is after "#" in the address.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router-dom";
 import { api, ApiError, type PrivateInvoice } from "@/lib/api";
-import { connectedEvmAccount, evmAccount, evmSignText, hasEvmWallet, onEvmAccountChange } from "@/lib/evm";
+import { connectedEvmAccount, evmAccount, evmSignText, hasEvmWallet, isPhone, onEvmAccountChange, onEvmWallet, walletApps } from "@/lib/evm";
 import { asSentence } from "@/lib/format";
 import { PrivacyNote, PrivateInvoiceDetails } from "@/components/app/PrivateInvoices";
 import { PrivatePay } from "@/components/app/PrivatePay";
 import { PrivateReceipt } from "@/components/app/PrivateReceipt";
-import { Button, Card, Notice, Shimmer } from "@/components/app/ui";
+import { Button, buttonClass, Card, CopyChip, Notice, Shimmer } from "@/components/app/ui";
 
 export function PrivateInvoicePage() {
   const id = useLocation().hash.slice(1);
@@ -23,7 +23,21 @@ const Frame = ({ children }: { children: React.ReactNode }) => (
   </div>
 );
 
+/** A phone's normal browser has no wallet in it. The same link works in the browser inside the wallet's app. */
+const InWalletApp = () => (
+  <div className="flex w-full flex-col gap-3">
+    <h2 className="text-[17px] font-bold tracking-[-0.02em]">Open it in your wallet app</h2>
+    <div className="flex flex-wrap gap-2">
+      {walletApps(location.href).map(([name, link]) => <a key={name} href={link} rel="noreferrer" className={buttonClass()}>Open in {name}</a>)}
+    </div>
+    <p className="text-[14px] leading-relaxed text-muted">Another wallet, or nothing opened? Copy the link and paste it into the browser inside your wallet's app.</p>
+    <CopyChip text={location.href} label="Copy link" className="self-start" />
+  </div>
+);
+
 function Locked({ id }: { id: string }) {
+  /** A wallet app's browser may add its wallet a moment after the page starts. */
+  const wallet = useSyncExternalStore(onEvmWallet, hasEvmWallet);
   const [invoice, setInvoice] = useState<PrivateInvoice | null>(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -73,7 +87,7 @@ function Locked({ id }: { id: string }) {
       turn.current++;
       stop();
     };
-  }, [id, lock]);
+  }, [id, lock, wallet]);
 
   const unlock = async () => {
     const mine = ++turn.current;
@@ -121,8 +135,10 @@ function Locked({ id }: { id: string }) {
       ) : (
         <Card className="flex flex-col items-start gap-4">
           <p className="text-[15px] leading-relaxed text-muted">Only the BNB Smart Chain wallet it was made for can open it. You'll sign a short message, which is free and can't move money.</p>
-          {hasEvmWallet() ? (
+          {wallet ? (
             <Button busy={busy} onClick={unlock}>{busy ? "Waiting for your wallet…" : "Open with my wallet"}</Button>
+          ) : isPhone() ? (
+            <InWalletApp />
           ) : (
             <Notice tone="warning" title="No BNB wallet found">Open this link in a browser with MetaMask or Rabby, or in your wallet app's own browser.</Notice>
           )}

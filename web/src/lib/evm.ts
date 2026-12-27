@@ -8,6 +8,24 @@ export const eth = () =>
 
 export const hasEvmWallet = () => !!eth();
 
+/** Calls `f` when a wallet app's browser adds its wallet after the page has already started. Returns how to stop. */
+export function onEvmWallet(f: () => void): () => void {
+  window.addEventListener("ethereum#initialized", f);
+  return () => window.removeEventListener("ethereum#initialized", f);
+}
+
+/** A phone or tablet, where a wallet is an app with its own browser. An iPad says it's a Mac. */
+export const isPhone = () => /android|iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/**
+ * Links that open `page` in a wallet app's own browser. What comes after "#" in a private page's address must not reach a
+ * web server on the way: MetaMask's link keeps it after "#", and OKX's scheme goes straight to the app.
+ */
+export const walletApps = (page: string): [name: string, link: string][] => [
+  ["MetaMask", `https://link.metamask.io/dapp/${page.replace(/^https?:\/\//, "")}`],
+  ["OKX Wallet", `okx://wallet/dapp/url?dappUrl=${encodeURIComponent(page)}`],
+];
+
 /** Asks the wallet for its address (also used to fill the refund address). */
 export async function evmAccount(): Promise<string> {
   const w = eth();
