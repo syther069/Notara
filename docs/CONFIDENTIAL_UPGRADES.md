@@ -1,110 +1,100 @@
-# Upgrade plan · The private loop
+# Upgrade plan · Private money with a paper trail
 
-Written on 27 December 2026. A proposal for the owner. Nothing here is built yet. It adds to [the plan](CONFIDENTIAL_PAYMENTS.md) and, once the owner agrees, its [order](#order) replaces [the days to 2 January](CONFIDENTIAL_HANDOFF.md#days-to-2-january).
+Written on 27 December 2026, and rewritten the same day after a look at the competition. A proposal for the owner. Nothing here is built yet. Once the owner agrees, its [order](#order) replaces [the days to 2 January](CONFIDENTIAL_HANDOFF.md#days-to-2-january).
 
-**The idea in one line.** Money goes in once, in public. After that a client pays invoices, a business can pay its freelancers, without a public transaction for each payment. Everyone can still prove what they need to. Taking money out to a normal wallet stays public.
+**In one line.** Get paid in private, and when an exchange or a bank asks where the money came from, show that one person the whole story and nobody else anything.
 
-## Why change anything
+## The problem
 
-The track judges three things: a distinctly new use of confidential intents, a clear target user, and a flow that is ready to use today.
+**Plausible, but not yet confirmed by users.** Reddit refuses automated reading, so no thread was read. The evidence is from help pages of exchanges and from company blogs.
 
-- Today each invoice still leaves a public BNB Smart Chain transfer with the client's wallet, the amount and the time. That is the weakest point in our own comparison of what a bystander sees.
-- From press coverage read on 27 December 2026, not checked with the companies: NEAR Business, launched in October 2026, offers a private treasury, payroll from a file and PDF receipts. Toku with Aleo offers private payroll. So "private payroll" or "private balance" alone isn't new.
-- Not found in a short search: an invoice locked to one client, paid privately from an ordinary BNB wallet, with proof that can be shown in small pieces. That is our ground.
+A freelancer is paid in stablecoins and sends the money to an exchange. The exchange holds it and asks for its origin.
 
-## What was checked
+- Exchanges ask for income papers with names, dates and amounts. Of the pages read, [one for businesses](https://support.kraken.com/articles/source-of-funds-document) names signed contracts and invoices, and [one for people](https://help.crypto.com/en/articles/2821189-what-is-source-of-funds-sof) has no line for freelance income paid on chain.
+- [A payment company describes](https://volet.com/blog/post/dirty-crypto) a freelancer whose 1,400 USDT was held for nine days, until a note from the client explained the payment. It advises keeping the agreement, the invoice, proof that the work was accepted, the transaction and a note from the client. This is a company blog, not a neutral source.
+- [Another company's guide](https://blindpay.com/resources/more/source-of-funds-crypto-off-ramps) says to pair the invoice or contract with the transfer that paid it. Guides also say to explain every part of a deposit, not only the part one invoice covers.
+- **Privacy makes this worse.** Money that leaves a private balance arrives from an address that says nothing about the client or the job. On 23 December the public explorer showed private withdrawals with no sender. So the more private the income, the harder it is to explain.
 
-Practice quotes on 27 December 2026 with the partner key. They had no address to pay to, and no money moved.
+**Target user.** A freelancer or small agency, paid in stablecoins by clients abroad, who has to cash out.
 
-| Route | Answer |
-|---|---|
-| Private balance to another private balance, 2 USDC exact input | 2 USDC arrive, no withdrawal fee, about 10 seconds |
-| The same with exact output | Asks for about 1% extra as a buffer, so exact input fits better |
-| BNB wallet into a private balance owned by a `0x` address | Priced |
-| That `0x`-owned balance paying a business | Priced |
-| Private balance to a BNB wallet, 0.05 USDC | Priced, about 0.01 USDT fee |
+## The idea
 
-From the provider's documentation: a `0x` wallet signs in with an ordinary message, its account is its address in lowercase, and it needs no registration on chain.
+Notara already has the pieces that such a reviewer wants. The upgrade joins them to one withdrawal.
 
-**Not proven.** A price isn't a payment. The documentation shows no complete example of a `0x` wallet signing a private transfer. We also don't know yet what outsiders see of a private-to-private payment. About 80 recent entries of the public NEAR Intents Explorer had none, but on 23 December it did list private deposits and withdrawals with amount and time. If it lists these too, the private tab hides less than we hope and the story must change. Confidential state is protected by access rules, not by cryptography: the operators of the private shard, NEAR Intents and its solvers can see it.
+1. **The client says so, once.** When paying, the client signs a free text with their own wallet: this is my wallet, I pay this amount for this work, and the business may show this to someone who has to check the money. Later they can sign that the work was accepted.
+2. **Every withdrawal knows its invoices.** The business picks the paid invoices a withdrawal comes from. A Rust rule makes sure they cover it, and that no paid USDC is used to explain two withdrawals.
+3. **One file for one reviewer.** An origin pack holds the payout transaction, the invoices behind it, both signatures, the client's deposit and what Notara checked. The business sees exactly what the reviewer will see, names them, sets an end date, and sends a link with a six-digit code or a PDF.
+4. **Everyone else sees nothing new.**
 
-## The upgrades
+The same pack answers a smaller question: "I was paid at least 5,000 USDC between July and December", without clients or single amounts, for a landlord or a visa office.
 
-Scores are our own estimate, 1 to 5.
+**Where confidential intents are used.** In the core flow, as now: the client's payment lands in a private NEAR Intents balance, and the withdrawal leaves from it. The pack exists because of that private step.
 
-| # | Upgrade | New | Real user | Ready by 2 Jan | Verdict |
-|---|---|---|---|---|---|
-| 1 | Private tab | 5 | 5 | 2 | The big bet. Build only if three checks pass |
-| 2 | Stranger's view | 4 | 5 | 5 | Build first |
-| 3 | Proof of earnings | 5 | 5 | 4 | Build |
-| 4 | Private split | 4 | 5 | 3 | Build after the first real withdrawal |
-| 5 | Book for the accountant | 3 | 4 | 4 | Only if time is left |
-| 6 | Agent that pays invoices | 4 | 3 | 1 | After the hackathon |
+**What confidentiality adds.** On a public chain you must show everyone everything. In a plain private balance you can show nothing. This gives one person the full chain for one payout.
 
-### 1 · Private tab
+## Honest limits
 
-A client tops up once from their BNB wallet, in a round amount such as 50 or 100 USDT. The balance belongs to their own `0x` address, not to Notara. After that they pay each invoice from it with one free signature.
+- The reviewer can check the client's deposit and the payout on BNB Smart Chain, and both signatures. **They can't check the step in between.** That the payout came out of this private balance rests on NEAR Intents' answer and on Notara's record, and which invoices it came from is the business's own statement, within what the Rust rule allows.
+- Money taken out at near.com gets no pack.
+- No exchange or bank has agreed to accept this. It is the paperwork they ask for, put together and checkable. They decide.
+- Notara checks signatures, amounts and transactions. It doesn't check who somebody is, or that the work was real. It is not a zero-knowledge proof and not legal advice.
+- The pack shows the client's wallet and deposit to the reviewer, because that is what gets asked. So the client has to agree first. Without that, the pack leaves both out and says so.
+- It covers only money paid through Notara invoices.
 
-- **What confidentiality adds.** The top-up is public. The invoices paid from it have no transaction on a public chain: no amount, no time, no number of invoices. Round amounts mean that no invoice amount shows at the top-up either.
-- **How.** The client signs in with their wallet the way merchants do now. Sending follows the withdrawal steps: terms, text, check in Rust, one signature, sent once. Two parts are new Rust rules with their own shared vectors:
-  1. **The signed text.** Our check reads the NEAR format. A BNB wallet signs a plain text, and the signer is worked out from the signature.
-  2. **When it counts as paid.** Today "Paid" needs NEAR Intents and BNB Smart Chain to agree. Here there is no public transaction, so the second proof has to be the client's own signed text for exactly this payment, plus the provider's final answer for its one-time address. That is weaker, because no public chain confirms it, and the receipt must say so.
-- **Safety.** No top-up before the client's wallet has passed a sign-in and a signing test, the same rule merchants have. A way to take the rest out is there from the first day.
-- **Biggest risk.** This is the one item that can cost us the 2 January date. Decide only after three checks: a free sign-in with a real BNB wallet, the field names of one real text to sign (it needs a real quote and the owner's approval, but moves no money), and what the public explorer shows. If one fails, invoices keep working as today.
+## Concepts that were weighed
 
-### 2 · Stranger's view
+About 216 public repositories were read on 27 December, found by searching GitHub for this hackathon and for confidential intents. 51 of them mention NEAR Intents. The counts are word matches in their descriptions, so they show crowding, not quality.
 
-A button on every invoice and withdrawal: "See what strangers see". It shows the real public records side by side with what the business sees. Before a withdrawal it warns in plain words, for example "You were paid this same amount yesterday. Anyone can match the two. Wait, or take out a different amount."
+| Concept | Others in this space | Verdict |
+|---|---|---|
+| **Paper trail for cashing out** | None of the entries read ties a payout to the invoices behind it. The nearest prove that one payment settled, or that both sides signed one receipt | **Build** |
+| Proof of income | 5 mention it, none on NEAR Intents | Small mode of the paper trail |
+| Private tab: top up once, then pay invoices in private | A few private wallets and pockets | Later. Strong, but needs three checks first |
+| Stranger's view: how easily can someone match two payments | 24 of 51 on NEAR Intents mention it, and two do exactly this | Only one warning before a withdrawal |
+| Private payroll or split | 57, 12 of them on NEAR Intents | Drop as a headline |
+| Receipts for an auditor | 100 mention receipts | We have it. Not a headline alone |
+| Agent with a private treasury | 37 of 51 on NEAR Intents | Drop |
+| Sealed bids, private bounties | Several | Drop, too far from invoices |
 
-- **What confidentiality adds.** It makes the value visible, which is what the track asks for, and it is honest about the limits.
-- **How.** A Rust rule compares amount and time of payments in and out, and returns low, medium or high with a reason. The public side comes from BNB Smart Chain and the check already planned for CP-04.4.
+This changes the first version of this file. It had put the stranger's view first, and that space is full.
 
-### 3 · Proof of earnings
+**Outside the hackathon.** Privacy Pools and Railgun let someone prove that money didn't come from a flagged source. That is a different question: it says what the money is not, and an exchange asks what it is. Request Finance offers private payments through a partner that [holds the money](https://help.request.finance/en/articles/12958312-private-payments-overview), as search results describe it. The page itself didn't load.
 
-A freelancer or an agency proves "I was paid at least 5,000 USDC between July and December" to a landlord, a bank or a visa office. The viewer sees that sentence and nothing else: no clients, no single amounts, no balance.
+## How it is built
 
-- **What confidentiality adds.** Private income is useless if it can't be proven. This is the missing half of private payments.
-- **How.** It grows from the receipt links that exist: named person, six-digit code, end date, can be ended. Rust adds up only paid invoices and answers yes or no for the chosen amount.
-- **Honest limit.** Notara vouches for the sum. It is not a zero-knowledge proof, and the page must say so. It counts only invoices paid through Notara.
+| Part | Exists | New |
+|---|---|---|
+| Client's signature | The client already signs to open the invoice | Its own step on the invoice page, before or after paying, so the tested payment screen doesn't change |
+| Choosing invoices | Paid invoices and withdrawals are stored | A link between them. A Rust rule for cover and no double use, with shared vectors |
+| The pack | Receipt links with code, end date, preview and PDF | A new kind of link, with its own list of allowed fields in Rust |
+| The payout on chain | "Paid out" is only the provider's word today | Read the payout on BNB Smart Chain, the way deposits are read. Which field names the transaction is only known after a real withdrawal |
+| Checking it | Signatures are checked on the server | A page where the reviewer sees each check and its source |
 
-### 4 · Private split
+**To decide before building.** A finished withdrawal is deleted after 30 days today. The pack needs the payout's transaction, amount and date for longer, up to a year like a paid invoice. The provider's terms on keeping history have to be read again for this.
 
-When a job is paid, the agency shares it out from its private balance: 60% stays, 30% to the designer, 10% to the translator. Each person gets their own pay slip and sees only their own line. They receive in a private balance, or in a BNB wallet.
+## Later · Private tab
 
-- **What confidentiality adds.** Freelancers don't learn what the client paid or what the others earn. A payout to a BNB wallet is public, a payout to a private balance isn't.
-- **How.** One private transfer for each person, with the withdrawal steps. One signature each, at most five people at first.
-
-### 5 · Book for the accountant
-
-One link for a month or a quarter, with the receipts and a total, that ends on a set day. Grows from the receipt links.
-
-### 6 · Agent that pays invoices
-
-NEAR's Agent API gives an agent a private wallet with limits and a list of allowed payees. It is a beta that warns of losing funds, and it fits another nomination better.
-
-## The story for the judges
-
-1. A client tops up 50 USDT from an ordinary BNB wallet. That is the only public line.
-2. They pay two invoices with two free signatures.
-3. The agency pays its designer from the same private money.
-4. "See what strangers see" shows one top-up and no invoice. (Only if the explorer check confirms it.)
-5. The designer proves to a landlord that they earn enough. The landlord sees one sentence.
-
-**Target user.** Small agencies and freelancers who are paid in stablecoins and don't want clients, colleagues and competitors to read their prices.
+A client tops up once from a BNB wallet, then pays each invoice from a private balance that belongs to their own `0x` address. Practice quotes on 27 December priced every route it needs: 2 USDC from one private balance to another arrive as 2 USDC, in about 10 seconds. It needs a new rule for the signed text and a new rule for when it counts as paid, because no public transaction exists. Start only after three checks: a free sign-in with a real BNB wallet, the field names of one real text to sign, and what the public explorer shows.
 
 ## Order
 
-The first real payment comes before everything here. A working real flow is worth more to the judges than any new screen.
+The first real payment still comes first, on the code that is tested today. Few of the entries read say that real money has moved, and neither can we yet.
 
 | Day | Building | Needs from the owner |
 |---|---|---|
-| 28 Dec | Terms page, support contact, menu link. Stranger's view. The three checks for the private tab | Support contact, one free signature in the BNB wallet, approval for one real quote that nobody pays |
-| 29 Dec | First real payment, 1–2 USDC, and the search for traces. Proof of earnings | About 6 USDT and 0.001 BNB for all tests, approval |
-| 30 Dec | First real withdrawal. Private tab, if its three checks passed | A separate approval |
-| 31 Dec | A real top-up and a real private payment. Private split | A separate approval |
-| 1 Jan | The hosted site, the demo and all texts | Approval for production |
-| 2 Jan | Full rehearsal and fixes. There is no spare day in this order, so the private tab or the split moves to after 2 January if anything slips. Submissions close on 15 January | Video, X post, registration |
+| 28 Dec | Terms page, support contact, menu link. The Rust rule that links a withdrawal to its invoices. The two free checks for the private tab | Support contact, a look at the terms, one free signature in the BNB wallet |
+| 29 Dec | First real payment, 1–2 USDC, and the search for traces. After it, the client's signed statement | About 4 USDT and 0.001 BNB in the client's wallet, approval |
+| 30 Dec | First real withdrawal, and reading its payout on chain. The origin pack | A separate approval |
+| 31 Dec | The pack for that real withdrawal, or for a stand-in if a field is missing. The hosted site | Approval for production |
+| 1 Jan | Homepage, demo, README and judge guide tell this story | A look at the new story |
+| 2 Jan | Full rehearsal and fixes | Video, X post, HackQuest registration |
 
-**When to stop.** If no real payment has worked by 30 December, no new feature starts until one has. Cut in this order: 5, 4, 1. Stranger's view and proof of earnings don't depend on anything unproven.
+**When to stop.** If no real payment has worked by 30 December, everything else waits. If time runs short, cut in this order: the work-accepted signature, proof of income, the reviewer's check page. Submissions close on 15 January.
 
-**Changes to the plan.** Item 1 is CP-06.4, which the plan had as a stretch goal after CP-07. Items 2 to 4 are new. Payroll and new custody stay excluded: a split only shares out one paid job, and Notara never holds money.
+## The story for the judges
+
+1. A client pays a private invoice from an ordinary BNB wallet. A stranger sees no business and no job.
+2. The freelancer cashes out. The exchange asks where the money came from.
+3. On a public chain they would open their whole wallet. With a private balance they would have nothing to show.
+4. One link, one code: the reviewer sees the payout, the invoice, both signatures and the deposit.
+5. Next to it, what everyone else sees.
