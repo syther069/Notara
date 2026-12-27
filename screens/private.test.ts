@@ -144,7 +144,8 @@ test("a client pays a private invoice, and the business shows one receipt to its
   await see(sheet(b), "Your private balance now");
   const own = await savePdf(b, sheet(b));
   assert.ok(own.includes("CANARY logo design") && own.includes(b.account));
-  assert.ok(!/balance now|250/.test(own), "the business's balance is in the file");
+  // As a number of its own: the random transaction in the file has "250" in it now and then.
+  assert.ok(!/balance now|\b250(000000)?\b/.test(own), "the business's balance is in the file");
   await press(sheet(b), "Show it to someone");
   await fill(sheet(b), "Who is it for?", "Priya Shah, accountant");
   await press(sheet(b), "See what they'll see");
