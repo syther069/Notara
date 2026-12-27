@@ -7,6 +7,7 @@ import { NotaraMark } from "@/components/Layout";
 import { TriangleAlert, X } from "@/components/icons";
 import { WalletChip, WalletModal } from "@/components/app/wallet";
 import { SpinThemeToggle } from "@/components/app/SpinThemeToggle";
+import { TermsAndSupport } from "@/components/app/TermsAndSupport";
 
 /** `plain` is for pages built from the app's own components, which the older page styles would restyle. */
 export function PublicShell({ plain }: { plain?: boolean }) {
@@ -81,6 +82,7 @@ export function PublicShell({ plain }: { plain?: boolean }) {
           Notara
         </Link>
         : payment links people can trust. Built on NEAR.
+        <p className="mt-2"><TermsAndSupport /></p>
       </footer>
       <WalletModal open={connect} onClose={() => setConnect(false)} />
     </div>

@@ -25,6 +25,7 @@ const PayPage = lazy(() => import("./pages/Pay").then((m) => ({ default: m.PayPa
 const MerchantPage = lazy(() => import("./pages/Merchant").then((m) => ({ default: m.MerchantPage })));
 const ClaimPage = lazy(() => import("./pages/Claim").then((m) => ({ default: m.ClaimPage })));
 const DocsPage = lazy(() => import("./docs/DocsPage").then((m) => ({ default: m.DocsPage })));
+const TermsPage = lazy(() => import("./pages/Terms").then((m) => ({ default: m.TermsPage })));
 const PrivateDemoPage = lazy(() => import("./pages/PrivateDemo").then((m) => ({ default: m.PrivateDemoPage })));
 
 /** An old address moves to its new home, keeping any ?query and #fragment it carried. */
@@ -84,6 +85,7 @@ createRoot(document.getElementById("root")!).render(
             <Route element={wait(<PublicShell plain />)}>
               <Route path="private-invoice" element={page(<PrivateInvoicePage />)} />
               <Route path="private-receipt" element={page(<PrivateReceiptPage />)} />
+              <Route path="terms" element={page(<TermsPage />)} />
             </Route>
 
             <Route path="docs" element={wait(<DocsPage />)} />
