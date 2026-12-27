@@ -209,15 +209,16 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         localStorage.setItem("notara-network", net);
       } catch {}
       // Same 2-minute limit as payments: a wallet that never answers must not keep the button spinning.
-      const wallet = await walletAnswer(c.connect(walletId ? { walletId } : undefined), false);
-      const accounts = await walletAnswer(wallet.getAccounts({ network: net }), false);
+      const wallet = await walletAnswer(c.connect(walletId ? { walletId } : undefined), false, net);
+      const accounts = await walletAnswer(wallet.getAccounts({ network: net }), false, net);
       if (mine !== attempt.current) return;
       const id = accounts[0]?.accountId ?? null;
       if (!id) setError(`That wallet has no NEAR ${net} account yet. Create one in the wallet, or pick ${net === "testnet" ? "Intear Wallet" : "HOT Wallet"}.`);
       setAccountId(id);
     } catch (e: any) {
       if (mine !== attempt.current) return;
-      const msg = friendlyWalletError(String(e?.message ?? e), net);
+      // Our own text says "reject", which would read as the person closing the wallet.
+      const msg = e instanceof WalletTimeoutError ? e.message : friendlyWalletError(String(e?.message ?? e), net);
       if (msg) setError(msg);
     } finally {
       if (mine === attempt.current) setBusy(false);
@@ -238,7 +239,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (!c) throw new Error("Wallet not ready");
     const switched = await switchTo(c, net);
     const existing = switched ? null : await c.getConnectedWallet().catch(() => null);
-    const wallet = existing?.wallet ?? (await walletAnswer(c.connect(), false));
+    const wallet = existing?.wallet ?? (await walletAnswer(c.connect(), false, net));
     if (!(wallet as any).manifest?.features?.signMessage)
       throw new Error(
         `${(wallet as any).manifest?.name ?? "This wallet"} can't sign messages, which this step needs (signed payment links, your own vault). ${net === "testnet" ? "On testnet, use Intear Wallet." : "Use HOT, Meteor, Intear or another NEAR wallet."}`,
@@ -252,7 +253,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const signLink = useCallback(async (message: (accountId: string) => Promise<string>, net: "mainnet" | "testnet" = "mainnet") => {
     const { wallet, account } = await messageSigner(net);
     const token = await sign(await message(account), {
-      signer: { signMessage: (p: any) => walletAnswer(wallet.signMessage({ ...p, network: net, signerId: account }), false) },
+      signer: { signMessage: (p: any) => walletAnswer(wallet.signMessage({ ...p, network: net, signerId: account }), false, net) },
       recipient: "notara",
     });
     return { token, accountId: account };
@@ -266,7 +267,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     if (!writeLocal(PRIVATE_KEY, true)) throw new Error("Your browser is blocking storage for this site, which signing out safely needs. Allow it and try again.");
     const r = await request(account);
     const nonce = Uint8Array.from(atob(r.nonce), (c) => c.charCodeAt(0));
-    const out = await walletAnswer(wallet.signMessage({ message: r.message, recipient: r.recipient, nonce, network: "mainnet", signerId: account }), false);
+    const out = await walletAnswer(wallet.signMessage({ message: r.message, recipient: r.recipient, nonce, network: "mainnet", signerId: account }), false, "mainnet");
     if (out.accountId && out.accountId !== account) throw new Error(`Your wallet signed as ${out.accountId}, not ${account}. Switch the account in your wallet and try again.`);
     if (changes.current !== before) throw new Error("Your wallet was disconnected or changed while signing. Nothing was sent. Try again.");
     return { accountId: account, publicKey: out.publicKey, signature: out.signature };
@@ -298,6 +299,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           actions: [fc("storage_deposit", { account_id: receiver, registration_only: true }, "1250000000000000000000"), fc("ft_transfer", { receiver_id: receiver, amount, memo }, "1")],
         }),
         true,
+        net,
       );
       if (out?.status?.Failure) throw txFailed(out, net, "The payment failed: ", "the network refused it");
       return { txHash: out?.transaction?.hash ?? out?.transaction_outcome?.id ?? "", signerId };
@@ -315,7 +317,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       const signerId = existing?.accounts?.[0]?.accountId ?? (await wallet.getAccounts({ network: net }))[0]?.accountId;
       if (!signerId) throw new Error("Connect a wallet first");
       setAccountId(signerId);
-      const out: any = await walletAnswer(wallet.signAndSendTransaction({ network: net, signerId, receiverId: receiver, actions: [{ type: "Transfer", params: { deposit: yocto } }] }), true);
+      const out: any = await walletAnswer(wallet.signAndSendTransaction({ network: net, signerId, receiverId: receiver, actions: [{ type: "Transfer", params: { deposit: yocto } }] }), true, net);
       if (out?.status?.Failure) throw txFailed(out, net, "The transfer failed: ", "the network refused it");
       return out?.transaction?.hash ?? out?.transaction_outcome?.id ?? "";
     },
@@ -342,6 +344,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
           actions: [{ type: "FunctionCall", params: { methodName, args, gas: String(BigInt(gasTgas) * 10n ** 12n), deposit: opts.deposit ?? "0" } }],
         }),
         true,
+        net,
       );
       if (out?.status?.Failure) throw txFailed(out, net, "", "Transaction failed on-chain");
       return out?.transaction?.hash ?? out?.transaction_outcome?.id ?? "";
@@ -364,7 +367,6 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 const RPC = { mainnet: "https://rpc.mainnet.fastnear.com", testnet: "https://rpc.testnet.fastnear.com" } as const;
 const WALLET_WAIT_MS = 120_000;
 const PRIVATE_KEY = "notara-private-session";
-const TRY_OTHER = "On testnet, Intear Wallet works well.";
 
 /**
  * Some wallets never answer: Nightly on testnet loses a failed send inside its extension, so the promise
@@ -373,7 +375,8 @@ const TRY_OTHER = "On testnet, Intear Wallet works well.";
 /** The wallet never answered: the outcome is unknown (it may still have sent the transaction). */
 export class WalletTimeoutError extends Error {}
 
-function walletAnswer<T>(p: Promise<T>, sends: boolean): Promise<T> {
+function walletAnswer<T>(p: Promise<T>, sends: boolean, net: Net): Promise<T> {
+  const tryOther = net === "testnet" ? " On testnet, Intear Wallet works well." : "";
   let t: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     t = setTimeout(
@@ -381,8 +384,8 @@ function walletAnswer<T>(p: Promise<T>, sends: boolean): Promise<T> {
         reject(
           new WalletTimeoutError(
             sends
-              ? `Your wallet didn't answer within 2 minutes. Check your wallet's activity before you try again, in case it went through. ${TRY_OTHER}`
-              : `Your wallet didn't answer within 2 minutes. If it shows a request, approve or reject it there, then try again. ${TRY_OTHER}`,
+              ? `Your wallet didn't answer within 2 minutes. Check your wallet's activity before you try again, in case it went through.${tryOther}`
+              : `Your wallet didn't answer within 2 minutes. If it shows a request, approve or reject it there, then try again.${tryOther}`,
           ),
         ),
       WALLET_WAIT_MS,
