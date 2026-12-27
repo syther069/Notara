@@ -404,6 +404,7 @@ Done on 27 December 2026 on the owner's computer, with real payments and withdra
 - **Worked.** In Brave, a real NEAR wallet connected on mainnet and signed in, a private invoice was made, and a real BNB Smart Chain wallet opened it as the client. Paying said that it isn't available. No money moved.
 - **Fixed after it.** The wallet chooser started on testnet on the private page. It starts on mainnet there now. The tip about a testnet wallet also showed on mainnet. "Check payments" said nothing when nothing had changed. Now it gives the time and what it found, without claiming that no payment exists, because a look at NEAR Intents can fail.
 - **Found by the new tests.** A wallet that never answered while connecting left no message at all. The page's own text contains the word "reject", which was read as the person closing the wallet.
+- **A test that failed by chance.** GitHub's first run of this stopped on an older test. It looked for the balance, "250", anywhere in a saved receipt, and a random transaction hash has those digits about once in forty runs. It looks for the whole number now.
 - **Not proven.** A real payment, a paid receipt and the wallet buttons on a real phone.
 
 ## Evidence carried forward
