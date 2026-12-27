@@ -359,7 +359,12 @@ export async function privateOriginCases(t: TestContext, raw: (sql: string) => P
     };
     assert.equal(await seen(down.id), "notYet", "a failed look hides nothing");
     hook.before = undefined;
+    const quiet = asked;
     await expireOrigins({ fetch: bsc }, clock);
+    assert.equal(asked, quiet, "the job asks nobody while private payments are off");
+    process.env.NOTARA_CONFIDENTIAL = "1";
+    await expireOrigins({ fetch: bsc }, clock);
+    delete process.env.NOTARA_CONFIDENTIAL;
     assert.equal((await raw(`select seen from private_payouts where id = '${down.id}'`))[0].seen, "confirmed", "the job looks too");
     // The chain can answer between the look and the link.
     const w2 = await s.withdrawal(), first = await s.preview(w2.id, [a.id]);

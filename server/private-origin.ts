@@ -8,7 +8,7 @@
 
 import { randomBytes } from "node:crypto";
 import { recoverSigner } from "../agent/src/attest.ts";
-import { PrivateError, type PrivateAsk } from "./confidential.ts";
+import { confidentialAccess, PrivateError, type PrivateAsk } from "./confidential.ts";
 import { decide } from "./core.ts";
 import type { CallOptions } from "./oneclick.ts";
 import { signedTermsKey, type PrivateTerms } from "./private-invoice.ts";
@@ -341,7 +341,8 @@ export async function privateOrigins(step: string, b: any, ask: PrivateAsk, opti
  * shortcut: the 50 oldest per call. Go through all of them once more than that wait at a time.
  */
 export async function expireOrigins(opts: CallOptions, now = Date.now()): Promise<void> {
-  const waiting = await sql("select * from private_payouts where seen = 'notYet' and delete_at > $1 order by made_at limit 50", [iso(now)]);
+  // Deleting goes on when private payments are switched off, asking doesn't.
+  const waiting = confidentialAccess("reconcile") ? await sql("select * from private_payouts where seen = 'notYet' and delete_at > $1 order by made_at limit 50", [iso(now)]) : [];
   await Promise.allSettled(waiting.map(async (r) => look(payout(r), opts, now)));
   await originLinks.expire(now);
   await sql("delete from private_payouts where delete_at <= $1", [iso(now)]);

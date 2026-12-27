@@ -186,6 +186,29 @@ for (const [size, theme] of [["desk", "light"], ["phone", "dark"], ["desk", "dar
     const later = (await main(priya).innerText()).toLowerCase();
     for (const secret of [c.address, deposit!]) assert.ok(!later.includes(secret.toLowerCase()), `the reviewer still sees ${secret}`);
 
+    // A landlord learns yes or no, and nothing about clients or payments.
+    await b.page.reload();
+    await press(main(b), "New proof");
+    const day = (back: number) => new Date(Date.now() - back * 86_400_000).toISOString().slice(0, 10);
+    await fill(sheet(b), "At least, in USDC", "25");
+    await fill(sheet(b), "First day", day(3));
+    await sheet(b).getByLabel("Last day", { exact: true }).fill(day(0));
+    await fill(sheet(b), "Who is it for?", "Lena, landlord");
+    await fill(sheet(b), "Your business name", "Studio Nine");
+    await looksRight(b, theme);
+    await press(sheet(b), "See what they'll see");
+    await see(sheet(b), "Yes, at least this much");
+    await press(sheet(b), "Make the link");
+    const proof = await sheet(b).getByText(/\/private-earnings#/).innerText();
+    const lena = await themed(await person(size));
+    await lena.page.goto(proof);
+    await fill(main(lena), "Six-digit code", (await sheet(b).getByText(/^\d{3} \d{3}$/).innerText()).replace(" ", ""));
+    await press(main(lena), "Open the proof");
+    await see(main(lena), "Yes, at least this much");
+    await looksRight(lena, theme);
+    const told = await main(lena).innerText();
+    for (const secret of ["CANARY", "12.5", b.account, c.address, shy.address, PAYOUT, "250 USDC"]) assert.ok(!told.includes(secret), `the landlord sees ${secret}`);
+
     // The next withdrawal gets only what is left, and the rest is said.
     // Closing the panel would do too, but its animation runs on the browser's own clock, and wait() moved this page's ahead.
     await b.page.reload();
