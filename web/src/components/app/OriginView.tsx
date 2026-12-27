@@ -24,7 +24,7 @@ function Payout({ payout }: { payout: SharedOrigin["origin"]["payout"] }) {
   const rows = (
     <>
       <Row label="Arrived">{usdt(p.received)}</Row>
-      <Row label="At"><span className={mono}>{p.destination}</span></Row>
+      <Row label="To"><span className={mono}>{p.destination}</span></Row>
       {found && <Row label="When">{moment(payout.checkedOnChain.at)}</Row>}
       <Row label="Transaction"><Tx hash={p.tx} /></Row>
     </>
@@ -49,7 +49,7 @@ export function OriginView({ shown: { person, name, until, origin: o }, saved }:
         {!saved && <Row label="Can be opened until">{moment(until)}</Row>}
       </div>
       <Payout payout={o.payout} />
-      <Part title="Said by the business" note="The business typed its name and picked the invoices below. Notara didn't check either. It did check that they were paid before this withdrawal, and that no part of them explains another one.">
+      <Part title="Said by the business" note="The business typed its name and picked the invoices below. Notara didn't check either. The amounts are from Notara's records. It did check that the invoices were paid before this withdrawal, and that no part of them explains another one.">
         <Row label="Business name">{name}</Row>
         <Row label="Taken out">{usdc(o.withdrawn)} on {dayUtc(o.madeOn)}</Row>
         <Row label={many ? "Explained by these invoices" : "Explained by this invoice"}>{usdc(o.explained)}</Row>

@@ -44,7 +44,7 @@ export function FinishedWithdrawals({ account, ended, onSignedOut }: { account: 
 
   return (
     <>
-      <Card className="mt-5 max-w-[560px]">
+      <Card className="mt-5">
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-[17px] font-bold tracking-[-0.02em]">Finished withdrawals</h2>
           {!!list?.length && <Button size="sm" variant="secondary" busy={busy} onClick={() => run(load)}>Look again</Button>}
@@ -78,7 +78,7 @@ export function FinishedWithdrawals({ account, ended, onSignedOut }: { account: 
         {error && <div className="mt-3"><Notice tone="danger" action={<Button size="sm" variant="secondary" disabled={busy} onClick={() => run(load)}>Try again</Button>}>{error}</Notice></div>}
       </Card>
       {links.length > 0 && (
-        <Card className="mt-5 max-w-[560px]">
+        <Card className="mt-5">
           <h2 className="text-[17px] font-bold tracking-[-0.02em]">Withdrawals you're explaining</h2>
           <ul className="mt-2">
             {links.map((l) => <LinkRow key={l.id} link={l} about={about(l)} busy={busy} onEnd={() => run(async () => { await origins.end(account, l.id); await load(); })} />)}
@@ -106,7 +106,7 @@ function Details({ w }: { w: FinishedWithdrawal }) {
         <Row label="Status"><SeenChip seen={w.seen} /></Row>
         <Row label="Taken out">{usdc(w.amount)}</Row>
         <Row label="Arrived">{usdt(w.received)}</Row>
-        <Row label="At"><span className={mono}>{w.destination}</span></Row>
+        <Row label="To"><span className={mono}>{w.destination}</span></Row>
         <Row label="Started">{moment(w.made)}</Row>
         <Row label="Transaction"><Tx hash={w.tx} /></Row>
         <Row label="Explained by">{w.invoices === 0 ? "Nothing yet" : `${w.invoices} ${w.invoices === 1 ? "invoice" : "invoices"}`}</Row>

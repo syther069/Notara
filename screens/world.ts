@@ -297,6 +297,7 @@ export async function client(size: "phone" | "desk" = "phone") {
 export async function fresh() {
   privatePayments(true);
   provider.status = "PENDING_DEPOSIT";
+  chain.delete(TX);
   await rows("delete from private_counts").catch(() => {}); // no tables yet
 }
 
