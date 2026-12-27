@@ -9,6 +9,7 @@ pub enum Asset {
     NearUsdc,
 }
 
+pub const DAY_MS: u64 = 24 * 3_600_000;
 pub const BSC_USDT_CONTRACT: &str = "0x55d398326f99059ff775485246999027b3197955";
 
 impl Asset {
@@ -66,6 +67,16 @@ pub fn typed_units(s: &str, decimals: u32) -> Option<u128> {
         .checked_mul(scale)?
         .checked_add(part.parse::<u128>().ok()?.checked_mul(part_scale)?)?;
     (units > 0).then_some(units)
+}
+
+/// Base units as a person writes them, e.g. "1.5". Every digit, never rounded.
+pub fn decimal(units: u128, decimals: u32) -> String {
+    let digits = format!("{units:0>width$}", width = decimals as usize + 1);
+    let (whole, part) = digits.split_at(digits.len() - decimals as usize);
+    match part.trim_end_matches('0') {
+        "" => whole.into(),
+        part => format!("{whole}.{part}"),
+    }
 }
 
 /// Milliseconds since 1970 for a UTC time such as "2026-12-24T12:00:00.000Z". Anything else, including offsets, is refused.

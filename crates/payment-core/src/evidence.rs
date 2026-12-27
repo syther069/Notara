@@ -12,7 +12,8 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 
 /// The first topic of a token's Transfer log. Sender and receiver follow, and the amount is the data.
-const TRANSFER: &str = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
+pub(crate) const TRANSFER: &str =
+    "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 
 /// How long after its deadline an attempt nobody paid stays open. A payment sent at the last moment has shown up by then.
 const WAIT_MS: u64 = 15 * 60_000;
@@ -38,9 +39,9 @@ pub struct Report {
 /// One transaction's receipt and the block it is in, as the chain's RPC gave them.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Mined {
-    receipt: Value,
-    block: Value,
+pub(crate) struct Mined {
+    pub receipt: Value,
+    pub block: Value,
 }
 
 impl Report {
@@ -120,6 +121,16 @@ impl Report {
 }
 
 impl Mined {
+    /// When its block was made, in milliseconds. Nothing if the block isn't the one the receipt names.
+    pub fn at(&self) -> Option<u64> {
+        let block = self.block["hash"].as_str()?;
+        if self.receipt["blockHash"].as_str()? != block {
+            return None;
+        }
+        let seconds = self.block["timestamp"].as_str()?.strip_prefix("0x")?;
+        u64::from_str_radix(seconds, 16).ok()?.checked_mul(1000)
+    }
+
     /// USDT that this transaction moved to `address`.
     fn deposits(&self, tx: &str, address: &str) -> Option<Vec<Deposit>> {
         match self.receipt["status"].as_str()? {
@@ -127,12 +138,7 @@ impl Mined {
             "0x0" => return Some(vec![]),
             _ => return None,
         }
-        let block = self.block["hash"].as_str()?;
-        if self.receipt["blockHash"].as_str()? != block {
-            return None;
-        }
-        let seconds = self.block["timestamp"].as_str()?.strip_prefix("0x")?;
-        let at = u64::from_str_radix(seconds, 16).ok()?.checked_mul(1000)?;
+        let at = self.at()?;
         let is = |v: &Value, want: &str| v.as_str().is_some_and(|v| v.eq_ignore_ascii_case(want));
         let mut found = vec![];
         for log in self.receipt["logs"].as_array()? {
@@ -164,13 +170,13 @@ fn is_zero(v: &Value) -> bool {
 }
 
 /// The 64 hex digits of one 32-byte value.
-fn word(v: &Value) -> Option<&str> {
+pub(crate) fn word(v: &Value) -> Option<&str> {
     let digits = v.as_str()?.strip_prefix("0x")?;
     (digits.len() == 64 && digits.bytes().all(|b| b.is_ascii_hexdigit())).then_some(digits)
 }
 
 /// An address, which fills only the last 20 of the 32 bytes.
-fn address_in(v: &Value) -> Option<String> {
+pub(crate) fn address_in(v: &Value) -> Option<String> {
     let (zeros, address) = word(v)?.split_at(24);
     zeros
         .bytes()
