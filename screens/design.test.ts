@@ -173,6 +173,31 @@ test("the look by itself pauses while the page is hidden, ends at sign-out, and 
   assert.equal(lists(), again + 1, "asked after the sign-out");
 });
 
+test("a slow answer isn't asked for twice, and never replaces a newer one", async () => {
+  const { b } = await paying();
+  const start = count(b, "invoices/list");
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  let answered: Promise<void> | undefined;
+  // The first look is answered at once, but the answer takes its time to arrive.
+  await b.page.route("**/api/confidential/invoices/list", async (route) => {
+    const old = await route.fetch();
+    answered = held.then(() => route.fulfill({ response: old }));
+    await answered;
+  }, { times: 1 });
+  await b.page.clock.runFor(15_000);
+  while (!answered) await b.page.waitForTimeout(5);
+  await b.page.clock.runFor(60_000);
+  assert.equal(count(b, "invoices/list"), start + 1, "asked again before the answer came");
+  providerSays("SUCCESS");
+  await press(main(b), "Check payments");
+  await row(b).getByText("Paid", { exact: true }).waitFor();
+  release();
+  await answered;
+  await b.page.waitForTimeout(300);
+  assert.equal(await row(b).getByText("In progress").count(), 0, "the old answer came back on the screen");
+});
+
 test("a client is never asked for a NEAR wallet, and the page says nothing about the invoice before they sign in", async () => {
   const { b, c } = await paying();
   const near = (p: { page: Page }) => p.page.getByRole("button", { name: /Connect NEAR wallet/ }).count();
