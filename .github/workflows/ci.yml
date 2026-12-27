@@ -28,6 +28,14 @@ jobs:
         run: npm run build:core
       - run: npm test
       - run: npm run web:build
+      - name: Click through the private payment screens in the installed Edge
+        # Logs need a sign-in to read, annotations don't.
+        shell: bash
+        run: |
+          npm run test:screens 2>&1 | tee "$RUNNER_TEMP/screens.log" || {
+            grep -E '^ *(✖|not ok)|rror:|waiting for|more than the screen|asked for' "$RUNNER_TEMP/screens.log" | head -8 | sed 's/^ */::error::/'
+            exit 1
+          }
       - name: Build isolated Vercel output with a synthetic server secret
         run: node scripts/build-vercel.mjs
         env:
