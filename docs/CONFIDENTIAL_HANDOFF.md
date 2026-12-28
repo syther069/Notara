@@ -6,8 +6,8 @@ This is the continuation record for whoever works on this next. Update after eac
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00 to CP-06 and CP-08.1 and CP-08.2 are built and on main, tested with stand-ins. Private payments are switched off on the public site. No real payment or withdrawal has been made. |
-| Next action | Follow [the days to 2 January](#days-to-2-january). The first real payment (CP-04.4) waits for a funded BSC wallet and the owner's approval. Follow the [safe order](#cp-051--showing-paid) for it. |
+| Stage | CP-00 to CP-06, CP-08.1, CP-08.2, the audit fixes (CP-10) and the paper trail (CP-09) are built and tested with stand-ins. The last two are only in the local `main`, not on GitHub. Private payments are switched off on the public site. No real payment or withdrawal has been made. |
+| Next action | The owner tries everything on this computer with `npm run practice` and reports what to fix. Nothing is pushed until the owner says so. Then the first real payment (CP-04.4), which waits for a funded BSC wallet and the owner's approval. Follow the [safe order](#cp-051--showing-paid) for it. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -419,6 +419,27 @@ Built on 27 December 2026 with stand-ins only. The [audit](steps/CP-10-private-a
 - **A second BNB Smart Chain address.** Asked only when the first (`BSC_RPC` or its default) doesn't answer or answers with an error. A transaction's receipt and block always come from the same one.
 - **No registry on mainnet.** The client reads that once, as a plain note under the price. A registry that exists but doesn't answer is still a warning. The risk decision didn't change.
 - **More rules in Rust.** What a business may enter, the exact text it signs, how long an invoice can be paid and is kept, where it stands and what is shown of it. The signed text of version 1 is pinned byte for byte by vectors that the earlier TypeScript answered. **Never change it.** Saved invoices are checked against it again.
+
+### CP-10.1 · Everything joined, on this computer
+
+28 December 2026. The owner asked for every feature in one local Notara, to try and to fix. The three pieces were reviewed and joined into the local `main`: [the rules](steps/CP-10-rules.md), [the design](steps/CP-10-design.md) and [the paper trail](steps/CP-09-paper-trail.md). **Nothing was pushed.**
+
+- **Finished while joining.** The pages behind private links have the steps and the title of a payment page, and a receipt shows its amount large. They say so when private payments are off, instead of asking for a code. A cancelled invoice shows no steps and doesn't ask the client to agree to anything. The guide, the docs page and the data map cover the new features.
+- **Two older faults on every page, fixed.** The search box ran over the buttons of the top bar at about 1024 px. Every text field and checkbox looked as if someone was in it, because the focus ring was always on.
+- **One gap from joining, fixed.** The job's test expected four parts, and there are six now.
+- **Practice mode.** `npm run practice` and `npm run practice:paid`, see the [operations review](CONFIDENTIAL_OPERATIONS.md#trying-it-without-money). Its payments are made up, in a database of their own.
+
+| Check | Windows, Node 24 | Linux (WSL), Node 22, clean clone |
+|---|---|---|
+| Type checks | Passed | Passed |
+| App tests | 359 of 359 | 359 of 359 |
+| Screen journeys | 23 of 23 | Not run, there is no browser |
+| Rust format, lint and tests | Passed, 61 tests | Not run again |
+| npm audits, Vercel build, bundle check | Passed, 1,199 shared vectors | Not run again |
+
+Linux ran before the focus ring fix, which changed only two styles and a screen test. No contract changed, so none was built.
+
+**Not proven:** the same as before joining. No real payment, withdrawal or payout, no real phone, no Neon, and nobody at an exchange or a bank was asked. The owner hasn't tried the joined version with real wallets yet.
 
 ### Days to 2 January
 
