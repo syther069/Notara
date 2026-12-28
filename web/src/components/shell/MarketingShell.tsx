@@ -14,6 +14,7 @@ import SocialFlipButton from "@/components/vengeance/social-flip-button";
 import { scrollToSection } from "@/components/skiper/scroll";
 import { replayPreloader } from "@/components/landing/Preloader";
 import { Button, EASE } from "@/components/app/ui";
+import { TermsAndSupport } from "@/components/app/TermsAndSupport";
 
 const GoCtx = createContext<(to: string) => void>(() => {});
 /** Leave the landing page for the app with the route transition. */
@@ -274,6 +275,7 @@ export function MarketingShell() {
             </div>
             <div className="flex flex-wrap justify-between gap-x-8 gap-y-2 border-t border-border/70 pt-6 text-[13px] text-muted">
               <span>Built on NEAR. Prototype, not audited: keep real-money amounts small.</span>
+              <span><TermsAndSupport /></span>
             </div>
           </div>
         </footer>

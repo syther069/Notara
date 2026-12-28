@@ -42,6 +42,19 @@ export const GUIDES: Record<string, GuidePage> = {
       HELP,
     ],
   },
+  private: {
+    name: "Private payments",
+    entries: [
+      { title: "What this page does", body: ["It makes invoices that only one client can open. Your client pays USDT from BNB Smart Chain, and you are credited USDC in your private balance on NEAR Intents.", "It also shows that balance, and it's where you withdraw to BNB Smart Chain."] },
+      { title: "How to get ready", body: ["Sign in with your NEAR wallet. It signs a short message, which is free and can't move money.", "Do the withdrawal test once. It shows that you can take your money out, and nothing is sent. Until then your client can't get a price."] },
+      { title: "How to make a private invoice", body: ["Enter your client's BNB Smart Chain address, the amount and what it's for. Your wallet signs exactly those words.", "Copy the link and send it to your client. It shows nothing until the wallet you named has signed in."] },
+      { title: "How to read the status", body: ["In progress: your client started a payment. This page then looks again by itself every 15 seconds, for ten minutes. After that, press Check payments.", "Paid: NEAR Intents reported the payment, and Notara found it on BNB Smart Chain.", "Needs a look: something doesn't match, or no clear answer came. Open the invoice and say what happened to the money."] },
+      { title: "How to prove one payment", body: ["Open a paid invoice and press Show it to someone. You pick what they see, and you can end the link at any time."] },
+      { title: "What others can see", body: ["The payment and any withdrawal are public on BNB Smart Chain, with the amounts and the times. Notara and NEAR Intents can see who pays whom.", "Someone who compares amounts and times may still connect you and your client."] },
+      SHORTCUTS,
+      HELP,
+    ],
+  },
   send: {
     name: "Send",
     entries: [

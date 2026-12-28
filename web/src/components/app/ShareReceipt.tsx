@@ -140,7 +140,7 @@ export function ReceiptLinks({ account, made, onSignedOut }: { account: string; 
   useEffect(() => void run(load), [run, load, made]);
 
   return (
-    <Card className="mt-5 max-w-[560px]">
+    <Card>
       <h2 className="text-[17px] font-bold tracking-[-0.02em]">Receipts you're showing</h2>
       {!links ? (
         !error && <Shimmer className="mt-3 h-11 w-full rounded-xl" />

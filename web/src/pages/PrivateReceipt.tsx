@@ -17,8 +17,8 @@ export function PrivateReceiptPage() {
 }
 
 const Frame = ({ children }: { children: ReactNode }) => (
-  <div className="mx-auto flex max-w-[560px] flex-col gap-5 py-10">
-    <h1 className="text-[clamp(28px,2.4vw+14px,40px)] font-extrabold leading-[1.08] tracking-[-0.035em]">Payment receipt</h1>
+  <div className="mx-auto flex max-w-[720px] flex-col gap-5">
+    <h1 className="text-[clamp(34px,2.2vw+18px,56px)] font-semibold leading-[1.04] tracking-[-0.035em]">Payment receipt</h1>
     {children}
   </div>
 );
@@ -57,7 +57,7 @@ function Closed({ link }: { link: string }) {
   if (shown) {
     return (
       <Frame>
-        <Card className="flex flex-col gap-4">
+        <Card className="flex flex-col gap-4 shadow-none sm:!p-7">
           <SharedReceiptView shown={shown} />
           <SaveReceipt note="The file has only what you see here."><SharedReceiptView shown={shown} saved /></SaveReceipt>
         </Card>
@@ -68,7 +68,7 @@ function Closed({ link }: { link: string }) {
   if (!ready) return <Frame>{error ? <Notice tone="danger" action={<Button size="sm" variant="secondary" busy={busy} onClick={() => open()}>Try again</Button>}>{error}</Notice> : <Shimmer className="h-40 w-full rounded-2xl" />}</Frame>;
   return (
     <Frame>
-      <Card>
+      <Card className="shadow-none sm:!p-7">
         <form onSubmit={submit} className="flex flex-col items-start gap-4">
           <p className="text-[15px] leading-relaxed text-muted">Someone wants to show you a receipt for one payment. Type the six-digit code they gave you. You don't need a wallet or an account.</p>
           <FloatInput label="Six-digit code" value={code} onChange={(e) => setCode(e.target.value)} disabled={busy} inputMode="numeric" autoComplete="one-time-code" pattern="\s*(\d\s*){6}" title="Six digits" required className="w-full max-w-[260px]" />

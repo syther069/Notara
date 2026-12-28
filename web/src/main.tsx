@@ -25,6 +25,7 @@ const PayPage = lazy(() => import("./pages/Pay").then((m) => ({ default: m.PayPa
 const MerchantPage = lazy(() => import("./pages/Merchant").then((m) => ({ default: m.MerchantPage })));
 const ClaimPage = lazy(() => import("./pages/Claim").then((m) => ({ default: m.ClaimPage })));
 const DocsPage = lazy(() => import("./docs/DocsPage").then((m) => ({ default: m.DocsPage })));
+const TermsPage = lazy(() => import("./pages/Terms").then((m) => ({ default: m.TermsPage })));
 const PrivateDemoPage = lazy(() => import("./pages/PrivateDemo").then((m) => ({ default: m.PrivateDemoPage })));
 
 /** An old address moves to its new home, keeping any ?query and #fragment it carried. */
@@ -69,7 +70,7 @@ createRoot(document.getElementById("root")!).render(
               <Route path="agents/check" element={page(<CheckPage />)} />
               <Route path="transactions" element={page(<TransactionsPage />)} />
               <Route path="profile" element={page(<ProfilePage />)} />
-              {/* Not linked from the menu until the server switch is on for merchants. */}
+              {/* In the menu only where the server says private payments are on. */}
               <Route path="private" element={page(<PrivateBalancePage />)} />
               {/* Settings were merged into Profile: old links land on its Preferences section. */}
               <Route path="settings" element={<Moved to="/profile#preferences" />} />
@@ -84,6 +85,7 @@ createRoot(document.getElementById("root")!).render(
             <Route element={wait(<PublicShell plain />)}>
               <Route path="private-invoice" element={page(<PrivateInvoicePage />)} />
               <Route path="private-receipt" element={page(<PrivateReceiptPage />)} />
+              <Route path="terms" element={page(<TermsPage />)} />
             </Route>
 
             <Route path="docs" element={wait(<DocsPage />)} />

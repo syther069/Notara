@@ -7,11 +7,14 @@ import { NotaraMark } from "@/components/Layout";
 import { TriangleAlert, X } from "@/components/icons";
 import { WalletChip, WalletModal } from "@/components/app/wallet";
 import { SpinThemeToggle } from "@/components/app/SpinThemeToggle";
+import { TermsAndSupport } from "@/components/app/TermsAndSupport";
 
 /** `plain` is for pages built from the app's own components, which the older page styles would restyle. */
 export function PublicShell({ plain }: { plain?: boolean }) {
   const loc = useLocation();
   const w = useWallet();
+  // A private invoice is paid from a BNB wallet, and a receipt needs none, so nothing here asks for a NEAR wallet.
+  const onPrivate = loc.pathname.startsWith("/private-");
   const [connect, setConnect] = useState(false);
   const [notice, setNotice] = useState(() => {
     try {
@@ -36,7 +39,7 @@ export function PublicShell({ plain }: { plain?: boolean }) {
           </Link>
           <span className="flex items-center gap-1.5">
             <SpinThemeToggle />
-            <WalletChip compact onConnect={() => setConnect(true)} onOpenProfile={() => {}} />
+            {!onPrivate && <WalletChip compact onConnect={() => setConnect(true)} onOpenProfile={() => {}} />}
           </span>
         </div>
       </header>
@@ -44,7 +47,7 @@ export function PublicShell({ plain }: { plain?: boolean }) {
         <div className="mx-auto max-w-[1280px] px-4 pt-4 sm:px-6 lg:px-[72px]">
           <div className="flex items-center gap-2.5 rounded-full border border-warning/25 bg-warning-soft py-1.5 pl-4 pr-1.5 text-[13px] font-semibold text-warning">
             <TriangleAlert size={15} aria-hidden className="shrink-0" />
-            <span className="min-w-0 flex-1">Prototype, not audited. Mainnet links move real money; testnet links use free test money.</span>
+            <span className="min-w-0 flex-1">Prototype, not audited. {onPrivate ? "Private payments run on mainnet and move real money." : "Mainnet links move real money; testnet links use free test money."}</span>
             <button
               type="button"
               aria-label="Dismiss notice"
@@ -61,7 +64,7 @@ export function PublicShell({ plain }: { plain?: boolean }) {
           </div>
         </div>
       )}
-      {w.error && !connect && (
+      {w.error && !connect && !onPrivate && (
         <div className="mx-auto max-w-[1280px] px-4 pt-4 sm:px-6 lg:px-[72px]">
           <div role="status" className="flex items-start justify-between gap-3 rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-[14px]">
             <p>{w.error}</p>
@@ -80,7 +83,8 @@ export function PublicShell({ plain }: { plain?: boolean }) {
         <Link to="/" className="font-semibold text-foreground underline underline-offset-4">
           Notara
         </Link>
-        : payment links people can trust. Built on NEAR.
+        : {onPrivate ? "private invoices, paid from BNB Smart Chain." : "payment links people can trust. Built on NEAR."}
+        <p className="mt-2"><TermsAndSupport /></p>
       </footer>
       <WalletModal open={connect} onClose={() => setConnect(false)} />
     </div>

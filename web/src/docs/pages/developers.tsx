@@ -206,7 +206,7 @@ export function Api() {
         <p>Supported assets with their id, symbol, decimals and network.</p>
       </Endpoint>
       <Endpoint method="GET" path="/api/deployment">
-        <p>The testnet vault, registry and demo accounts.</p>
+        <p>The testnet vault, registry and demo accounts, and whether private payments are switched on.</p>
       </Endpoint>
       <Endpoint method="GET" path="/api/vault">
         <p>The testnet vault's config, balances, caps and what it spent today.</p>
