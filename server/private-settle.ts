@@ -76,7 +76,7 @@ export async function checkMoney(saved: Attempt, opts: CallOptions): Promise<Sta
 }
 
 /** Counts one question about this payment, and says whether it may be asked. */
-async function mayAsk(attempt: string, now: number): Promise<boolean> {
+export async function mayAsk(attempt: string, now: number): Promise<boolean> {
   const callers = [await countUse("check", attempt, now)];
   const allowed = (total: number) => decide({ op: "limit", action: "check", callers, total }).ok;
   return allowed(0) && allowed(await countUse("check", "everyone", now));

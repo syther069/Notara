@@ -5,6 +5,7 @@ import { useLocation } from "react-router-dom";
 import { api, ApiError, type PrivateInvoice } from "@/lib/api";
 import { connectedEvmAccount, evmAccount, evmSignText, hasEvmWallet, isPhone, onEvmAccountChange, onEvmWallet, walletApps } from "@/lib/evm";
 import { asSentence } from "@/lib/format";
+import { ClientStatement } from "@/components/app/ClientStatement";
 import { PrivacyNote, PrivateInvoiceSheet, SHEET_TITLE } from "@/components/app/PrivateInvoices";
 import { PrivatePay } from "@/components/app/PrivatePay";
 import { PrivateReceipt } from "@/components/app/PrivateReceipt";
@@ -136,6 +137,7 @@ function Locked({ id }: { id: string }) {
               <PrivateReceipt invoice={invoice} onSignedOut={lock} />
             </Card>
           )}
+          <ClientStatement invoice={invoice} onSignedOut={lock} />
           <PrivacyNote />
           <Button variant="secondary" onClick={lock} className="self-start">Lock this page</Button>
         </>

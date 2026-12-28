@@ -43,12 +43,46 @@ const MOST_TRIES: u32 = 5;
 /// The browser that asks, seen from the link. A code works once and ties the link to the browser it was typed into.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum Browser {
+pub(crate) enum Browser {
     /// The one the link belongs to.
     Same,
     /// The link belongs to no browser yet.
     New,
     Other,
+}
+
+/// Someone who opens a link that a merchant sent them, whatever it shows.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Access {
+    pub expires_at: u64,
+    pub revoked: bool,
+    pub browser: Browser,
+    /// This request brought the right code.
+    pub code: bool,
+    /// Codes tried on this link so far, this one included.
+    pub tries: u32,
+}
+
+impl Access {
+    pub fn opens(&self, now: u64) -> bool {
+        let proven = match self.browser {
+            Browser::Same => true,
+            Browser::New => self.code && self.tries <= MOST_TRIES,
+            Browser::Other => false,
+        };
+        proven && !self.revoked && now < self.expires_at
+    }
+}
+
+/// When a link ends, in milliseconds. `until` comes straight from the merchant.
+pub(crate) fn link_end(now: u64, until: &Value) -> Result<u64, Refusal> {
+    let until = until
+        .as_str()
+        .and_then(|u| utc_ms(u, true))
+        .ok_or(Refusal::BadExpiry)?;
+    need(until > now && until - now <= LONGEST_MS, Refusal::BadExpiry)?;
+    Ok(until)
 }
 
 #[derive(Debug, Deserialize)]
@@ -98,15 +132,15 @@ impl View {
             tries,
         } = &self.viewer
         {
-            let proven = match browser {
-                Browser::Same => true,
-                Browser::New => *code && *tries <= MOST_TRIES,
-                Browser::Other => false,
+            let access = Access {
+                expires_at: *expires_at,
+                revoked: *revoked,
+                browser: *browser,
+                code: *code,
+                tries: *tries,
             };
             need(
-                proven
-                    && !revoked
-                    && self.now < *expires_at
+                access.opens(self.now)
                     && !fields.is_empty()
                     && fields.iter().all(|f| f.shareable()),
                 Refusal::NotAllowed,
@@ -154,18 +188,9 @@ impl Link {
             !self.fields.is_empty() && self.fields.iter().all(|f| f.shareable()),
             Refusal::NotAllowed,
         )?;
-        let until = self
-            .until
-            .as_str()
-            .and_then(|u| utc_ms(u, true))
-            .ok_or(Refusal::BadExpiry)?;
-        need(
-            until > self.now && until - self.now <= LONGEST_MS,
-            Refusal::BadExpiry,
-        )?;
         Ok(Allowed {
+            until: link_end(self.now, &self.until)?,
             fields: self.fields,
-            until,
         })
     }
 }

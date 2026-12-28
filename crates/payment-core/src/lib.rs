@@ -4,11 +4,13 @@
 //! Nothing here reads a clock, so the caller passes the time. Amounts are decimal strings and `u128`, never floats.
 //! An answer carries a fixed code, never a value from the request, so it is safe to log. The exceptions carry
 //! data on purpose: a receipt view, an invoice's terms, text and view, the units of an amount the merchant typed, the
-//! route to pay an invoice by, the deposit instructions of a real quote, and a withdrawal's route, terms and text to sign.
+//! route to pay an invoice by, the deposit instructions of a real quote, a withdrawal's route, terms and text to sign,
+//! and what a reviewer may see of where a withdrawal came from, with the statement the client signs for it.
 
 mod evidence;
 mod invoice;
 mod limit;
+mod origin;
 mod payable;
 mod payout;
 mod quote;
@@ -48,14 +50,17 @@ pub enum Refusal {
     BadDueDate,
     DuePast,
     DueTooFar,
+    BadDates,
     OverLimit,
     LowBalance,
     NotAllowed,
     AlreadyOpen,
     Cancelled,
+    AlreadyUsed,
     Ended,
     NotReturned,
     NotReady,
+    NotNeeded,
     Blocked,
     TooMany,
     NotLive,
@@ -90,14 +95,17 @@ impl Refusal {
             Self::BadDueDate => "bad_due_date",
             Self::DuePast => "due_past",
             Self::DueTooFar => "due_too_far",
+            Self::BadDates => "bad_dates",
             Self::OverLimit => "over_limit",
             Self::LowBalance => "low_balance",
             Self::NotAllowed => "not_allowed",
             Self::AlreadyOpen => "already_open",
             Self::Cancelled => "cancelled",
+            Self::AlreadyUsed => "already_used",
             Self::Ended => "ended",
             Self::NotReturned => "not_returned",
             Self::NotReady => "not_ready",
+            Self::NotNeeded => "not_needed",
             Self::Blocked => "blocked",
             Self::TooMany => "too_many",
             Self::NotLive => "not_live",
@@ -144,6 +152,15 @@ enum Request {
     Reconcile(evidence::Report),
     Receipt(receipt::View),
     ReceiptLink(receipt::Link),
+    LinkEnd(origin::LinkEnd),
+    LinkOpen(origin::LinkOpen),
+    Origin(origin::Choice),
+    OriginChoices(origin::Choices),
+    OriginPack(origin::Pack),
+    PayoutSeen(origin::PayoutCheck),
+    Statement(origin::Statement),
+    StatementAnswer(origin::Answer),
+    Earnings(origin::Earnings),
 }
 
 fn answer(request: &str) -> Result<Value, Refusal> {
@@ -177,6 +194,15 @@ fn answer(request: &str) -> Result<Value, Refusal> {
         Request::Reconcile(r) => r.next().map(|d| json!(d)),
         Request::Receipt(r) => r.fields().map(|f| json!(f)),
         Request::ReceiptLink(r) => r.check().map(|l| json!(l)),
+        Request::LinkEnd(r) => r.check().map(|until| json!(until)),
+        Request::LinkOpen(r) => r.check().map(|()| Value::Null),
+        Request::Origin(r) => r.explain().map(|e| json!(e)),
+        Request::OriginChoices(r) => r.list(),
+        Request::OriginPack(r) => r.view().map(|v| json!(v)),
+        Request::PayoutSeen(r) => r.check().map(|s| json!(s)),
+        Request::Statement(r) => r.text().map(|t| json!(t)),
+        Request::StatementAnswer(r) => r.check().map(|()| Value::Null),
+        Request::Earnings(r) => r.proof().map(|p| json!(p)),
     }
 }
 

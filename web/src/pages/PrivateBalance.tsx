@@ -6,6 +6,8 @@ import { useWallet } from "@/lib/wallet";
 import { asSentence, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
 import { assertHarmless } from "@/lib/signing";
 import { ConnectPanel, PageHead } from "@/components/shell/AppShell";
+import { EarningsProof } from "@/components/app/EarningsProof";
+import { FinishedWithdrawals } from "@/components/app/FinishedWithdrawals";
 import { PrivateInvoices } from "@/components/app/PrivateInvoices";
 import { PrivateWithdrawal, RecoveryNote, SignText } from "@/components/app/PrivateWithdrawal";
 import { useDeployment } from "@/components/Layout";
@@ -96,6 +98,8 @@ function Panel({ account }: { account: string }) {
   const signedOut = useCallback(() => setView({ is: "out" }), []);
   const [tests, setTests] = useState(0);
   const tested = useCallback(() => setTests((n) => n + 1), []);
+  const [paidOut, setPaidOut] = useState(0);
+  const ended = useCallback(() => setPaidOut((n) => n + 1), []);
   const signOut = () => run(() => api.privateEnd().then(() => show({ is: "out" })));
 
   const refresh = useCallback(() => void read().catch(() => {}), [read]);
@@ -112,8 +116,14 @@ function Panel({ account }: { account: string }) {
           tests={tests}
           onPaid={refresh}
           onSignedOut={signedOut}
-          withdrawal={<PrivateWithdrawal account={account} onTested={tested} />}
-          note={<RecoveryNote />}
+          withdrawal={<PrivateWithdrawal account={account} onTested={tested} onEnded={ended} />}
+          note={
+            <>
+              <FinishedWithdrawals account={account} ended={paidOut} onSignedOut={signedOut} />
+              <EarningsProof account={account} onSignedOut={signedOut} />
+              <RecoveryNote />
+            </>
+          }
           balance={
             // The same dark panel as on Send.
             <div data-theme="dark" className="stage-dark rounded-3xl bg-canopy p-6 text-cream shadow-card sm:p-7">

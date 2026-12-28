@@ -1,17 +1,13 @@
 // A merchant shows one receipt to one person: pick what they see, look at exactly that, then send a link and a code.
 // The link and the code are only ever on this screen. Nothing here is saved in the browser.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ApiError, type PrivateInvoice } from "@/lib/api";
-import { asSentence } from "@/lib/format";
-import { isoDay, todayIso } from "@/lib/invoice";
+import type { PrivateInvoice } from "@/lib/api";
 import { receipts, type ReceiptChoice, type ReceiptLink, type ShareableField, type SharedReceipt } from "@/lib/privateReceipt";
 import { CheckboxGroup, CheckboxGroupItem } from "@/components/smoothui/checkbox-group";
-import { moment, SharedReceiptView } from "@/components/app/PrivateReceipt";
-import { Button, Card, CopyChip, FloatInput, FormField, Notice, Shimmer, TextInput } from "@/components/app/ui";
+import { EndNote, endOf, inDays, LastDay, LinkMade, LinkRow, useRequest } from "@/components/app/LinkParts";
+import { SharedReceiptView } from "@/components/app/PrivateReceipt";
+import { Button, Card, FloatInput, Notice, Shimmer } from "@/components/app/ui";
 
-/** The secret goes after "#", which browsers keep to themselves. */
-const linkTo = (link: string) => `${location.origin}/private-receipt#${link}`;
-const inDays = (days: number) => isoDay(new Date(Date.now() + days * 86_400_000));
 const PARTS: [string, string, ShareableField[]][] = [
   ["amount", "The amount", ["amount", "asset"]],
   ["paidAt", "The day it was paid", ["paidAt"]],
@@ -19,25 +15,6 @@ const PARTS: [string, string, ShareableField[]][] = [
   ["merchantName", "Your business name", ["merchantName"]],
   ["invoiceId", "The invoice number", ["invoiceId"]],
 ];
-
-/** Runs a request and keeps its error. A sign-in that ended closes everything. */
-function useRequest(onSignedOut: () => void) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const run = useCallback(async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-    } catch (e: any) {
-      if (e instanceof ApiError && e.code === "signed_out") return onSignedOut();
-      setError(asSentence(String(e?.message ?? e)));
-    } finally {
-      setBusy(false);
-    }
-  }, [onSignedOut]);
-  return { busy, error, run };
-}
 
 export function ShareReceipt({ invoice, account, onMade, onSignedOut }: { invoice: PrivateInvoice; account: string; onMade: () => void; onSignedOut: () => void }) {
   const [person, setPerson] = useState("");
@@ -57,12 +34,10 @@ export function ShareReceipt({ invoice, account, onMade, onSignedOut }: { invoic
   const look = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      // To the end of that day where the merchant is.
-      const end = new Date(`${date}T23:59:59`);
       const choice: ReceiptChoice = {
         account, id: invoice.id, person, name: parts.includes("merchantName") ? name : undefined,
         fields: PARTS.filter(([part]) => parts.includes(part)).flatMap(([, , fields]) => fields),
-        until: Number.isNaN(end.getTime()) ? "" : end.toISOString(),
+        until: endOf(date),
       };
       setPreview({ choice, shown: await receipts.preview(choice) });
     });
@@ -72,26 +47,7 @@ export function ShareReceipt({ invoice, account, onMade, onSignedOut }: { invoic
     onMade();
   });
 
-  if (made) {
-    return (
-      <div className="flex flex-col gap-4">
-        {heading("Your link is ready")}
-        <Notice tone="success">Copy the link and the code now. Notara can't show them again.</Notice>
-        <div className="flex flex-col items-start gap-2">
-          <h3 className="text-[15px] font-bold">1. Send the link</h3>
-          <div className="w-full break-all rounded-xl border border-border bg-surface-secondary px-4 py-3 font-mono text-[13px]">{linkTo(made.link)}</div>
-          <CopyChip text={linkTo(made.link)} label="Copy link" />
-        </div>
-        <div className="flex flex-col items-start gap-2">
-          <h3 className="text-[15px] font-bold">2. Give the code another way</h3>
-          <p className="text-[14px] leading-relaxed text-muted">Say it on the phone or in person, never next to the link. The code is how Notara knows it's {preview?.shown.person}.</p>
-          <p className="tnum text-[28px] font-extrabold tracking-[0.08em]">{made.code.slice(0, 3)} {made.code.slice(3)}</p>
-          <CopyChip text={made.code} label="Copy code" />
-        </div>
-        <Notice tone="warning" title="Don't try the code yourself">It works once, and then the link opens only in the browser it was typed into. If they say it doesn't work, end the link and make a new one.</Notice>
-      </div>
-    );
-  }
+  if (made) return <LinkMade heading={heading("Your link is ready")} page="private-receipt" made={made} person={preview?.shown.person} />;
 
   if (preview) {
     return (
@@ -123,9 +79,7 @@ export function ShareReceipt({ invoice, account, onMade, onSignedOut }: { invoic
         </CheckboxGroup>
       </div>
       {parts.includes("merchantName") && <FloatInput label="Your business name" note="The page will say that Notara didn't check it." value={name} onChange={(e) => setName(e.target.value)} disabled={busy} maxLength={80} autoComplete="organization" required />}
-      <FormField label="Last day they can open it" note="90 days at most.">
-        <TextInput type="date" value={date} onChange={(e) => setDate(e.target.value)} disabled={busy} min={todayIso()} max={inDays(89)} required className="max-w-[220px]" />
-      </FormField>
+      <LastDay date={date} onDate={setDate} disabled={busy} />
       {error && <Notice tone="danger">{error}</Notice>}
       <Button type="submit" busy={busy} className="self-start">See what they'll see</Button>
     </form>
@@ -149,20 +103,9 @@ export function ReceiptLinks({ account, made, onSignedOut }: { account: string; 
       ) : (
         <>
           <ul className="mt-2">
-            {links.map((l) => (
-              <li key={l.id} className="flex items-center justify-between gap-4 border-b border-border/70 py-3 text-[14px] last:border-0">
-                <span className="min-w-0">
-                  <span className="block break-words font-semibold">{l.person}</span>
-                  <span className="block truncate text-[13px] text-muted">{l.description}</span>
-                  <span className="block text-[13px] text-muted">
-                    {l.openedAt ? `First opened ${moment(l.openedAt)}` : l.wrongCodes ? `Not opened, ${l.wrongCodes} wrong ${l.wrongCodes === 1 ? "code" : "codes"}` : "Not opened yet"}. Ends {moment(l.until)}.
-                  </span>
-                </span>
-                <Button size="sm" variant="danger-quiet" disabled={busy} aria-label={`End the link for ${l.person}`} onClick={() => run(async () => { await receipts.end(account, l.id); await load(); })}>End</Button>
-              </li>
-            ))}
+            {links.map((l) => <LinkRow key={l.id} link={l} about={l.description} busy={busy} onEnd={() => run(async () => { await receipts.end(account, l.id); await load(); })} />)}
           </ul>
-          <p className="mt-2 text-[13px] leading-relaxed text-muted">Ending a link closes it at once. It can't take back a copy someone already saved. After five wrong codes a link stops working, and you need to make a new one.</p>
+          <EndNote />
         </>
       )}
       {error && <div className="mt-3"><Notice tone="danger" action={<Button size="sm" variant="secondary" disabled={busy} onClick={() => run(load)}>Try again</Button>}>{error}</Notice></div>}

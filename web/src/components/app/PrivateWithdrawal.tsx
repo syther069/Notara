@@ -16,7 +16,8 @@ const usdt = (units: string) => {
   return `${s.slice(0, -18)}${frac ? `.${frac}` : ""} USDT`;
 };
 
-export function PrivateWithdrawal({ account, onTested }: { account: string; onTested?: () => void }) {
+/** `onEnded` is called when a withdrawal on this page is paid out. */
+export function PrivateWithdrawal({ account, onTested, onEnded }: { account: string; onTested?: () => void; onEnded?: () => void }) {
   const { signPrivate } = useWallet();
   const [destination, setDestination] = useState("");
   const [amount, setAmount] = useState("");
@@ -57,6 +58,8 @@ export function PrivateWithdrawal({ account, onTested }: { account: string; onTe
     const timer = setInterval(() => (left-- > 0 ? void load().catch(() => {}) : clearInterval(timer)), 15_000);
     return () => clearInterval(timer);
   }, [isOut, load]);
+  const paidOut = w?.state === "done" && w.id;
+  useEffect(() => void (paidOut && onEnded?.()), [paidOut, onEnded]);
   const signBy = w?.state === "ready" ? w.terms?.signBy : undefined;
   useEffect(() => {
     if (!signBy) return;
@@ -199,7 +202,7 @@ export function SignText({ text }: { text: string }) {
   return (
     <div role="status" className="w-full">
       <p className="text-[13px] font-semibold">Your wallet signs exactly this</p>
-      <p className="mt-1 break-all rounded-xl border border-border bg-surface-secondary px-4 py-3 font-mono text-[13px]">{text}</p>
+      <p className="mt-1 whitespace-pre-wrap rounded-xl border border-border bg-surface-secondary px-4 py-3 font-mono text-[13px] [overflow-wrap:anywhere]">{text}</p>
     </div>
   );
 }

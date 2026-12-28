@@ -3,6 +3,8 @@
 // It is safe to run twice or at the same time.
 
 import type { CallOptions } from "./oneclick.ts";
+import { expireEarnings } from "./private-earnings.ts";
+import { expireOrigins } from "./private-origin.ts";
 import { expireReceipts } from "./private-receipt.ts";
 import { checkPayments } from "./private-settle.ts";
 import { expire, storeReady } from "./private-store.ts";
@@ -15,6 +17,9 @@ const PARTS: [name: string, run: (opts: CallOptions) => Promise<void>][] = [
   ["invoices", () => expire()],
   ["receipt links", () => expireReceipts()],
   ["withdrawals", (opts) => expireWithdrawals(opts)],
+  // After the withdrawals, because one that just ended is looked for on the chain right away.
+  ["withdrawal links", (opts) => expireOrigins(opts)],
+  ["earnings links", () => expireEarnings()],
 ];
 
 async function runParts(): Promise<string[] | undefined> {
