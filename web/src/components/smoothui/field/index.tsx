@@ -52,7 +52,7 @@ const FieldError = ({ className, ...props }: FieldErrorProps) => (
 const FieldControl = ({ className, ...props }: FieldControlProps) => (
   <FieldPrimitive.Control
     className={cn(
-      "transition-colors duration-200 focus-ring flex h-9 w-full rounded-md border border-foreground/25 bg-background px-3 text-sm outline-none placeholder:text-muted/60 focus-visible:border-focus disabled:cursor-not-allowed disabled:border-foreground/20 disabled:bg-default disabled:text-muted disabled:placeholder:text-muted/70 aria-invalid:border-danger aria-invalid:ring-danger/20 dark:aria-invalid:ring-danger/40",
+      "transition-colors duration-200 flex h-9 w-full rounded-md border border-foreground/25 bg-background px-3 text-sm outline-none placeholder:text-muted/60 focus-visible:border-focus disabled:cursor-not-allowed disabled:border-foreground/20 disabled:bg-default disabled:text-muted disabled:placeholder:text-muted/70 aria-invalid:border-danger aria-invalid:ring-danger/20 dark:aria-invalid:ring-danger/40",
       className
     )}
     data-slot="field-control"

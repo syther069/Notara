@@ -63,6 +63,11 @@ async function paying() {
   await press(main(b), "Sign and create");
   await see(main(b), "Enter an amount.");
   assert.equal(await b.page.evaluate(() => document.activeElement?.id), "pi-amount");
+  // Only the field someone is in looks like it. A shadow with a size is a ring.
+  const ring = (id: string) => b.page.locator(id).evaluate((e) => /0px 0px 0px (?!0px)[\d.]+px/.test(getComputedStyle(e).boxShadow));
+  assert.equal(await ring("#pi-payer"), false);
+  await b.page.locator("#pi-payer").focus();
+  await b.page.waitForFunction(() => /0px 0px 0px (?!0px)[\d.]+px/.test(getComputedStyle(document.activeElement!).boxShadow));
   assert.equal(b.approved.length, signed);
   await contacts(main(b), "Need help?");
   await main(b).getByLabel("Amount in USDC").first().fill("12.5");

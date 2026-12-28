@@ -47,7 +47,7 @@ export type CheckboxGroupRootProps = Omit<
 > & { className?: string };
 
 const CHECKBOX_CLASS =
-  "peer size-4 shrink-0 cursor-pointer appearance-none rounded-[4px] border border-foreground/40 bg-background p-0 outline-none transition-colors duration-200 focus-visible:border-focus focus-ring disabled:cursor-not-allowed disabled:border-foreground/30 disabled:bg-default aria-invalid:border-danger aria-invalid:ring-danger/20 data-checked:border-foreground data-indeterminate:border-foreground data-checked:bg-foreground data-indeterminate:bg-foreground data-unchecked:bg-background data-checked:text-background data-indeterminate:text-background disabled:data-checked:border-muted disabled:data-indeterminate:border-muted disabled:data-checked:bg-default-foreground disabled:data-indeterminate:bg-default-foreground dark:data-unchecked:bg-foreground/10 dark:aria-invalid:ring-danger/40";
+  "peer size-4 shrink-0 cursor-pointer appearance-none rounded-[4px] border border-foreground/40 bg-background p-0 outline-none transition-colors duration-200 focus-visible:border-focus focus-visible:focus-ring disabled:cursor-not-allowed disabled:border-foreground/30 disabled:bg-default aria-invalid:border-danger aria-invalid:ring-danger/20 data-checked:border-foreground data-indeterminate:border-foreground data-checked:bg-foreground data-indeterminate:bg-foreground data-unchecked:bg-background data-checked:text-background data-indeterminate:text-background disabled:data-checked:border-muted disabled:data-indeterminate:border-muted disabled:data-checked:bg-default-foreground disabled:data-indeterminate:bg-default-foreground dark:data-unchecked:bg-foreground/10 dark:aria-invalid:ring-danger/40";
 
 const CheckmarkPath = motion.path;
 const MotionSvg = motion.svg;
