@@ -174,7 +174,7 @@ function GlobalSearch({ open, setOpen }: { open: boolean; setOpen: (o: boolean) 
           if (!v) return;
           nav(v.startsWith("/") ? v : `/agents/check?account=${encodeURIComponent(v)}&network=${v.endsWith(".testnet") ? "testnet" : "mainnet"}`);
         }}
-        className="!h-10 !rounded-full !bg-surface-secondary/70 !pl-4"
+        className="!h-10 overflow-hidden !rounded-full !bg-surface-secondary/70 !pl-4"
         contentClassName="!w-[min(92vw,420px)]"
       />
     </div>

@@ -86,7 +86,7 @@ export function WalletChip({ onOpenProfile, onConnect, compact }: { onOpenProfil
       >
         <Avatar account={w.accountId} size={30} />
         <span className={cn("max-w-[150px] truncate", compact && "max-md:hidden")}>{handle(w.accountId)}</span>
-        <span className="tnum text-muted max-sm:hidden">
+        <span className={cn("tnum text-muted max-sm:hidden", compact && "max-xl:hidden")}>
           {usdc === undefined ? <Shimmer className="h-3.5 w-12" /> : usdc === null ? "USDC unavailable" : `$${usdcFigure(usdc)}`}
         </span>
       </button>
