@@ -167,6 +167,7 @@ test("a client pays a private invoice, and the business shows one receipt to its
   await press(main(priya), "Open the receipt");
   await see(main(priya), "Priya Shah, accountant");
   await see(main(priya), "12.5 USDC");
+  assert.match(await main(priya).locator("[aria-current=step]").innerText(), /Receipt/);
   const shown = await main(priya).innerText();
   for (const secret of [c.address, b.account, latest()[1].tx!, id, "CANARY"]) assert.ok(!shown.toLowerCase().includes(secret.toLowerCase()), `the accountant sees ${secret}`);
   await fits(priya);
@@ -289,6 +290,9 @@ test("a business cancels an unpaid invoice, and a client who has it open can't p
   await see(main(c), "The business cancelled this invoice");
   await c.page.reload();
   await see(main(c), "The business cancelled this invoice");
+  // Nothing is left to do, so no steps and no question about showing a payment.
+  assert.equal(await main(c).getByRole("list", { name: "Progress" }).count(), 0);
+  assert.equal(await main(c).getByText("May the business show that you paid?").count(), 0);
   assert.equal(await main(c).getByRole("button", { name: /pay|address/i }).count(), 0);
   await fits(c);
   assert.deepEqual([latest()?.[0], c.wallet.sent.length], [before, 0], "no address was opened and nothing was sent");

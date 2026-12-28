@@ -133,10 +133,19 @@ test("with private payments off, no page offers them and no wallet is asked for 
   await see(main(c), "Private invoices are switched off on this site");
   assert.equal(await main(c).getByRole("button", { name: "Open with my wallet" }).count(), 0);
   assert.equal(c.wallet.connected, false);
+  for (const kind of ["receipt", "origin", "earnings"]) {
+    await c.page.goto(`${SITE}/private-${kind}#${"x".repeat(43)}`);
+    await see(main(c), "Private links are switched off on this site");
+    assert.equal(await main(c).getByLabel("Six-digit code").count(), 0);
+  }
 });
 
 test("the business's page finds a finished payment by itself, and the balance follows", async () => {
   const { b } = await paying();
+  // With an account and an open menu, the search box gets narrow. Its words must stay inside it.
+  await b.page.setViewportSize({ width: 1024, height: 800 });
+  assert.ok(await b.page.getByRole("banner").getByRole("combobox").evaluate((e) => e.clientWidth > 120 && getComputedStyle(e).overflow === "hidden"));
+  await b.page.setViewportSize({ width: 1280, height: 800 });
   const [lists, balances] = [count(b, "invoices/list"), count(b, "session/balance")];
   await row(b).click();
   await see(sheet(b), "In progress");

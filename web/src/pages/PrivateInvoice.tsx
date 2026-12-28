@@ -23,10 +23,10 @@ export function PrivateInvoicePage() {
   return <Locked key={id} id={id} />;
 }
 
-/** The ordinary payment page's width, steps and closing line. `step` is 0 until a wallet has opened the invoice. */
-const Frame = ({ step = 0, sheet, children }: { step?: number; sheet?: React.ReactNode; children: React.ReactNode }) => (
+/** The ordinary payment page's width, steps and closing line. `step` is 0 until a wallet has opened the invoice, and null when there are no steps left to take. */
+const Frame = ({ step = 0, sheet, children }: { step?: number | null; sheet?: React.ReactNode; children: React.ReactNode }) => (
   <div className="mx-auto flex max-w-[720px] flex-col gap-5">
-    <div className="legacy -mb-5"><StepBar steps={["Open it", "Pay", "Done"]} current={step} /></div>
+    {step !== null && <div className="legacy -mb-5"><StepBar steps={["Open it", "Pay", "Done"]} current={step} /></div>}
     {sheet ?? <h1 className={SHEET_TITLE}>Private invoice</h1>}
     {children}
     <p className="text-[13.5px] leading-relaxed text-muted">Carried out by NEAR Intents. We never hold your money. This is a prototype and has not been audited, so use small amounts. <TermsAndSupport /></p>
@@ -127,7 +127,7 @@ function Locked({ id }: { id: string }) {
 
   if (!ready) return <Frame><Shimmer className="h-40 w-full rounded-2xl" /></Frame>;
   return (
-    <Frame step={!invoice ? 0 : invoice.state === "settled" || invoice.closed ? 3 : 1} sheet={invoice && <PrivateInvoiceSheet invoice={invoice} />}>
+    <Frame step={!invoice ? 0 : invoice.state === "cancelled" ? null : invoice.state === "settled" || invoice.closed ? 3 : 1} sheet={invoice && <PrivateInvoiceSheet invoice={invoice} />}>
       {invoice ? (
         <>
           <PrivatePay invoice={invoice} onChanged={changed} onSignedOut={lock} />
@@ -137,7 +137,7 @@ function Locked({ id }: { id: string }) {
               <PrivateReceipt invoice={invoice} onSignedOut={lock} />
             </Card>
           )}
-          <ClientStatement invoice={invoice} onSignedOut={lock} />
+          {invoice.state !== "cancelled" && <ClientStatement invoice={invoice} onSignedOut={lock} />}
           <PrivacyNote />
           <Button variant="secondary" onClick={lock} className="self-start">Lock this page</Button>
         </>

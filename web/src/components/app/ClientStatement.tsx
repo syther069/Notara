@@ -31,9 +31,9 @@ export function ClientStatement({ invoice: { id, terms: { payer } }, onSignedOut
   });
 
   return (
-    <Card className="flex flex-col items-start gap-4">
+    <Card className="flex flex-col items-start gap-4 shadow-none sm:!p-7">
       <div>
-        <h2 className="text-[17px] font-bold tracking-[-0.02em]">May the business show that you paid?</h2>
+        <h2 className="text-[18px] font-bold tracking-[-0.015em]">May the business show that you paid?</h2>
         <p className="mt-1 text-[14px] leading-relaxed text-muted">An exchange or a bank may ask the business where its money came from. If you agree, the business can show your wallet, your payment and a statement you sign, each time to one person it names. If you don't, it can still show what the invoice was for, the amount and the day, but not you. Someone who knows those could still look for your payment on BNB Smart Chain, which is public. You don't have to agree to pay.</p>
       </div>
       {agreed === undefined ? (

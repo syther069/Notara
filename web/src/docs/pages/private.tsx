@@ -89,6 +89,19 @@ export function PrivatePayments() {
         Each of them can save the receipt they see as a PDF, with their browser's print window. The file is made on their own device. The business's balance and the link are never in it. A file can be changed by anyone, so the receipt on Notara is the one to trust.
       </P>
 
+      <H2>Explaining a withdrawal</H2>
+      {/* after-pilot */}
+      <P>
+        An exchange or a bank may ask where a withdrawal came from. The business picks the paid invoices behind it and names one person, who opens a report with a link and a code. The report says who vouches for each part: the business's signature, Notara's check or the public chain. What the invoices don't cover is shown as not
+        explained, and no part of an invoice can explain two withdrawals.
+      </P>
+      <P>
+        The client stays hidden unless they agree. On their invoice page they can sign a statement with the wallet that pays, and take it back at any time. The step between the client's payment and the payout can't be checked by the reader. That rests on NEAR Intents' report and Notara's record, and the report says so.
+      </P>
+      <P>
+        A proof of earnings answers one question for one person, such as a landlord: was this business paid at least this much between two days? It shows yes or no, without clients or single payments. Only private invoices paid through Notara count.
+      </P>
+
       <H2>What is proven</H2>
       {/* after-pilot */}
       <Table
@@ -98,6 +111,7 @@ export function PrivatePayments() {
           ["Signing a practice withdrawal", "Done with the same real wallet. Nothing was sent"],
           ["Prices", "Practice quotes from the live service on 24 December 2026 for 1, 2, 10 and 200 USDC. Each asked for about 1.13% more than the invoice. A real one can differ"],
           ["The locked invoice, the payment and the change to Paid", "Tests on both databases, and by hand in a browser with a pretend wallet and provider"],
+          ["The report about a withdrawal, the client's statement and the proof of earnings", "Tests on both databases and in a browser, with stand-ins. No real payout has been explained yet"],
           ["The buttons that open a wallet app on a phone", "The links are tested, but no real phone has tried them yet"],
           ["A real payment, its credit and a real withdrawal", "Not done yet"],
         ]}

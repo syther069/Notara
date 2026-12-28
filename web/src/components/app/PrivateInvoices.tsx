@@ -62,7 +62,7 @@ export function PrivateInvoiceSheet({ invoice: i, as: Title = "h1" }: { invoice:
         <StateChip invoice={i} />
       </div>
       <Title className={cn("mt-4", SHEET_TITLE)}>{i.terms.description}</Title>
-      <p className="tnum mt-4 break-words text-[36px] font-extrabold leading-[1.1] tracking-[-0.03em] sm:text-[44px]">{usdc(i)}</p>
+      <p className={cn("mt-4", SHEET_AMOUNT)}>{usdc(i)}</p>
       <div className="mt-3"><PrivateInvoiceDetails invoice={i} short /></div>
     </Card>
   );
@@ -70,10 +70,12 @@ export function PrivateInvoiceSheet({ invoice: i, as: Title = "h1" }: { invoice:
 /** The title of a payment page, in the sizes of pages.css, which these pages don't use. */
 export const SHEET_TITLE = "text-[clamp(34px,2.2vw+18px,56px)] font-semibold leading-[1.04] tracking-[-0.035em] [overflow-wrap:anywhere] [text-wrap:balance]";
 
+export const SHEET_AMOUNT = "tnum break-words text-[36px] font-extrabold leading-[1.1] tracking-[-0.03em] sm:text-[44px]";
+
 /** Who can see it. Shown to both sides, before anyone relies on it. */
 export const PrivacyNote = () => (
   <Notice title="Who can see this">
-    You, the other person and Notara's server, which has to check the payment. When it's paid, NEAR Intents sees who pays whom and how much, but not what it's for. It isn't end-to-end encrypted. It's never listed publicly. The business can show a short receipt of a paid invoice to someone it names, such as its accountant. That never includes the client's wallet or the transaction. Notara deletes it 30 days after it expires, or a year after it's paid or the business closes it.
+    You, the other person and Notara's server, which has to check the payment. When it's paid, NEAR Intents sees who pays whom and how much, but not what it's for. It isn't end-to-end encrypted. It's never listed publicly. The business can show a short receipt of a paid invoice to someone it names, such as its accountant. That never includes the client's wallet or the transaction. Only if the client agrees can it also show the client's wallet and payment to someone who has to check its money. Notara deletes it 30 days after it expires, or a year after it's paid or the business closes it.
   </Notice>
 );
 

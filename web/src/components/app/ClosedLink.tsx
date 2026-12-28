@@ -5,10 +5,15 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from
 import { useLocation } from "react-router-dom";
 import { ApiError } from "@/lib/api";
 import { asSentence } from "@/lib/format";
+import { useDeployment } from "@/components/Layout";
+import { SHEET_TITLE } from "@/components/app/PrivateInvoices";
+import { StepBar } from "@/components/ui";
 import { Button, Card, FloatInput, Notice, Shimmer } from "@/components/app/ui";
 
 interface Words {
   title: string;
+  /** What the link shows, in a word, for the second step. */
+  what: string;
   /** What someone who only has the link reads first. */
   intro: string;
   /** What the button says. */
@@ -18,18 +23,23 @@ interface Words {
 /** `ask` must stay the same function, because a new one asks the server again. */
 export function ClosedLink<T>({ ask, children, ...words }: Words & { ask: (link: string, code?: string) => Promise<T>; children: (shown: T) => ReactNode }) {
   const link = useLocation().hash.slice(1);
-  if (!/^[\w-]{43}$/.test(link)) return <Frame title={words.title}><Notice tone="warning" title="This link isn't complete">Ask the person who sent it to copy the whole link again.</Notice></Frame>;
+  const { dep } = useDeployment();
+  if (!/^[\w-]{43}$/.test(link)) return <Frame {...words}><Notice tone="warning" title="This link isn't complete">Ask the person who sent it to copy the whole link again.</Notice></Frame>;
+  // The same for every link, so it tells nothing about this one.
+  if (dep && !dep.privatePayments) return <Frame {...words}><Notice tone="warning" title="Private links are switched off on this site">Nothing can be opened here right now. Ask the person who sent it.</Notice></Frame>;
   return <Closed key={link} link={link} ask={ask} {...words}>{children}</Closed>;
 }
 
-const Frame = ({ title, children }: { title: string; children: ReactNode }) => (
+/** The width, steps and title of a payment page. */
+const Frame = ({ title, what, open, children }: Pick<Words, "title" | "what"> & { open?: unknown; children: ReactNode }) => (
   <div className="mx-auto flex max-w-[720px] flex-col gap-5">
-    <h1 className="text-[clamp(34px,2.2vw+18px,56px)] font-semibold leading-[1.04] tracking-[-0.035em]">{title}</h1>
+    <div className="legacy -mb-5"><StepBar steps={["Type the code", what]} current={open === true ? 1 : 0} /></div>
+    <h1 className={SHEET_TITLE}>{title}</h1>
     {children}
   </div>
 );
 
-function Closed<T>({ link, ask, title, intro, open: button, children }: Words & { link: string; ask: (link: string, code?: string) => Promise<T>; children: (shown: T) => ReactNode }) {
+function Closed<T>({ link, ask, title, what, intro, open: button, children }: Words & { link: string; ask: (link: string, code?: string) => Promise<T>; children: (shown: T) => ReactNode }) {
   const [shown, setShown] = useState<T | null>(null);
   const [ready, setReady] = useState(false);
   const [code, setCode] = useState("");
@@ -62,15 +72,15 @@ function Closed<T>({ link, ask, title, intro, open: button, children }: Words & 
 
   if (shown) {
     return (
-      <Frame title={title}>
+      <Frame title={title} what={what} open>
         <Card className="flex flex-col gap-4 shadow-none sm:!p-7">{children(shown)}</Card>
         <p className="text-[13px] leading-relaxed text-muted">Only this browser can open the link now. The person who sent it can end it at any time.</p>
       </Frame>
     );
   }
-  if (!ready) return <Frame title={title}>{error ? <Notice tone="danger" action={<Button size="sm" variant="secondary" busy={busy} onClick={() => open()}>Try again</Button>}>{error}</Notice> : <Shimmer className="h-40 w-full rounded-2xl" />}</Frame>;
+  if (!ready) return <Frame title={title} what={what}>{error ? <Notice tone="danger" action={<Button size="sm" variant="secondary" busy={busy} onClick={() => open()}>Try again</Button>}>{error}</Notice> : <Shimmer className="h-40 w-full rounded-2xl" />}</Frame>;
   return (
-    <Frame title={title}>
+    <Frame title={title} what={what}>
       <Card className="shadow-none sm:!p-7">
         <form onSubmit={submit} className="flex flex-col items-start gap-4">
           <p className="text-[15px] leading-relaxed text-muted">{intro}</p>
