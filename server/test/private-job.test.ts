@@ -33,6 +33,6 @@ test("the scheduled job does nothing without private storage, and a failure is r
   assert.deepEqual(await run(), [500, ""]);
   // Node 22 also logs that its SQLite is experimental.
   assert.deepEqual(said.map(([line]) => line).filter((line) => /^Private/.test(String(line))).slice(1),
-    ["payments in progress", "invoices", "receipt links", "withdrawals"].map((part) => `Private payments job: ${part} failed:`));
+    ["payments in progress", "invoices", "receipt links", "withdrawals", "withdrawal links", "earnings links"].map((part) => `Private payments job: ${part} failed:`));
   assert.doesNotMatch(JSON.stringify(said), /CANARY/);
 });
