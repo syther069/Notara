@@ -17,6 +17,8 @@
     "passport": "tsx passport/src/cli.ts",
     "check": "tsx passport/src/cli.ts check",
     "serve": "tsx server/index.ts",
+    "practice": "tsx --env-file=.env.local --env-file=.env.private.local --env-file=.env.practice.local server/index.ts",
+    "practice:paid": "tsx --env-file=.env.local --env-file=.env.private.local --env-file=.env.practice.local scripts/practice-paid.ts",
     "setup:testnet": "tsx scripts/setup-testnet.ts",
     "owner": "tsx scripts/owner.ts",
     "agent": "tsx agent/src/run.ts",
