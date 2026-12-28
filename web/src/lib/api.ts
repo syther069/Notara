@@ -224,6 +224,8 @@ export const api = {
   clientOpen: (signature: string) => post<object>("/api/confidential/client", { signature }),
   /** Ends a payment that Notara can't decide. "returned" also covers money that never came. */
   resolvePrivateInvoice: (account: string, id: string, said: "received" | "returned") => post<PrivateInvoice>("/api/confidential/invoices/resolve", { account, id, said }),
+  /** The merchant takes back an invoice nobody is paying. It can't be undone. */
+  cancelPrivateInvoice: (account: string, id: string) => post<PrivateInvoice>("/api/confidential/invoices/cancel", { account, id }),
   clientInvoice: (address: string, id: string) => post<PrivateInvoice>("/api/confidential/invoices/read", { address, id }),
   /** A price only. Asking opens nothing and commits to nothing. */
   clientPrice: (address: string, id: string) => post<PrivatePrice>("/api/confidential/invoices/quote", { address, id }),
@@ -285,7 +287,7 @@ export interface PrivateInvoice {
   id: string;
   role: "merchant" | "payer";
   createdAt: string;
-  state: "unpaid" | "awaiting" | "incomplete" | "processing" | "unclear" | "review" | "settled" | "refunded" | "failed";
+  state: "unpaid" | "awaiting" | "incomplete" | "processing" | "unclear" | "review" | "settled" | "refunded" | "failed" | "cancelled";
   /** Payments that ended without paying it, and how the newest one ended. */
   earlier?: { count: number; last: "unpaid" | "refunded" | "failed" | "cleared" };
   /** The merchant said the money arrived. It isn't counted as paid, and it can't be paid again. */
@@ -301,6 +303,8 @@ export interface PrivatePrice {
   minAmountIn: string;
   amountOut: string;
   warnings: string[];
+  /** Worth knowing, but the same for every business. */
+  notes?: string[];
 }
 export interface PrivatePayment extends PrivatePrice {
   /** The USDT transfer to sign, built by the server's rules. */

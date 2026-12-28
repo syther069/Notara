@@ -5,31 +5,51 @@
 import { confidentialAccess, PrivateError } from "./confidential.ts";
 import { decide } from "./core.ts";
 import { BSC_USDT, OneClickError, paymentStatus, type CallOptions, type Instructions } from "./oneclick.ts";
-import { countUse, currentAttempt, pendingAttempts, readAttempt, saveStanding, type Attempt, type Standing } from "./private-store.ts";
+import { countUse, currentAttempt, pendingAttempts, readAttempt, saveCancelled, saveStanding, type Attempt, type Standing } from "./private-store.ts";
 
-/** Sees which public transactions we ask about. Never gets a key, a name or an invoice. */
-const BSC_RPC = process.env.BSC_RPC ?? "https://bsc-dataseed.bnbchain.org";
+/** They see which public transactions and addresses we ask about. They never get a key, a name or an invoice. The second is on BNB Chain's own list too. */
+const bscSources = () => [process.env.BSC_RPC || "https://bsc-dataseed.bnbchain.org", "https://bsc-dataseed-public.bnbchain.org"];
 const LOOK_MS = 5_000;
 
-async function bsc(method: string, params: unknown[], opts: CallOptions): Promise<any> {
-  const res = await (opts.fetch ?? fetch)(BSC_RPC, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-    redirect: "error",
-    signal: AbortSignal.timeout(LOOK_MS),
-  });
-  return (await res.json()).result;
+/** While this is on, a payment is followed and locked, but NEAR Intents' word never ends it. For the first real payment. */
+export const verdictHeld = () => process.env.NOTARA_HOLD_VERDICT === "1";
+
+type Ask = (method: string, params: unknown[]) => Promise<any>;
+/**
+ * Reads something from BNB Smart Chain. If the first source doesn't answer, or answers with an error, all of it is read
+ * again from the second, so one fact never mixes the two. "I don't know that one" (null) is an answer.
+ */
+async function fromBsc<T>(opts: CallOptions, read: (ask: Ask) => Promise<T>): Promise<T> {
+  let failure: unknown;
+  for (const url of bscSources()) {
+    try {
+      return await read(async (method, params) => {
+        const res = await (opts.fetch ?? fetch)(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+          redirect: "error",
+          signal: AbortSignal.timeout(LOOK_MS),
+        });
+        const { result } = await res.json();
+        if (!res.ok || result === undefined) throw new Error("no answer");
+        return result;
+      });
+    } catch (e) {
+      failure = e;
+    }
+  }
+  throw failure;
 }
 
 /** Each transaction's receipt and block. One that can't be read is left out, and the core then waits for it. */
 export async function mined(reply: any, opts: CallOptions) {
   const listed: unknown = reply?.swapDetails?.originChainTxHashes;
-  const found = (Array.isArray(listed) ? listed.slice(0, 10) : []).map(async (t) => {
-    const receipt = await bsc("eth_getTransactionReceipt", [t?.hash], opts);
-    return { receipt, block: await bsc("eth_getBlockByHash", [receipt.blockHash, false], opts) };
-  });
-  return (await Promise.allSettled(found)).flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const found = (Array.isArray(listed) ? listed.slice(0, 10) : []).map((t) => fromBsc(opts, async (ask) => {
+    const receipt = await ask("eth_getTransactionReceipt", [t?.hash]);
+    return receipt && { receipt, block: await ask("eth_getBlockByHash", [receipt.blockHash, false]) };
+  }));
+  return (await Promise.allSettled(found)).flatMap((r) => (r.status === "fulfilled" && r.value ? [r.value] : []));
 }
 
 /**
@@ -43,10 +63,10 @@ export async function checkMoney(saved: Attempt, opts: CallOptions): Promise<Sta
   const chain = reply.status === "SUCCESS" ? await mined(reply, opts) : [];
   // Once the time is over, an empty address is half of the proof that nobody paid.
   const held = reply.status === "PENDING_DEPOSIT" && at >= attempt.deadline
-    ? await bsc("eth_call", [{ to: BSC_USDT.contractAddress, data: `0x70a08231${attempt.depositAddress.slice(2).toLowerCase().padStart(64, "0")}` }, "latest"], opts).catch(() => null) : null;
+    ? await fromBsc(opts, (ask) => ask("eth_call", [{ to: BSC_USDT.contractAddress, data: `0x70a08231${attempt.depositAddress.slice(2).toLowerCase().padStart(64, "0")}` }, "latest"])).catch(() => null) : null;
   // Another check may save first. Then this answer is judged again on top of that one, so neither gets lost.
   for (let tries = 0, now: Attempt | undefined = saved; now && tries < 5; tries++) {
-    const answer = decide({ op: "reconcile", now: Date.now(), at, attempt, standing: now.standing, reply, chain, held: held ?? null });
+    const answer = decide({ op: "reconcile", now: Date.now(), at, attempt, standing: now.standing, reply, chain, held, hold: verdictHeld() });
     const next = answer.ok ? (answer.result as { standing: Standing; reason: string }) : undefined;
     if (!next || next.reason === "noAnswer") throw new OneClickError("malformed");
     if ((await saveStanding(now.id, now.version, next.standing)) === "saved") return next.standing;
@@ -63,18 +83,25 @@ async function mayAsk(attempt: string, now: number): Promise<boolean> {
 }
 
 /**
- * Checks payments in progress: one invoice's, one merchant's, or all of them. Never throws, so a page can always show
- * what was saved last. Works while new payments are paused, because money may already be on its way.
+ * Checks payments in progress: one invoice's, one merchant's, or all of them. Works while new payments are paused,
+ * because money may already be on its way. No answer from NEAR Intents is nothing special, but anything else that goes
+ * wrong is thrown, after every payment had its turn.
  * shortcut: ten per call, the longest unchecked first. Go through all of them once more than ten are open at a time.
  */
-export async function reconcile(which: { invoice?: string; merchant?: string }, opts: CallOptions): Promise<void> {
+export async function checkPayments(which: { invoice?: string; merchant?: string }, opts: CallOptions): Promise<void> {
   if (!confidentialAccess("reconcile")) return;
+  const now = Date.now();
+  const due = (await pendingAttempts(now, which)).sort((a, b) => a.standing.lastAt - b.standing.lastAt).slice(0, 10);
+  const looks = await Promise.allSettled(due.map(async (a) => {
+    if (await mayAsk(a.id, now)) await checkMoney(a, { ...opts, timeoutMs: LOOK_MS });
+  }));
+  for (const l of looks) if (l.status === "rejected" && !(l.reason instanceof OneClickError)) throw l.reason;
+}
+
+/** The same for a page, which can always show what was saved last. So this never throws. */
+export async function reconcile(which: { invoice?: string; merchant?: string }, opts: CallOptions): Promise<void> {
   try {
-    const now = Date.now();
-    const due = (await pendingAttempts(now, which)).sort((a, b) => a.standing.lastAt - b.standing.lastAt).slice(0, 10);
-    await Promise.allSettled(due.map(async (a) => {
-      if (await mayAsk(a.id, now)) await checkMoney(a, { ...opts, timeoutMs: LOOK_MS });
-    }));
+    await checkPayments(which, opts);
   } catch (e: any) {
     // Database errors can quote rows, so only the kind of error is logged.
     console.error("Checking private payments failed:", e?.code ?? e?.name);
@@ -85,6 +112,7 @@ const PROBLEMS: Record<string, [number, string]> = {
   ended: [409, "This payment has already ended. Look at the invoice again"],
   not_ready: [409, "Notara is still checking this payment, so there is nothing to decide yet"],
   not_returned: [409, "NEAR Intents doesn't say that this money went back, so your client can't pay again yet. Look at your private balance first. You can decide on your own a day after the payment was started"],
+  already_open: [409, "A payment for this invoice was already started, so it can't be cancelled. Look at the invoice again"],
   too_many: [429, "Too many requests. Wait ten minutes and try again"],
   busy: [409, "This payment is being checked right now. Try again in a minute"],
 };
@@ -92,6 +120,19 @@ const problem = (code: string) => {
   const [status, message] = PROBLEMS[code] ?? [400, "Say whether the money arrived"];
   return new PrivateError(status, code, message);
 };
+
+/** The merchant takes back an invoice nobody is paying. The caller has checked that it is theirs. It can't be undone. */
+export async function cancelInvoice(invoiceId: string): Promise<void> {
+  // If a payment gets the place first, this is decided again on top of that.
+  for (let tries = 0; tries < 5; tries++) {
+    const now = Date.now();
+    const answer = decide({ op: "cancel", standing: (await currentAttempt(invoiceId, now))?.standing ?? null });
+    if (!answer.ok && answer.code === "cancelled") return; // a second press
+    if (!answer.ok) throw problem(answer.code);
+    if (await saveCancelled(invoiceId, answer.result as Standing, now)) return;
+  }
+  throw problem("busy");
+}
 
 /** The merchant ends a payment nothing else can decide. The caller has checked that the invoice is theirs. It never becomes paid. */
 export async function resolvePayment(invoiceId: string, said: unknown, opts: CallOptions): Promise<void> {
@@ -101,7 +142,7 @@ export async function resolvePayment(invoiceId: string, said: unknown, opts: Cal
     const saved = await currentAttempt(invoiceId, now);
     if (!saved) throw problem("ended");
     const pay = (saved.quote as { pay: Instructions } | null)?.pay;
-    const ask = (status: string | null) => decide({ op: "resolve", standing: saved.standing, said: said ?? null, tracked: pay !== undefined, status });
+    const ask = (status: string | null) => decide({ op: "resolve", standing: saved.standing, said: said ?? null, tracked: pay !== undefined, status, hold: verdictHeld() });
     let answer = ask(null);
     // Only then does the provider's word matter.
     if (pay && !answer.ok && answer.code === "not_returned") {

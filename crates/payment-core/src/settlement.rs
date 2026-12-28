@@ -6,6 +6,7 @@
 use crate::units::{base_units, is_evm_address, Asset};
 use crate::{need, Refusal};
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +37,8 @@ pub enum Reason {
     LateDeposit,
     DuplicateDeposit,
     Conflict,
+    /// The answer would end the payment, and the owner holds that back.
+    Held,
 }
 
 /// A payment sent in the last minutes could arrive after the deadline, so nobody is asked to pay in them.
@@ -54,7 +57,7 @@ pub struct Attempt {
     pub deadline: u64,
 }
 
-/// What the merchant said about a payment that nothing else could decide.
+/// What the merchant said about a payment that nothing else could decide, or that there won't be one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Said {
@@ -62,6 +65,8 @@ pub enum Said {
     Received,
     /// It never came, or it went back.
     Returned,
+    /// They took the invoice back before anyone paid. Only `Cancel` sets it.
+    Cancelled,
 }
 
 /// Where the attempt stands, as last saved.
@@ -132,6 +137,35 @@ pub struct Decision {
     /// A person must look at this.
     pub escalate: bool,
     pub reason: Reason,
+}
+
+impl Decision {
+    /// Takes back an answer that ends the payment. Money that was seen still locks it, so nobody pays twice, and the
+    /// next look without the hold decides as usual. `before` is where this step started.
+    pub(crate) fn hold(&mut self, before: Standing) {
+        let ends = |s: State| {
+            matches!(
+                s,
+                State::Settled | State::Review | State::Refunded | State::Failed
+            )
+        };
+        if !ends(self.standing.state) || self.standing.state == before.state {
+            return;
+        }
+        if ends(before.state) {
+            self.standing = before;
+        } else {
+            self.standing.settled_by = None;
+            self.standing.state = if self.standing.deposit_seen {
+                State::Unclear
+            } else {
+                before.state
+            };
+        }
+        self.settle = false;
+        self.escalate = false;
+        self.reason = Reason::Held;
+    }
 }
 
 impl Standing {
@@ -279,6 +313,10 @@ impl Resume {
             attempt.is_none_or(|a| a.payer.eq_ignore_ascii_case(&self.payer)),
             Refusal::NotAllowed,
         )?;
+        need(
+            self.standing.said != Some(Said::Cancelled),
+            Refusal::Cancelled,
+        )?;
         need(self.standing.is_waiting(), Refusal::AlreadyOpen)?;
         need(
             attempt.is_some_and(|a| self.now < a.pay_by()),
@@ -314,18 +352,25 @@ pub struct Resolve {
     tracked: bool,
     /// The provider's word right now. Empty if it wasn't asked.
     status: Option<String>,
+    /// The owner holds back everything that rests on the provider's word.
+    #[serde(default)]
+    hold: bool,
 }
 
 impl Resolve {
     pub fn next(self) -> Result<Standing, Refusal> {
         use State::*;
+        need(self.said != Said::Cancelled, Refusal::BadRequest)?;
         let Standing { state, said, .. } = self.standing;
         need(
             said.is_none() && !matches!(state, Settled | Refunded | Failed),
             Refusal::Ended,
         )?;
         need(state == Review || !self.tracked, Refusal::NotReady)?;
-        let status = self.status.as_deref().filter(|_| self.tracked);
+        let status = self
+            .status
+            .as_deref()
+            .filter(|_| self.tracked && !self.hold);
         let state = match (self.said, status) {
             (Said::Received, _) => Review,
             (Said::Returned, Some("REFUNDED")) => Refunded,
@@ -338,6 +383,127 @@ impl Resolve {
             said: Some(self.said),
             ..self.standing
         })
+    }
+}
+
+/// An invoice's attempts, as last saved.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attempts {
+    /// The one that has the place of an open payment. Null if there is none, and it has to say so.
+    #[serde(deserialize_with = "Option::deserialize")]
+    open: Option<Open>,
+    /// The ones that ended, the newest last.
+    ended: Vec<Ended>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Open {
+    state: State,
+    /// Only read for one in review.
+    said: Option<Said>,
+    /// Whether the provider can still be asked.
+    tracked: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Ended {
+    state: State,
+    said: Option<Said>,
+    deposit_seen: bool,
+}
+
+/// Where an invoice stands, for both sides.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Stands {
+    /// "unpaid", "cancelled", or the state of the attempt that is open or paid.
+    state: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    earlier: Option<Earlier>,
+    /// The merchant said the money arrived. Nothing proved it, so it isn't paid, but it can't be paid again either.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    closed: Option<bool>,
+    /// Only the merchant can say what became of the payment. Nothing will find out by itself any more.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    needs_merchant: Option<bool>,
+}
+
+/// Attempts that ended without paying it, and how the newest one ended.
+#[derive(Debug, Serialize)]
+struct Earlier {
+    count: usize,
+    last: &'static str,
+}
+
+impl Attempts {
+    pub fn stands(self) -> Result<Stands, Refusal> {
+        use State::*;
+        let over = |s: State| matches!(s, Refunded | Failed);
+        need(
+            self.ended.iter().all(|e| over(e.state))
+                && !self.open.as_ref().is_some_and(|o| over(o.state)),
+            Refusal::BadRequest,
+        )?;
+        let earlier = self.ended.last().map(|e| Earlier {
+            count: self.ended.len(),
+            last: match e {
+                Ended {
+                    state: Refunded, ..
+                } => "refunded",
+                Ended { said: Some(_), .. } => "cleared",
+                Ended {
+                    deposit_seen: true, ..
+                } => "failed",
+                _ => "unpaid",
+            },
+        });
+        let Some(open) = self.open else {
+            return Ok(Stands {
+                state: json!("unpaid"),
+                earlier,
+                ..Stands::default()
+            });
+        };
+        let said = open.said.filter(|_| open.state == Review);
+        let waits = said.is_none() && open.state != Settled;
+        Ok(Stands {
+            state: if said == Some(Said::Cancelled) {
+                json!("cancelled")
+            } else {
+                json!(open.state)
+            },
+            earlier,
+            closed: (said.is_some() && said != Some(Said::Cancelled)).then_some(true),
+            needs_merchant: (waits && (open.state == Review || !open.tracked)).then_some(true),
+        })
+    }
+}
+
+/// Cancels an invoice that nobody is paying. The answer takes the one place an invoice has for an open payment. The
+/// server saves it under the same database rule as a payment, so of a cancel and a payment at the same moment only one
+/// gets the place.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Cancel {
+    /// The attempt that is open, paid or in review. Null if there is none, and it has to say so. Ended ones don't count.
+    #[serde(deserialize_with = "Option::deserialize")]
+    standing: Option<Standing>,
+}
+
+impl Cancel {
+    pub fn next(self) -> Result<Standing, Refusal> {
+        match self.standing {
+            None => Ok(Standing {
+                state: State::Review,
+                said: Some(Said::Cancelled),
+                ..Standing::start()
+            }),
+            Some(s) if s.said == Some(Said::Cancelled) => Err(Refusal::Cancelled),
+            Some(_) => Err(Refusal::AlreadyOpen),
+        }
     }
 }
 
@@ -647,6 +813,7 @@ mod tests {
                 said,
                 tracked,
                 status: status.map(String::from),
+                hold: false,
             }
             .next()
             .map(|s| s.state)
@@ -692,6 +859,7 @@ mod tests {
                 said,
                 tracked: false,
                 status: None,
+                hold: false,
             }
             .next()
             .unwrap()
@@ -703,6 +871,7 @@ mod tests {
                 said: Said::Returned,
                 tracked: false,
                 status: None,
+                hold: false,
             };
             assert_eq!(again.next(), Err(Refusal::Ended));
         }
@@ -760,6 +929,25 @@ mod tests {
                 let d = step(&s, e);
                 let n = &d.standing;
                 assert!(n.last_at >= s.last_at && n.deposit_seen >= s.deposit_seen);
+                // With the hold, no news ends an open payment, and one that was seen stays locked.
+                let mut held = d.clone();
+                held.hold(s.clone());
+                let open = |s: State| {
+                    !matches!(
+                        s,
+                        State::Settled | State::Review | State::Refunded | State::Failed
+                    )
+                };
+                assert!(!held.settle || !open(s.state), "{s:?} {e:?}");
+                assert_eq!(open(held.standing.state), open(s.state), "{s:?} {e:?}");
+                assert_eq!(held.standing.settled_by, s.settled_by);
+                assert!(!held.can_pay || !n.deposit_seen);
+                if held.reason == Reason::Held && open(s.state) && n.deposit_seen {
+                    assert_eq!(held.standing.state, State::Unclear);
+                }
+                if seen.insert(held.standing.clone()) {
+                    todo.push(held.standing);
+                }
                 assert!(!d.can_pay || !n.deposit_seen, "{s:?} {e:?}");
                 if d.settle {
                     assert!(e.status == "SUCCESS" && s.settled_by.is_none());

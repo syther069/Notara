@@ -68,6 +68,11 @@ test("a look at a real payment says what the rule would do, saves nothing and pr
     assert.equal(r.failed, !/would call it paid|stay in progress/.test(r.out), `${name}: only a surprise fails`);
     assert.doesNotMatch(r.out, /hidden|0{38}(aa|bb)|cdcd|123456|cp_|at_/i, name);
   }));
+  // While the server holds the verdict, the owner still sees what it would be.
+  const held = await look(good, chain, { NOTARA_HOLD_VERDICT: "1" });
+  assert.match(held.out, /The verdict is held/);
+  assert.match(held.out, /RESULT: this code would call it paid/);
+  assert.equal(held.failed, false);
   for (const [env, why] of [[{ ONECLICK_JWT: "" }, /Set ONECLICK_JWT/], [{ CI: "1" }, /Not available in CI/], [{ DATABASE_URL: "postgres://hidden" }, /local test database only/]] as const) {
     const r = await look(good, chain, env);
     assert.match(r.out, why);

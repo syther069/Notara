@@ -216,7 +216,7 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
 - Kept out of public invoices, the merchant page, CSV, vault, notifications and the browser's activity list, because none of them read the private tables. A test checks the public routes. Old payment routes don't accept a `cp_` id.
 - Evidence. HTTP tests cover creation, changed terms, a double click and what is returned. The whole flow also ran by hand in Chromium at 1280 and 390 px against the real server, with throwaway keys making real signatures, a stand-in for both wallets and a fake provider. A stranger, a wrong wallet, a wallet switched in the middle of signing in, an account switch and a locked page all showed nothing, and none of about 1,100 requests carried the id in its address. This repo has no automated web tests, so CI doesn't cover the screens.
 - **Exit check.** Met with synthetic wallets on SQLite and Postgres, wrong key included. Not yet done with real wallets, on Neon or on a deployed preview.
-- Limits. An invoice can't be edited or cancelled. The merchant sees their newest 100. One browser opens one client invoice at a time.
+- Limits. An invoice can't be edited. Cancelling came with [CP-10](#cp-10--what-the-audit-found). The merchant sees their newest 100. One browser opens one client invoice at a time.
 - First CP-04 test. A quote needs the signed-in client, that invoice's stored terms and an unexpired invoice, and nothing from the request may change the amount, merchant or refund address.
 
 ## CP-04 · BSC checkout
@@ -238,7 +238,7 @@ All need the owner, a controlled mainnet account and a partner key set locally. 
   | 200 USDC | 202.2679 USDT | 204.50 USDT | 2.23 USDT |
 
   The price is about 1.13% over the invoice at every size, and about 1% of that is the slippage allowance. No flat cost showed up, so the 0.50 USDT part wasn't needed and makes the cap loose on small invoices, 52% at 1 USDC. The client still sees the exact amount before paying. The refund fee was about 0.01 USDT. These were dry quotes at one time of day, so a real quote can still differ.
-- **Warnings** come back with the price, and CP-04.3 must show them before the client pays. A failed check is named as unknown. Mainnet has no report registry, so every mainnet price carries at least that warning. A BSC wallet has no NEAR history, so above 5 USDC the client is told that Notara can't tell whether they paid this business before.
+- **Warnings** come back with the price, and CP-04.3 must show them before the client pays. A failed check is named as unknown. Mainnet has no report registry, so every mainnet price says so. Since [CP-10](#cp-10--what-the-audit-found) that is a note, not a warning. A BSC wallet has no NEAR history, so above 5 USDC the client is told that Notara can't tell whether they paid this business before.
 - The private risk check skips public token storage, which a private credit doesn't need, and doesn't write the merchant's name to the code-hash file. The public check is unchanged.
 - **Request limits**, per ten minutes, in the new operation `limit`. Sign-ins 60 per address. Prices and withdrawal previews 20 per address and per wallet, and 300 for everyone together, which protects the partner key's quota from these private routes. The counts are one atomic database write, so they hold across several copies of the server. Someone over their own limit does not add to the total. If counting fails, the request fails.
 - The visitor's address is Vercel's `x-real-ip` there, and the connection's own address anywhere else. Behind another proxy all visitors would share one count.
@@ -312,10 +312,12 @@ Branch `cp-05-reconciliation`, from the head of `cp-04-bsc-checkout`. Built on 2
 - **Paid date.** `private_attempts` has a new column, `paid_at`, set by the write that settles. Older tables get it on first use. A paid invoice is kept for a year from that date.
 - Evidence. 219 app tests on SQLite and Postgres, 57 Rust tests, 458 shared vectors, 18 of them new with answers written by hand, both audits, format, lint, web build, Vercel build and bundle check on a clean copy. 48 guards were removed in turn. Tests noticed 45 at first and all 48 after three tests were added. Tried in the built-in Chromium with a stand-in wallet and server, at desktop and phone width: the page changes to "Paid" by itself, then stops asking. The chain part was also run on five real public USDT transfers, read only: the real sender settled and another wallet did not.
 - **Not proven.** No real status reply of a paid quote has been seen. CP-04.4 must confirm that `swapDetails.amountOut` is there and equals the invoice amount exactly, that the deposit is in `originChainTxHashes`, and that the route is repeated. A field that is missing keeps the payment "in progress". An amount that differs by even one unit goes to `review` for good, so the first real reply must be looked at before this code judges it.
-- **Safe order for CP-04.4.** Only with the owner's approval of the wallets, the amount and the fees.
-  1. Run the payment on the `cp-04-bsc-checkout` code. It can only reach "in progress", never `review` or "Paid".
-  2. Read the real reply with `npx tsx --env-file=.env.local --env-file=.env.private.local scripts/check-payment.ts` from this branch, once right after the address is opened and before any money moves, and again after `SUCCESS`. It prints field names, yes or no for each match and what the rule would decide. It changes no payment. "STOP" means the rule must be fixed before this branch runs on that payment.
-  3. If a guess was wrong, fix the rule first. Then start this branch on the same database within 24 hours of opening the address, and open the invoice. A payment that is "in progress" settles on that look.
+- **Safe order for CP-04.4.** Rewritten on 27 December 2026. It runs on `main`. Only with the owner's approval of the wallets, the amount and the fees.
+  1. Set `NOTARA_HOLD_VERDICT=1` next to the other private switches, then start the server. While it is on, a payment is followed and locked, so nobody pays twice, but nothing the provider says can make it "Paid", "Needs a look", refunded or failed.
+  2. Open the address in the browser. **Before any money moves**, run `npx tsx --env-file=.env.local --env-file=.env.private.local scripts/check-payment.ts`. Its first line has to say that the verdict is held. If it doesn't, stop: the switch is missing from the files, and the server has to be started with those same files. The status word should be `PENDING_DEPOSIT` and "address repeated" should be yes.
+  3. Pay. The page then shows a payment in progress. It stays that way however long you wait, and that is right.
+  4. Run the same script again once NEAR Intents is done. It prints field names, yes or no for each match, and what the rule would decide without the hold. It changes no payment. "this code would call it paid" is the good answer. "STOP" means the rule has to be fixed before the hold is lifted.
+  5. Take the switch out, start the server again and open the invoice. That look decides as usual. **Do it within 22 hours of opening the address**, because the provider's details are deleted then, and after that only the business can say what became of the payment.
 - **Still open for CP-05.2.** `REFUNDED` and `FAILED` stay locked as "in progress", and an unpaid quote still closes its invoice. Ending an attempt lets the next `/pay` open a second address, and "Pay" in an old tab calls the same route. So a new attempt needs its own request first.
 - The background job got its schedule in [CP-05.4](#cp-054--the-hourly-background-job).
 - One wallet transaction that pays two invoices at once settles only the first. The second stays in progress.
@@ -357,7 +359,7 @@ Built on 26 December 2026.
 - **Plans.** Vercel's limits page allows this on every plan. Hobby has 5,000 scheduled runs per team and billing period, and an hourly job uses about 744.
 - **Without `NOTARA_DATA_KEY` it does nothing**, not even open the database. That is the public site today.
 - **Provider details are now due after 22 hours** instead of 24. With the longest gap between two runs, 75 minutes, they are gone within the 24 hours the provider allows.
-- `GET /api/jobs/expire` with `CRON_SECRET` still does the same job, for a computer without Vercel.
+- `GET /api/jobs/expire` with `CRON_SECRET` still does the same job. Since [CP-10](#cp-10--what-the-audit-found) a server that isn't on Vercel also runs it by itself.
 - **Limit.** Ten payments per run, the longest unchecked first. That is enough for about 200 open payments a day. Raise it when more are open.
 - The first push failed in CI on a test that counted log lines: Node 22, which CI uses, logs an extra SQLite notice. Run the tests on Node 22 before a push, not only on a newer version.
 - Evidence. 302 app tests on Windows and on Linux with Node 22, and the bundle check calls the packaged job from an empty folder, with and without a storage key.
@@ -406,6 +408,17 @@ Done on 27 December 2026 on the owner's computer, with real payments and withdra
 - **Found by the new tests.** A wallet that never answered while connecting left no message at all. The page's own text contains the word "reject", which was read as the person closing the wallet.
 - **A test that failed by chance.** GitHub's first run of this stopped on an older test. It looked for the balance, "250", anywhere in a saved receipt, and a random transaction hash has those digits about once in forty runs. It looks for the whole number now.
 - **Not proven.** A real payment, a paid receipt and the wallet buttons on a real phone.
+
+### CP-10 · What the audit found
+
+Built on 27 December 2026 with stand-ins only. The [audit](steps/CP-10-private-audit.md) lists the findings, and [the notes](steps/CP-10-rules.md) say how each one was fixed and what isn't proven.
+
+- **Holding the verdict.** `NOTARA_HOLD_VERDICT=1`, for the first real payment. See the [safe order](#cp-051--showing-paid).
+- **Cancelling.** A business can cancel its own invoice while no payment is open, paid or in review. The client then sees that and gets no price or address. It can't be undone, and it is deleted on the same day as before. A cancel takes the one place an invoice has for an open payment, so the same database rule that allows one payment lets only one of a cancel and a payment win.
+- **The hourly job.** Each part runs even if another fails, and a failed part makes the run fail with its name in the log. A server that isn't on Vercel runs it by itself, at the start and every hour.
+- **A second BNB Smart Chain address.** Asked only when the first (`BSC_RPC` or its default) doesn't answer or answers with an error. A transaction's receipt and block always come from the same one.
+- **No registry on mainnet.** The client reads that once, as a plain note under the price. A registry that exists but doesn't answer is still a warning. The risk decision didn't change.
+- **More rules in Rust.** What a business may enter, the exact text it signs, how long an invoice can be paid and is kept, where it stands and what is shown of it. The signed text of version 1 is pinned byte for byte by vectors that the earlier TypeScript answered. **Never change it.** Saved invoices are checked against it again.
 
 ### Days to 2 January
 

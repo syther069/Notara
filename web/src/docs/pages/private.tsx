@@ -61,7 +61,7 @@ export function PrivatePayments() {
           ["Price", <>The rate NEAR Intents quotes, shown before paying. Notara refuses a price above the invoice plus 2% plus 0.50 USDT, and adds no fee</>],
           ["Time to pay", "About 25 minutes after the client asks for the address. If that time passes and no money arrived, the client can start again about 20 minutes later"],
           ["Open for", "30 days after the due date, or after the day it was made if it has none"],
-          ["Changes", "An invoice can't be edited or cancelled"],
+          ["Changes", "An invoice can't be edited. The business can cancel it while no payment was started, and the client then sees that"],
         ]}
       />
 

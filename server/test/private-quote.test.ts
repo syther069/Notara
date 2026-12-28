@@ -1,6 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync } from "node:fs";
+import fs, { existsSync, mkdtempSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { erc20TransferData } from "../../web/src/lib/evm.ts";
@@ -18,7 +19,7 @@ const { BSC_USDT, NEAR_USDC } = await import("../oneclick.ts");
 const { createPrivateInvoice, privateTerms, privateTermsMessage } = await import("../private-invoice.ts");
 const { payPrivateInvoice, quotePrivateInvoice } = await import("../private-quote.ts");
 const { countUse, currentAttempt, openAttempt, readInvoice, saveStanding, saveTested } = await import("../private-store.ts");
-const { reconcile, resolvePayment } = await import("../private-settle.ts");
+const { cancelInvoice, reconcile, resolvePayment } = await import("../private-settle.ts");
 const { rows } = await import("../db.ts");
 
 const provider = KeyPair.fromRandom("ed25519");
@@ -39,7 +40,9 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
     /** What the provider says about money at an address, and who asked. */
     status: "PENDING_DEPOSIT", checked: [] as any[], says: undefined as undefined | ((address: string) => unknown),
     /** What BNB Smart Chain knows, by transaction or block hash, and what it was asked. */
-    chain: {} as Record<string, unknown>, chainAsked: [] as any[], chainDown: false, held: undefined as unknown };
+    chain: {} as Record<string, unknown>, chainAsked: [] as any[], chainDown: false,
+    /** What only the first RPC address does, and what the second was asked. */
+    first: undefined as undefined | ((method: string, url: string) => Response | undefined), secondAsked: [] as string[], held: undefined as unknown };
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
     if (url.includes("/v0/status")) {
       const depositAddress = new URL(url).searchParams.get("depositAddress")!;
@@ -49,8 +52,11 @@ async function world(t: TestContext, o: { amount?: string; tested?: boolean } = 
       return Response.json(said ?? { status: w.status, updatedAt: new Date().toISOString(), quoteResponse: { quote: { depositAddress } }, swapDetails: {} });
     }
     const body = JSON.parse(String(init.body));
-    if (url === "https://bsc-dataseed.bnbchain.org") {
+    if (url === "https://bsc-dataseed-public.bnbchain.org") w.secondAsked.push(body.method);
+    if (url === "https://bsc-dataseed.bnbchain.org" || url === "https://bsc-dataseed-public.bnbchain.org" || url === process.env.BSC_RPC) {
       w.chainAsked.push([body.method, body.params, [...new Headers(init.headers).keys()]]);
+      const own = url !== "https://bsc-dataseed-public.bnbchain.org" && w.first?.(body.method, url);
+      if (own) return own;
       return w.chainDown ? new Response("CANARY", { status: 503 }) : Response.json({ jsonrpc: "2.0", id: body.id, result: body.method === "eth_call" ? w.held : (w.chain[body.params[0]] ?? null) });
     }
     if (url.includes("1click")) {
@@ -102,7 +108,7 @@ test("a signed invoice from a tested merchant gets an exact quote, with every wa
   const { deadline } = q;
   const minutes = (Date.parse(deadline) - Date.now()) / 60_000;
   assert.ok(minutes > 29 && minutes <= 30, deadline);
-  assert.deepEqual({ ...q, warnings: undefined }, { simulated: true, amountIn: "10109643000000000000", minAmountIn: "10109643000000000000", amountOut: "10000000", deadline, warnings: undefined });
+  assert.deepEqual({ ...q, warnings: undefined, notes: undefined }, { simulated: true, amountIn: "10109643000000000000", minAmountIn: "10109643000000000000", amountOut: "10000000", deadline, warnings: undefined, notes: undefined });
   assert.deepEqual(w.sent, [{
     url: "https://1click.chaindefuser.com/v0/quote", key: opts.partnerKey,
     body: {
@@ -110,11 +116,37 @@ test("a signed invoice from a tested merchant gets an exact quote, with every wa
       amount: "10000000", refundTo: payer, refundType: "ORIGIN_CHAIN", recipient: w.merchant, recipientType: "CONFIDENTIAL_INTENTS", deadline, confidentiality: "basic",
     },
   }]);
-  // Mainnet has no report registry, and a BNB Smart Chain wallet has no NEAR history. Both are said, not skipped.
-  assert.equal(q.warnings.length, 2);
-  assert.match(q.warnings[0], /^Notara couldn't check shared reports/);
-  assert.match(q.warnings[1], /^Notara can't tell whether you have paid this business before/);
+  // A BNB Smart Chain wallet has no NEAR history, and mainnet has no report registry at all. Both are said. The second
+  // is the same for everyone, so it is a note and no warning.
+  assert.equal(q.warnings.length, 1);
+  assert.match(q.notes.join("\n"), /^Shared reports don't exist on mainnet yet[^\n]*$/);
+  assert.match(q.warnings[0], /^Notara can't tell whether you have paid this business before/);
   assert.doesNotMatch(JSON.stringify(q), /CANARY|PARTNER|https?:/);
+});
+
+test("a report registry that exists but doesn't answer is still a warning", async (t) => {
+  // Without one, anything else that can't be checked is a warning as before.
+  const without = await world(t);
+  without.down = "indexer";
+  const both = await without.quote();
+  assert.equal(both.notes.length, 1);
+  assert.match(both.warnings.join("\n"), /Notara couldn't check activity history/);
+  const real = { exists: fs.existsSync, read: fs.readFileSync };
+  const mine = (path: unknown) => String(path).endsWith("deployment.mainnet.json");
+  const text = JSON.stringify({ network: "mainnet", registry: "reports.example.near", vault: "", owner: "" });
+  t.after(() => syncBuiltinESMExports());
+  t.mock.method(fs, "existsSync", (path: any) => mine(path) || real.exists(path));
+  t.mock.method(fs, "readFileSync", ((path: any, ...rest: any[]) => (mine(path) ? text : (real.read as any)(path, ...rest))) as any);
+  syncBuiltinESMExports();
+  const w = await world(t);
+  assert.deepEqual([(await w.quote()).notes, (await w.quote()).warnings.length], [[], 1], "one that answers says nothing");
+  w.down = "get_reports_for";
+  const q = await w.quote();
+  assert.deepEqual(q.notes, []);
+  assert.match(q.warnings.join("\n"), /Notara couldn't check shared reports/);
+  w.down = "indexer";
+  assert.match((await w.quote()).warnings.join("\n"), /Notara couldn't check activity history/);
+  t.mock.restoreAll();
 });
 
 test("risk limits from the policy still apply", async (t) => {
@@ -189,10 +221,10 @@ test("paying opens one real quote, saves it first and shows exactly what was sav
   const { reply } = saved.quote as any;
   assert.deepEqual(w.sent.map((s) => [s.body.dry, s.key]), [[false, opts.partnerKey]]);
   const deadline = Date.parse(w.sent[0].body.deadline);
-  assert.deepEqual({ ...p, warnings: p.warnings.length }, {
+  assert.deepEqual({ ...p, warnings: p.warnings.length, notes: p.notes.length }, {
     resumed: false, transaction: { from: payer, to: BSC_USDT.contractAddress, value: "0x0", data: erc20TransferData(reply.quote.depositAddress, "10109643000000000000"), chainId: "0x38" },
     depositAddress: reply.quote.depositAddress, amountIn: "10109643000000000000", minAmountIn: "10109643000000000000",
-    amountOut: "10000000", refundFee: null, payBy: new Date(deadline - 5 * 60_000).toISOString(), warnings: 2,
+    amountOut: "10000000", refundFee: null, payBy: new Date(deadline - 5 * 60_000).toISOString(), warnings: 1, notes: 1,
   });
   assert.equal(verifyQuoteSignature(reply, opts.managerKey), true, "the whole signed quote is kept, for a dispute");
   assert.deepEqual(saved.standing, { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null });
@@ -441,6 +473,68 @@ test("a payment that arrived makes the invoice paid once, whoever looks and howe
   assert.equal(w.sent.length, 1);
 });
 
+test("while the verdict is held, a payment is followed and locked, and nothing final is decided until it is lifted", async (t) => {
+  t.after(() => void delete process.env.NOTARA_HOLD_VERDICT);
+  const stranger = "0x2222222222222222222222222222222222222222";
+  type World = Awaited<ReturnType<typeof world>>;
+  for (const [name, happens, later] of [
+    ["paid", (w: World) => w.arrives("0x" + "e1".repeat(32)), ["settled", undefined, undefined]],
+    ["wrong wallet", (w: World) => w.arrives("0x" + "e2".repeat(32), stranger), ["review", true, undefined]],
+    ["refunded", (w: World) => (w.status = "REFUNDED"), ["unpaid", undefined, "refunded"]],
+    ["failed", (w: World) => (w.status = "FAILED"), ["unpaid", undefined, "failed"]],
+  ] as const) {
+    const w = await world(t);
+    await w.pay();
+    const stands = async () => { const i = await w.invoice(); return [i.state, i.needsMerchant, i.earlier?.last]; };
+    process.env.NOTARA_HOLD_VERDICT = "1";
+    happens(w);
+    // Whoever looks: the page, the client's own press, and the hourly job.
+    await reconcile({ invoice: w.id }, opts);
+    await assert.rejects(w.pay(), { code: "already_open" }, name);
+    await reconcile({}, opts);
+    assert.deepEqual(await stands(), ["unclear", undefined, undefined], name);
+    const [held] = await w.attempts();
+    assert.deepEqual([held.settled_by, held.paid_at], [null, null], name);
+    assert.equal(w.sent.length, 1, `${name}: no second address`);
+    process.env.NOTARA_HOLD_VERDICT = "true"; // only exactly "1" holds
+    await reconcile({ invoice: w.id }, opts);
+    assert.deepEqual(await stands(), later, name);
+  }
+});
+
+test("while the verdict is held, a payment nobody made stays open", async (t) => {
+  t.after(() => void delete process.env.NOTARA_HOLD_VERDICT);
+  const w = await world(t);
+  await w.pay();
+  const { deadline } = ((await currentAttempt(w.id, Date.now()))!.quote as any).pay.attempt;
+  t.mock.timers.enable({ apis: ["Date"], now: deadline + 15 * 60_000 });
+  w.held = "0x" + "0".repeat(64);
+  process.env.NOTARA_HOLD_VERDICT = "1";
+  await reconcile({ invoice: w.id }, opts);
+  assert.equal((await w.invoice()).state, "awaiting");
+  await assert.rejects(w.pay(), { code: "too_late" });
+  delete process.env.NOTARA_HOLD_VERDICT;
+  t.mock.timers.tick(1000);
+  await reconcile({ invoice: w.id }, opts);
+  assert.deepEqual((await w.invoice()).earlier, { count: 1, last: "unpaid" });
+});
+
+test("a payment that needed a look before the hold can't be handed back on the provider's word during it", async (t) => {
+  t.after(() => void delete process.env.NOTARA_HOLD_VERDICT);
+  const w = await world(t);
+  await w.pay();
+  w.arrives("0x" + "e3".repeat(32), "0x2222222222222222222222222222222222222222");
+  await reconcile({ invoice: w.id }, opts);
+  w.says = undefined;
+  w.status = "REFUNDED";
+  process.env.NOTARA_HOLD_VERDICT = "1";
+  await assert.rejects(resolvePayment(w.id, "returned", opts), { code: "not_returned" });
+  assert.equal((await w.invoice()).state, "review");
+  delete process.env.NOTARA_HOLD_VERDICT;
+  await resolvePayment(w.id, "returned", opts);
+  assert.equal((await w.invoice()).earlier?.last, "refunded");
+});
+
 test("the client's own press of Pay finds the payment too", async (t) => {
   const w = await world(t);
   await w.pay();
@@ -468,6 +562,69 @@ test("without the chain's answer a payment stays in progress, and settles once t
   w.says = says;
   await reconcile({ invoice: w.id }, opts);
   assert.equal((await w.invoice()).state, "settled");
+});
+
+const READ = ["eth_getTransactionReceipt", "eth_getBlockByHash"];
+test("a second BNB Smart Chain address is asked only when the first doesn't answer or answers with an error", async (t) => {
+  let n = 0;
+  for (const [name, first] of [
+    ["down", () => new Response("CANARY", { status: 503 })],
+    ["no connection", () => { throw new TypeError("CANARY"); }],
+    ["too slow", () => { throw new DOMException("CANARY", "TimeoutError"); }],
+    ["not JSON", () => new Response("<html>")],
+    ["a failure with an answer in it", () => Response.json({ result: {} }, { status: 500 })],
+    ["an error", () => Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32005, message: "limit" } })],
+  ] as [string, () => Response][]) {
+    const w = await world(t);
+    await w.pay();
+    w.arrives("0x" + `a${n++}`.repeat(32));
+    w.first = first;
+    await reconcile({ invoice: w.id }, opts);
+    assert.equal((await w.invoice()).state, "settled", name);
+    assert.deepEqual(w.secondAsked, READ, name);
+    assert.ok(w.chainAsked.every(([, , headers]) => headers.join() === "content-type"), "neither gets a key");
+  }
+  // "I don't know this transaction" is an answer. Another address might know it, but then it isn't final yet either.
+  const early = await world(t);
+  await early.pay();
+  early.arrives("0x" + "a9".repeat(32));
+  early.first = () => Response.json({ result: null });
+  await reconcile({ invoice: early.id }, opts);
+  assert.deepEqual([(await early.invoice()).state, early.secondAsked], ["unclear", []]);
+  // The owner's own address comes first.
+  process.env.BSC_RPC = "https://own.example";
+  t.after(() => void delete process.env.BSC_RPC);
+  const own: string[] = [];
+  early.first = (_, url) => (own.push(url), new Response("", { status: 500 }));
+  await reconcile({ invoice: early.id }, opts);
+  assert.deepEqual([(await early.invoice()).state, own, early.secondAsked], ["settled", ["https://own.example"], READ]);
+});
+
+test("a receipt from one address is never joined with a block from the other", async (t) => {
+  const w = await world(t);
+  await w.pay();
+  const tx = "0x" + "b1".repeat(32);
+  w.arrives(tx);
+  // The first gives the receipt and then breaks. The second doesn't know the transaction, but has the block.
+  let receipt: unknown;
+  w.first = (method) => method === READ[0] ? Response.json({ result: (receipt = w.chain[tx], delete w.chain[tx], receipt) }) : new Response("", { status: 503 });
+  await reconcile({ invoice: w.id }, opts);
+  assert.ok(receipt);
+  assert.deepEqual([(await w.invoice()).state, w.secondAsked], ["unclear", [READ[0]]], "it starts again with the receipt");
+  w.first = (method) => method === READ[0] ? undefined : new Response("", { status: 503 });
+  await reconcile({ invoice: w.id }, opts);
+  assert.deepEqual([(await w.invoice()).state, w.secondAsked.slice(1)], ["settled", READ]);
+});
+
+test("whether a one-time address is empty can come from the second address too", async (t) => {
+  const w = await world(t);
+  await w.pay();
+  const { deadline } = ((await currentAttempt(w.id, Date.now()))!.quote as any).pay.attempt;
+  t.mock.timers.enable({ apis: ["Date"], now: deadline + 15 * 60_000 });
+  w.held = "0x" + "0".repeat(64);
+  w.first = () => new Response("", { status: 503 });
+  await reconcile({ invoice: w.id }, opts);
+  assert.deepEqual([(await w.invoice()).earlier, w.secondAsked], [{ count: 1, last: "unpaid" }, ["eth_call"]]);
 });
 
 test("a payment from another wallet is never called paid", async (t) => {
@@ -587,6 +744,73 @@ test("a held payment is ended only by the merchant's word, and never becomes pai
   await assert.rejects(back.pay(), { code: "ended" }, "the client has to say they know");
   assert.equal((await payPrivateInvoice(await back.invoice(), payer.toLowerCase(), { ...opts, confirmed: 1 })).resumed, false);
   await assert.rejects(resolvePayment(back.id, "returned", opts), { code: "not_ready" }, "an old press can't end the new payment");
+});
+
+test("a business can cancel an invoice only while no payment is open, paid or in doubt", async (t) => {
+  const refused = async (w: Awaited<ReturnType<typeof world>>, state: string) => {
+    await assert.rejects(cancelInvoice(w.id), { status: 409, code: "already_open" }, state);
+    assert.equal((await w.invoice()).state, state);
+  };
+  const w = await world(t);
+  await w.pay();
+  await refused(w, "awaiting");
+  w.status = "PROCESSING";
+  await reconcile({ invoice: w.id }, opts);
+  await refused(w, "processing");
+  w.arrives("0x" + "f1".repeat(32));
+  await reconcile({ invoice: w.id }, opts);
+  await refused(w, "settled");
+  const held = await world(t);
+  await held.pay();
+  held.arrives("0x" + "f2".repeat(32), "0x2222222222222222222222222222222222222222");
+  await reconcile({ invoice: held.id }, opts);
+  await refused(held, "review");
+  await resolvePayment(held.id, "received", opts);
+  await refused(held, "review");
+
+  // One that went back leaves nothing open.
+  const back = await world(t);
+  await back.pay();
+  back.status = "REFUNDED";
+  await reconcile({ invoice: back.id }, opts);
+  await cancelInvoice(back.id);
+  await cancelInvoice(back.id); // a second press finds it done
+  assert.equal((await back.invoice()).state, "cancelled");
+  const asked = [back.sent.length, back.checked.length];
+  await assert.rejects(back.quote(), { code: "cancelled" });
+  for (const confirmed of [0, 1, 2]) await assert.rejects(payPrivateInvoice(await back.invoice(), payer, { ...opts, confirmed }), { code: "cancelled" });
+  for (const said of ["received", "returned"]) await assert.rejects(resolvePayment(back.id, said, opts), { code: "ended" });
+  assert.deepEqual([back.sent.length, back.checked.length], asked, "the provider isn't asked about it any more");
+  await assert.rejects(resolvePayment((await world(t)).id, "cancelled", opts), { status: 409 }, "and cancelling has only its own way in");
+});
+
+test("a business that cancels while the client asks for an address: exactly one of them wins", async (t) => {
+  const w = await world(t);
+  w.before = () => cancelInvoice(w.id);
+  await assert.rejects(w.pay(), (e: any) => (assert.deepEqual([e.code, /0x/.test(e.message)], ["cancelled", false]), true));
+  assert.equal((await w.attempts()).length, 1, "only the cancelling is saved, not the address");
+  assert.equal((await w.invoice()).state, "cancelled");
+  for (const first of ["pay", "cancel"]) {
+    const both = await world(t);
+    const calls = { pay: () => both.pay(), cancel: () => cancelInvoice(both.id) };
+    const [paid, ended] = first === "pay" ? await Promise.allSettled([calls.pay(), calls.cancel()]) : (await Promise.allSettled([calls.cancel(), calls.pay()])).reverse();
+    assert.notEqual(paid.status, ended.status, "never both, never neither");
+    assert.equal((await both.invoice()).state, ended.status === "fulfilled" ? "cancelled" : "awaiting");
+  }
+  // The payment is saved at every moment of a cancel, also right after the cancel found nothing open.
+  const standing = { state: "awaiting", lastAt: 0, depositSeen: false, settledBy: null } as const;
+  const won = { cancel: 0, pay: 0 };
+  for (let n = 0; n < 40; n++) {
+    const { id, invoice } = await world(t);
+    const cancelling = cancelInvoice(id).then(() => true, (e) => (assert.equal(e.code, "already_open"), false));
+    for (let k = 0; k < n; k++) await null;
+    const opened = await openAttempt({ invoiceId: id, depositAddress: `0xAt${n}`, quote: {}, standing, quoteUntil: Date.now() + 1000 });
+    const cancelled = await cancelling;
+    assert.notEqual(cancelled, !!opened, `after ${n} steps`);
+    assert.equal((await invoice()).state, cancelled ? "cancelled" : "awaiting");
+    won[cancelled ? "cancel" : "pay"]++;
+  }
+  assert.ok(won.cancel && won.pay, JSON.stringify(won));
 });
 
 test("once NEAR Intents can't be asked any more, the merchant can end any payment that isn't finished", async (t) => {

@@ -20,6 +20,8 @@ const Warnings = ({ list }: { list: string[] }) =>
     </Notice>
   );
 
+const Notes = ({ list = [] }: { list?: string[] }) => list.map((n) => <p key={n} className="text-[13px] leading-relaxed text-muted">{n}</p>);
+
 /** An unpaid payment ends 20 minutes after the last moment to pay. One minute more, so the answer is ready. */
 const ENDS_MS = 21 * 60_000;
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -60,7 +62,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
       else if (e instanceof ApiError && e.code === "signed_out") onSignedOut();
       else {
         setError({ message: asSentence(String(e?.message ?? e)), code: e?.code });
-        if (e?.code === "already_open" || e?.code === "ended") await onChanged();
+        if (e?.code === "already_open" || e?.code === "ended" || e?.code === "cancelled") await onChanged();
       }
     } finally {
       running.current = false;
@@ -96,7 +98,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
   }, [pay, onChanged]);
 
   // Once money may be on its way, look again by itself for ten minutes. The server asks NEAR Intents each time.
-  const moving = !ended && !needsMerchant && !closed && state !== "settled" && (!!sent || (state !== "unpaid" && state !== "awaiting"));
+  const moving = !ended && !needsMerchant && !closed && state !== "settled" && state !== "cancelled" && (!!sent || (state !== "unpaid" && state !== "awaiting"));
   useEffect(() => {
     if (!moving) return;
     let left = 40;
@@ -105,6 +107,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
   }, [moving, onChanged]);
 
   if (state === "settled") return <Notice tone="success" title="This invoice is paid">{usdc(amount)} arrived in the business's private balance. There's nothing left to do.</Notice>;
+  if (state === "cancelled") return <Notice title="The business cancelled this invoice">There's nothing to pay, so don't send money for it. If you still expect an invoice, ask the business for a new link.</Notice>;
   if (closed) return <Notice title="The business closed this invoice">It says your payment arrived, so don't send another one. Notara couldn't confirm the payment itself, so there's no receipt here. Keep your wallet's record of it.</Notice>;
   if (needsMerchant) return <Notice tone="danger" title="This payment needs a person to look at it">{state === "review" ? "Something about it doesn't match the invoice, so Notara won't call it paid." : "Notara couldn't find out in time what became of it."} Don't send another one. Contact the business and keep your wallet's record of the payment.</Notice>;
   if (ended) {
@@ -156,6 +159,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
           <Row label="They receive exactly">{usdc(price!.amountOut)}</Row>
         </div>
         <Warnings list={price!.warnings} />
+        <Notes list={price!.notes} />
         <p className="text-[14px] leading-relaxed text-muted">Next you get a one-time payment address. It works for about 25 minutes. If you don't pay in that time, you can start again about 20 minutes later.</p>
         {problem}
         <Button busy={busy} onClick={start} className="self-start">{busy ? "Getting the address…" : "Get the payment address"}</Button>
@@ -198,6 +202,7 @@ export function PrivatePay({ invoice, onChanged, onSignedOut }: { invoice: Priva
         </div>
       </details>
       <Warnings list={pay.warnings} />
+      <Notes list={pay.notes} />
       <Notice title="What others can see">
         Your payment is public on BNB Smart Chain: your wallet, the amount, the time and the one-time address. NEAR Intents carries it out and sees you, the business and the amount. This isn't anonymous. Someone who compares amounts and times may still connect you.
       </Notice>

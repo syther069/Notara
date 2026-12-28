@@ -33,8 +33,8 @@ import { privateClients } from "./private-client.ts";
 import { createPrivateInvoice, privateInvoiceView, privateTerms, privateTermsMessage, TermsError } from "./private-invoice.ts";
 import { privateSessions, SessionError } from "./private-session.ts";
 import { payPrivateInvoice, quotePrivateInvoice, QuoteError } from "./private-quote.ts";
-import { reconcile, resolvePayment } from "./private-settle.ts";
-import { runPrivateJob } from "./private-job.ts";
+import { cancelInvoice, reconcile, resolvePayment } from "./private-settle.ts";
+import { runPrivateJob, startPrivateJob } from "./private-job.ts";
 import { privateReceipts } from "./private-receipt.ts";
 import { privateWithdrawals } from "./private-withdrawal.ts";
 import { countUse, listInvoices as listPrivateInvoices, readInvoice as readPrivateInvoice, storeReady, testedKey } from "./private-store.ts";
@@ -603,10 +603,10 @@ async function privateInvoices(req: IncomingMessage, res: ServerResponse, step: 
     if (step === "/terms") return send(res, 200, { message: privateTermsMessage(terms), expires: terms.expires });
     return send(res, 201, { id: await createPrivateInvoice(terms, b.token) });
   }
-  const found = ["/read", "/resolve"].includes(step) && typeof b.id === "string" ? await readPrivateInvoice(b.id, { merchant }) : undefined;
+  const found = ["/read", "/resolve", "/cancel"].includes(step) && typeof b.id === "string" ? await readPrivateInvoice(b.id, { merchant }) : undefined;
   if (!found) throw new HttpError(404, "Not found");
   const opts = { partnerKey: process.env.ONECLICK_JWT };
-  await (step === "/resolve" ? resolvePayment(found.id, b.said, opts) : reconcile({ invoice: found.id }, opts));
+  await (step === "/cancel" ? cancelInvoice(found.id) : step === "/resolve" ? resolvePayment(found.id, b.said, opts) : reconcile({ invoice: found.id }, opts));
   return send(res, 200, privateInvoiceView((await readPrivateInvoice(found.id, { merchant })) ?? found));
 }
 
@@ -686,8 +686,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   if (PUBLIC && LOCAL_ONLY.test(path)) throw new HttpError(404, "Not available on the public site. This runs locally only.");
   // Outside the switch below: data must still be deleted on time when private payments are off.
   if (m === "GET" && path === "/api/jobs/expire") {
-    if (!fromScheduler(req) || !(await runPrivateJob())) throw new HttpError(404, "Not found");
-    return send(res, 200, { ok: true });
+    const failed = fromScheduler(req) ? await runPrivateJob() : undefined;
+    if (!failed) throw new HttpError(404, "Not found");
+    return send(res, failed.length ? 500 : 200, { ok: !failed.length, failed });
   }
 
   // Reserve this namespace. Handlers must also check their specific action and actor.
@@ -943,4 +944,5 @@ if (!process.env.VERCEL)
   createServer(app).listen(PORT, HOST, () => {
     console.log(`Notara backend on http://${HOST}:${PORT}`);
     console.log(`Testnet deployment: ${loadDeployment(NET) ? "found" : "not set up (read-only checks still work)"}`);
+    startPrivateJob();
   });

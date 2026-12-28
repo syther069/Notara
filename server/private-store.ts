@@ -7,6 +7,7 @@
 // shortcut: one key and no rotation, add a key id to `seal` before the key ever has to change.
 
 import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
+import { decide } from "./core.ts";
 import { rows } from "./db.ts";
 
 /** The provider's terms let us keep its data for 24 hours. Cleanup runs once an hour, up to 15 minutes late, so it is due before that. */
@@ -21,9 +22,9 @@ const SCHEMA = [
   `create table if not exists private_attempts (
     id text primary key, invoice_id text not null references private_invoices (id) on delete cascade, version integer not null default 0,
     state text not null check (state in ('awaiting', 'incomplete', 'processing', 'unclear', 'review', 'settled', 'refunded', 'failed')),
-    standing text not null, deposit text not null unique, settled_by text unique, quote text, quote_until text not null, paid_at text,
+    standing text not null, deposit text not null unique, settled_by text unique, quote text, quote_until text not null, paid_at text, cancelled_at text,
     check ((state = 'settled') = (settled_by is not null)))`,
-  // One open or paid attempt per invoice.
+  // One open or paid attempt per invoice. Cancelling an invoice takes that place too, as a row in review with "cancelled_at".
   `create unique index if not exists private_attempts_open on private_attempts (invoice_id) where state not in ${ENDED}`,
   // One row per sign-in, from the signature to the end, so ending it and finishing it can't both win. Both ids are hashes.
   `create table if not exists private_sessions (
@@ -42,17 +43,20 @@ export interface Standing {
   lastAt: number;
   depositSeen: boolean;
   settledBy: string | null;
-  /** Set once the merchant ended it: they have the money, or it never came or went back. */
-  said?: "received" | "returned";
+  /** Set once the merchant ended it: they have the money, it never came or went back, or they cancelled the invoice unpaid. */
+  said?: "received" | "returned" | "cancelled";
 }
 export type Viewer = { merchant: string } | { payer: string };
-export interface PrivateInvoice {
+export interface PrivateInvoice extends Stands {
   id: string;
   role: "merchant" | "payer";
   createdAt: string;
   terms: unknown;
-  /** "unpaid" when no attempt is open or paid. */
-  state: State | "unpaid";
+}
+/** What the Rust core makes of an invoice's attempts. */
+interface Stands {
+  /** "unpaid" when no attempt is open or paid. "cancelled" when the merchant took it back before that. */
+  state: State | "unpaid" | "cancelled";
   /** Attempts that ended without paying it, and how the newest one ended. */
   earlier?: { count: number; last: "unpaid" | "refunded" | "failed" | "cleared" };
   /** The merchant said the money arrived. Nothing proved it, so it isn't paid, but it can't be paid again either. */
@@ -105,8 +109,8 @@ async function sql(text: string, params: unknown[] = []) {
   subkey("text"); // no key, no tables
   await (created ??= (async () => {
     for (const s of SCHEMA) await rows(s);
-    // Tables made before paid dates were kept. SQLite can't add a column "if not exists".
-    await rows("select paid_at from private_attempts limit 0").catch(() => rows("alter table private_attempts add column paid_at text"));
+    // Tables made before paid dates were kept, or before an invoice could be cancelled. SQLite can't add a column "if not exists".
+    for (const column of ["paid_at", "cancelled_at"]) await rows(`select ${column} from private_attempts limit 0`).catch(() => rows(`alter table private_attempts add column ${column} text`));
   })().catch((e) => { created = undefined; throw e; }));
   return rows(text, params);
 }
@@ -150,19 +154,18 @@ async function find(viewer: Viewer, now: number, id?: string): Promise<PrivateIn
      where i.${role} = $1 and a.state in ${ENDED}${id === undefined ? "" : " and i.id = $2"} order by a.quote_until`,
     id === undefined ? [ref(role, who)] : [ref(role, who), id],
   );
-  const earlier = new Map<string, PrivateInvoice["earlier"]>();
-  for (const r of ended) {
-    const { depositSeen, said } = open(["standing", r.id, r.version, r.state], r.standing) as Standing;
-    earlier.set(r.invoice_id, { count: (earlier.get(r.invoice_id)?.count ?? 0) + 1, last: r.state === "refunded" ? "refunded" : said ? "cleared" : depositSeen ? "failed" : "unpaid" });
-  }
+  const standing = (id: string, r: any): Standing => open(["standing", id, r.version, r.state], r.standing);
   return found.map((r) => {
-    const closed = r.state === "review" && (open(["standing", r.attempt, r.version, r.state], r.standing) as Standing).said !== undefined;
-    return {
-      id: r.id, role, createdAt: r.created_at, terms: open(["invoice", r.id, r.merchant, r.payer], r.sealed), state: r.state ?? "unpaid",
-      ...(earlier.has(r.id) && { earlier: earlier.get(r.id) }),
-      ...(closed && { closed }),
-      ...(!closed && r.state && r.state !== "settled" && (r.state === "review" || !r.tracked) && { needsMerchant: true as const }),
-    };
+    const answer = decide({
+      op: "invoiceState",
+      open: r.state ? { state: r.state, said: (r.state === "review" && standing(r.attempt, r).said) || null, tracked: !!r.tracked } : null,
+      ended: ended.filter((e) => e.invoice_id === r.id).map((e) => {
+        const { said = null, depositSeen } = standing(e.id, e);
+        return { state: e.state, said, depositSeen };
+      }),
+    });
+    if (!answer.ok) throw new Error("An invoice's payments don't add up");
+    return { id: r.id, role, createdAt: r.created_at, terms: open(["invoice", r.id, r.merchant, r.payer], r.sealed), ...(answer.result as Stands) };
   });
 }
 /** The invoice, if this signed-in viewer is its merchant or its client. */
@@ -181,6 +184,16 @@ export async function openAttempt(a: { invoiceId: string; depositAddress: string
       settledRef(a.standing), seal(["quote", id], a.quote), iso(a.quoteUntil)],
   );
   return r[0]?.id;
+}
+/** Saves the core's cancelling in the invoice's one place for an open payment. False if something already has that place. */
+export async function saveCancelled(invoiceId: string, standing: Standing, now = Date.now()): Promise<boolean> {
+  const id = newId("at_");
+  const r = await sql(
+    `insert into private_attempts (id, invoice_id, state, standing, deposit, quote_until, cancelled_at) values ($1, $2, $3, $4, $5, $6, $6)
+     on conflict do nothing returning id`,
+    [id, invoiceId, standing.state, seal(["standing", id, 0, standing.state], standing), ref("cancelled", invoiceId), iso(now)],
+  );
+  return r.length > 0;
 }
 const settledRef = (s: Standing) => (s.settledBy === null ? null : ref("tx", s.settledBy));
 
@@ -315,18 +328,18 @@ export async function countUse(action: string, caller: string, now: number): Pro
   return Number(r.used);
 }
 
-/** How long a paid invoice stays, counted from the payment. */
-const KEEP_PAID_MS = 365 * 24 * 3_600_000;
 /**
  * Removes provider data that is due, old sign-ins, tests and counts, then invoices that are due, except while a payment
- * on them is unresolved or was made within the last year. One in review with a date was ended by the merchant.
+ * on them is unresolved or was made in the time that paid invoices are kept. One in review with a date was ended or cancelled by the merchant.
  */
 export async function expire(now = Date.now()): Promise<void> {
   for (const table of ["private_sessions", "private_tested", "private_counts"]) await sql(`delete from ${table} where until <= $1`, [iso(now)]);
   await sql("update private_attempts set quote = null where quote is not null and quote_until <= $1", [iso(now)]);
+  const paid = decide({ op: "keepPaid", now });
+  if (!paid.ok) throw new Error("No date to keep paid invoices from");
   await sql(
     `delete from private_invoices where delete_at <= $1 and not exists
-     (select 1 from private_attempts a where a.invoice_id = private_invoices.id and (a.state in ('incomplete', 'processing', 'unclear') or (a.state = 'review' and a.paid_at is null) or a.paid_at > $2))`,
-    [iso(now), iso(now - KEEP_PAID_MS)],
+     (select 1 from private_attempts a where a.invoice_id = private_invoices.id and (a.state in ('incomplete', 'processing', 'unclear') or (a.state = 'review' and a.paid_at is null and a.cancelled_at is null) or a.paid_at > $2))`,
+    [iso(now), paid.result],
   );
 }

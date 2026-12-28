@@ -8,6 +8,7 @@ import { join } from "node:path";
 delete process.env.DATABASE_URL;
 delete process.env.NOTARA_DATA_KEY;
 const dir = mkdtempSync(join(tmpdir(), "notara-job-"));
+const KEY = Buffer.alloc(32, 7).toString("base64");
 process.env.NOTARA_DATA_DIR = join(dir, "CANARY-data");
 const { default: job } = await import("../vercel-job.ts");
 
@@ -26,10 +27,12 @@ test("the scheduled job does nothing without private storage, and a failure is r
   assert.equal(existsSync(process.env.NOTARA_DATA_DIR!), false);
 
   // The database can't be made where a file already is.
-  process.env.NOTARA_DATA_KEY = Buffer.alloc(32, 7).toString("base64");
+  process.env.NOTARA_DATA_KEY = KEY;
+  process.env.NOTARA_CONFIDENTIAL = "1";
   writeFileSync(process.env.NOTARA_DATA_DIR!, "");
   assert.deepEqual(await run(), [500, ""]);
   // Node 22 also logs that its SQLite is experimental.
-  assert.deepEqual(said.map(([line]) => line).filter((line) => /^Private/.test(String(line))).slice(1), ["Private payments job failed:"]);
+  assert.deepEqual(said.map(([line]) => line).filter((line) => /^Private/.test(String(line))).slice(1),
+    ["payments in progress", "invoices", "receipt links", "withdrawals"].map((part) => `Private payments job: ${part} failed:`));
   assert.doesNotMatch(JSON.stringify(said), /CANARY/);
 });

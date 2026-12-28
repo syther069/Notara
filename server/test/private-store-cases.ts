@@ -209,6 +209,55 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     assert.equal(await s.readInvoice(over.inv, { merchant }), undefined, "no money is in doubt any more");
   });
 
+  await t.test("a cancelled invoice takes no payment, and a cancel and a payment at the same moment have one winner", async () => {
+    const cancelled = { ...waiting, state: "review", said: "cancelled" } as const;
+    const cancel = (id: string) => s.saveCancelled(id, cancelled, T);
+    const id = await invoice();
+    assert.equal(await cancel(id), true);
+    assert.equal(await cancel(id), false, "once");
+    assert.equal(await attempt(id), undefined, "no payment can be opened any more");
+    for (const who of [{ merchant }, { payer }]) {
+      const i = await s.readInvoice(id, who, T + KEPT);
+      assert.deepEqual([i?.state, i?.closed, i?.needsMerchant, i?.earlier], ["cancelled", undefined, undefined, undefined]);
+    }
+    assert.deepEqual([(await s.currentAttempt(id, T))?.standing, (await s.currentAttempt(id, T))?.quote], [cancelled, null]);
+    assert.deepEqual(await s.pendingAttempts(T, { invoice: id }), []);
+
+    const wins = { cancel: 0, pay: 0 };
+    await Promise.all(Array.from({ length: 24 }, async (_, k) => {
+      const inv = await invoice();
+      const [c, a] = k % 2 ? await Promise.all([cancel(inv), attempt(inv)]) : (await Promise.all([attempt(inv), cancel(inv)])).reverse();
+      assert.notEqual(!!c, !!a, "exactly one of them");
+      wins[c ? "cancel" : "pay"]++;
+      assert.equal((await s.readInvoice(inv, { payer }))?.state, c ? "cancelled" : "awaiting");
+    }));
+    assert.ok(wins.cancel && wins.pay, JSON.stringify(wins));
+
+    const again = await invoice();
+    assert.equal(await s.saveStanding((await attempt(again))!, 0, { ...waiting, state: "refunded" }), "saved");
+    assert.equal(await cancel(again), true, "a payment that ended doesn't stop it");
+    assert.deepEqual([(await s.readInvoice(again, { merchant }))?.state, (await s.readInvoice(again, { merchant }))?.earlier], ["cancelled", { count: 1, last: "refunded" }]);
+    await assert.rejects(cancel("cp_" + "A".repeat(43)), "an invoice that doesn't exist");
+
+    // In one list, each invoice has only its own history.
+    const busy = { merchant: "busy.near" };
+    const [quiet, tried, open] = [await invoice(busy), await invoice(busy), await invoice(busy)];
+    assert.equal(await s.saveStanding((await attempt(tried))!, 0, { ...waiting, state: "refunded" }), "saved");
+    assert.ok(await attempt(open));
+    const listed = Object.fromEntries((await s.listInvoices(busy)).map((i: any) => [i.id, [i.state, i.earlier?.last]]));
+    assert.deepEqual(listed, { [quiet]: ["unpaid", undefined], [tried]: ["unpaid", "refunded"], [open]: ["awaiting", undefined] });
+  });
+
+  await t.test("a cancelled invoice is deleted on the day it would have been", async () => {
+    const id = await invoice({ deleteAt: T + 48 * HOUR });
+    assert.equal(await s.saveCancelled(id, { ...waiting, state: "review", said: "cancelled" }, T), true);
+    await s.expire(T + 48 * HOUR - 1);
+    assert.equal((await s.readInvoice(id, { merchant }))?.state, "cancelled");
+    await s.expire(T + 48 * HOUR);
+    assert.equal(await s.readInvoice(id, { merchant }), undefined);
+    assert.equal((await raw(`select id from private_attempts where invoice_id = '${id}'`)).length, 0);
+  });
+
   await t.test("payments in progress are found by invoice, by merchant or all together, while they can still be checked", async () => {
     const mine = { merchant: "pending.near" };
     const states = ["awaiting", "incomplete", "processing", "unclear", "review", "refunded", "failed"] as const;
@@ -317,14 +366,15 @@ export async function privateStoreCases(t: TestContext, raw: (sql: string) => Pr
     await raw("drop table probe");
   });
 
-  await t.test("a database made before paid dates were kept gets them on first use, and loses nothing", async () => {
+  await t.test("a database made before paid dates and cancelling gets both on first use, and loses nothing", async () => {
     const id = await invoice();
     const at = (await attempt(id))!;
-    await raw("alter table private_attempts drop column paid_at");
+    for (const column of ["paid_at", "cancelled_at"]) await raw(`alter table private_attempts drop column ${column}`);
     // A second copy of the file stands in for the next start of the server.
     const next: typeof s = await import(`../private-store.ts?${"next"}`);
     assert.equal((await next.readInvoice(id, { merchant }))?.state, "awaiting");
     assert.equal(await next.saveStanding(at, 0, paid("0xtx-old"), T), "saved");
     assert.equal((await raw(`select paid_at from private_attempts where id = '${at}'`))[0].paid_at, new Date(T).toISOString());
+    assert.equal(await next.saveCancelled(await invoice(), { ...waiting, state: "review", said: "cancelled" }, T), true);
   });
 }

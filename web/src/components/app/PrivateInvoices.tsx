@@ -5,6 +5,7 @@ import { useWallet } from "@/lib/wallet";
 import { asSentence, shortHash, unitsToDecimal, USDC_MAINNET } from "@/lib/format";
 import { isoDay, todayIso } from "@/lib/invoice";
 import { CircleCheck } from "@/components/icons";
+import { CancelInvoice } from "@/components/app/CancelInvoice";
 import { PrivateReceipt } from "@/components/app/PrivateReceipt";
 import { ResolvePayment } from "@/components/app/ResolvePayment";
 import { ReceiptLinks, ShareReceipt } from "@/components/app/ShareReceipt";
@@ -18,6 +19,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { dateS
 function StateChip({ invoice: i }: { invoice: PrivateInvoice }) {
   const [tone, text, hint]: [Tone, string, string] =
     i.state === "settled" ? ["success", "Paid", "The payment arrived."]
+    : i.state === "cancelled" ? ["neutral", "Cancelled", "The business cancelled this invoice, so it can't be paid."]
     : i.closed ? ["neutral", "Closed", "The business said the money arrived. Notara couldn't confirm it, so it isn't counted as paid."]
     : i.needsMerchant ? ["danger", "Needs a look", i.state === "review" ? "A payment doesn't match this invoice, so it isn't counted as paid." : "Notara can't follow this payment any more, so it isn't counted as paid."]
     : i.state !== "unpaid" ? ["warning", "In progress", "A payment was started and isn't finished."]
@@ -230,6 +232,10 @@ export function PrivateInvoices({ account, tests, onSignedOut }: { account: stri
           : (
             <div className="flex flex-col gap-5">
               <PrivateInvoiceDetails invoice={open} />
+              {open.state === "unpaid" && Date.parse(open.terms.expires) > Date.now() && <CancelInvoice key={open.id} invoice={open} account={account} onSignedOut={onSignedOut} onDone={(i) => {
+                setOpen(i);
+                void run(load);
+              }} />}
               {open.needsMerchant && <ResolvePayment key={open.id} invoice={open} account={account} onSignedOut={onSignedOut} onDone={(i) => {
                 setOpen(i);
                 void run(load);
