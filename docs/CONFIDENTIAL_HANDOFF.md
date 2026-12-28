@@ -6,8 +6,8 @@ This is the continuation record for whoever works on this next. Update after eac
 
 | Item | Current state |
 |---|---|
-| Stage | CP-00 to CP-06, CP-08.1, CP-08.2, the audit fixes (CP-10) and the paper trail (CP-09) are built and tested with stand-ins. The last two are only in the local `main`, not on GitHub. Private payments are switched off on the public site. No real payment or withdrawal has been made. |
-| Next action | The owner tries everything on this computer with `npm run practice` and reports what to fix. Nothing is pushed until the owner says so. Then the first real payment (CP-04.4), which waits for a funded BSC wallet and the owner's approval. Follow the [safe order](#cp-051--showing-paid) for it. |
+| Stage | CP-00 to CP-06, CP-08.1, CP-08.2, the audit fixes (CP-10) and the paper trail (CP-09) are built and tested with stand-ins. The last two were pushed to `main` on 28 December 2026. Private payments are switched off on the public site. No real payment or withdrawal has been made. |
+| Next action | The owner tries everything on this computer with `npm run practice` and reports what to fix. Then the first real payment (CP-04.4), which waits for a funded BSC wallet and the owner's approval. Follow the [safe order](#cp-051--showing-paid) for it. |
 | Repository | [syther069/Notara](https://github.com/syther069/Notara). Fetched main and tags before branching. See [baseline](#cp-001--baseline). |
 | Preserve | Exclude unrelated local files and prior-event instructions. The three planning documents belong in CP-00. |
 | Local guidance | Read applicable repo rules and local CLAUDE.md. If the launcher fails, use `uv tool run --from graphifyy==0.9.103 graphify` with the normal arguments. Query and post-change update both succeeded using this command. Keep generated output local. |
@@ -422,7 +422,7 @@ Built on 27 December 2026 with stand-ins only. The [audit](steps/CP-10-private-a
 
 ### CP-10.1 · Everything joined, on this computer
 
-28 December 2026. The owner asked for every feature in one local Notara, to try and to fix. The three pieces were reviewed and joined into the local `main`: [the rules](steps/CP-10-rules.md), [the design](steps/CP-10-design.md) and [the paper trail](steps/CP-09-paper-trail.md). **Nothing was pushed.**
+28 December 2026. The owner asked for every feature in one local Notara, to try and to fix. The three pieces were reviewed and joined into the local `main`: [the rules](steps/CP-10-rules.md), [the design](steps/CP-10-design.md) and [the paper trail](steps/CP-09-paper-trail.md). The owner then asked to push it, and it went to `main` in four steps on the same day: the plan notes, the rules, the design, and the paper trail with everything finished while joining.
 
 - **Finished while joining.** The pages behind private links have the steps and the title of a payment page, and a receipt shows its amount large. They say so when private payments are off, instead of asking for a code. A cancelled invoice shows no steps and doesn't ask the client to agree to anything. The guide, the docs page and the data map cover the new features.
 - **Two older faults on every page, fixed.** The search box ran over the buttons of the top bar at about 1024 px. Every text field and checkbox looked as if someone was in it, because the focus ring was always on.
