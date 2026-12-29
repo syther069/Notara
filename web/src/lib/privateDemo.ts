@@ -1,6 +1,7 @@
 // The made-up facts behind /private-demo, the simulation without money. Nothing here talks to a wallet or a server.
 // privateDemo.test.ts checks that, and that the sentences in SCREEN are still the ones on the real screens.
 import type { PrivateInvoice } from "./api";
+import type { SharedOrigin } from "./privateOrigin";
 import type { SharedReceipt } from "./privateReceipt";
 
 /** Made-up people. No real account or address. */
@@ -45,6 +46,55 @@ export const demoReceipt = (now = Date.now()): SharedReceipt => ({
   receipt: { amount: PAYMENT.receive, asset: "USDC", description: demoInvoice("settled", now).terms.description, paidAt: new Date(now).toISOString().slice(0, 10) },
 });
 
+export const REVIEWER = { name: "Sam Okafor, at the agency's exchange", code: "718 305" };
+/** What the agency took out later. Less than the invoice, because the same amount would make the two easy to match. */
+export const CASH_OUT = { taken: "100", arrived: "98.9" };
+const made = (digit: string, length: number) => `0x${digit.repeat(length)}`;
+/** The report on that withdrawal. privateDemoReport.test.ts checks that the real rules make exactly this of the same facts. */
+export const demoReport = (now = Date.now()): SharedOrigin => {
+  const { terms, id } = demoInvoice("settled", now);
+  const { merchant, payer, amount, description, dueDate } = terms;
+  const [paid, out, landed] = [now - 3 * 3_600_000, now - 3_600_000, now - 3_300_000].map((t) => new Date(t).toISOString());
+  const text = `Statement about a private Notara invoice
+
+This is my wallet, and I pay or have paid this invoice with it:
+${payer}
+
+Business: ${merchant}
+Amount: ${PAYMENT.receive} USDC
+For: ${description}
+Due: ${dueDate}
+Invoice: ${id}
+
+The business may show this statement, my wallet and my payment to someone who has to check where its money came from.
+
+This signature can't move money.
+
+Site: https://notara.example
+Chain ID: 56
+Version: 1
+Number: ${"5".repeat(32)}
+Time: ${paid}`;
+  return {
+    person: REVIEWER.name,
+    name: "Studio Example",
+    until: new Date(now + 14 * DAY).toISOString(),
+    origin: {
+      withdrawn: String(inUnits(CASH_OUT.taken, 6)),
+      madeOn: out.slice(0, 10),
+      payout: { checkedOnChain: { destination: made("3", 40), received: String(inUnits(CASH_OUT.arrived, 18)), tx: made("4", 64), at: landed } },
+      invoices: [{
+        used: String(inUnits(CASH_OUT.taken, 6)),
+        signedByBusiness: { account: merchant, invoice: id, description, amount },
+        checkedByNotara: { paidOn: paid.slice(0, 10) },
+        client: { signedByClient: { wallet: payer, text, signature: made("6", 130) }, checkedOnChain: { depositTx: made("7", 64) } },
+      }],
+      explained: String(inUnits(CASH_OUT.taken, 6)),
+      unexplained: "0",
+    },
+  };
+};
+
 /** Copied word for word from the real private screens. */
 export const SCREEN = {
   locked: "Only the BNB Smart Chain wallet it was made for can open it. You'll sign a short message, which is free and can't move money.",
@@ -61,6 +111,8 @@ export const SCREEN = {
   balance: "This is only the private USDC you hold on NEAR Intents.",
   receiptCode: "Someone wants to show you a receipt for one payment. Type the six-digit code they gave you. You don't need a wallet or an account.",
   receiptOpen: "Open the receipt",
+  reportCode: "A business wants to show you where one of its withdrawals came from. Type the six-digit code they gave you. You don't need a wallet or an account.",
+  reportOpen: "Open the report",
 };
 
 interface Seen {

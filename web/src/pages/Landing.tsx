@@ -246,7 +246,7 @@ const STANDING = [
     title: "Built, tested with stand-ins",
     icon: <CircleCheck size={18} aria-hidden />,
     ink: "bg-success-soft text-success",
-    items: ["An invoice locked to one client's wallet", "Sign-in for both sides", "The payment screen", '"Paid" only when NEAR Intents and BNB Smart Chain both prove it', "A receipt you can show to one person, such as your accountant", "A withdrawal that is signed and sent once"],
+    items: ["An invoice locked to one client's wallet", "Sign-in for both sides", "The payment screen", '"Paid" only when NEAR Intents and BNB Smart Chain both prove it', "A receipt you can show to one person, such as your accountant", "A withdrawal that is signed and sent once", "A report for an exchange or a bank that asks where a withdrawal came from. Your client is in it only if they agree"],
   },
   {
     title: "Checked for real, without money",
@@ -258,7 +258,7 @@ const STANDING = [
     title: "Not proven yet",
     icon: <Clock size={18} aria-hidden />,
     ink: "bg-warning-soft text-warning",
-    items: ["A real payment, from start to finish", "What outsiders can find out about a real one", "A real withdrawal through Notara"],
+    items: ["A real payment, from start to finish", "What outsiders can find out about a real one", "A real withdrawal through Notara", "Whether an exchange or a bank accepts the report"],
   },
 ];
 
@@ -927,7 +927,7 @@ function FaqAndClose() {
                 <span id="close-h">See one private payment from every side.</span>
               </RevealItem>
               <RevealItem as="p" className="mt-5 max-w-[46ch] text-[17px] leading-[1.6] text-cream/75">
-                Be the stranger, the client, the agency and the bystander. No wallet, no money, about two minutes.
+                Be the stranger, the client, the agency, the bystander and the exchange that asks where the money came from. No wallet, no money, about three minutes.
               </RevealItem>
               <RevealItem className="mt-9 flex flex-wrap gap-3">
                 <Button size="lg" variant="mint" onClick={() => go("/private-demo")}>

@@ -276,3 +276,17 @@ test("the terms and the support contacts are linked from the footers and the pri
   await contacts(main(p), "You can reach us");
   await fits(p);
 });
+
+test("the simulation runs to its end on a phone, and asks no private question", async () => {
+  const p = await person();
+  await p.page.goto(`${SITE}/private-demo`);
+  for (const act of ["Open with my wallet", "Open with my wallet", "Pay with my wallet", "Sign in with wallet", "", "Open the receipt", "Open the report"]) {
+    if (act) await press(main(p), act);
+    assert.ok((await p.page.evaluate(() => document.documentElement.scrollWidth)) <= 375, act);
+    if (act !== "Open the report") await press(main(p), /^Next:/);
+  }
+  await see(main(p), "What you can't check here");
+  // The transactions are made up, so there is nothing to look at on an explorer.
+  assert.equal(await main(p).locator('a[href*="bscscan"]').count(), 0);
+  assert.ok(p.asked.every((url) => !url.includes("/api/confidential")));
+});

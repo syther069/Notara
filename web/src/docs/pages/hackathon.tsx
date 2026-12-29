@@ -18,7 +18,7 @@ export function Hackathon() {
           // after-pilot
           ["What confidentiality adds", "Outsiders see no invoice, and can't see which business was paid or what for. The deposit and the withdrawal stay public", <A key="2" href="/private-demo">Simulation, view 5</A>],
           ["A clear user in the real world", "A small agency whose clients pay from BNB Smart Chain, and that doesn't want its client list and prices on show", <A key="3" href="/docs/private-payments#who-its-for">Who it's for</A>],
-          ["Originality", "NEAR Intents already settles every 1Click swap in private, so that alone isn't new. New here are the invoice locked to one client's wallet and the credit to the merchant's own private balance", <A key="4" href="/docs/privacy">Privacy and its limits</A>],
+          ["Originality", "NEAR Intents already settles every 1Click swap in private, so that alone isn't new. New here are the invoice locked to one client's wallet, the credit to the merchant's own private balance, and a way to explain one withdrawal to one person without opening the rest of the books", <A key="4" href="/private-demo">Simulation, view 7</A>],
           ["A working flow, and what is ready today", <>The simulation runs today. The real screens are built, tested with stand-ins and switched off here{/* after-pilot */}</>, <A key="5" href="/docs/private-payments#what-is-proven">What is proven</A>],
         ]}
       />
@@ -35,6 +35,8 @@ export function Hackathon() {
         <li>"Paid" only when NEAR Intents and BNB Smart Chain both prove it.</li>
         <li>A receipt for both sides, and a link that shows one payment to one person who needs no wallet.</li>
         <li>Withdrawals to BNB Smart Chain that are signed and sent once, behind their own switch, and a rehearsal with real terms.</li>
+        <li>A report for one reviewer, such as an exchange, on where a withdrawal came from. The client is in it only if they signed a statement, and no part of an invoice explains two withdrawals.</li>
+        <li>A proof of earnings for one person: paid at least this much between two days, yes or no.</li>
         <li>The money rules in one Rust module. The same shared cases run in Rust, in WebAssembly and in the packaged server.</li>
         <li>Automatic checks for the app and the contracts on every pull request.</li>
         <li>The <A href="/private-demo">simulation</A> and these pages.</li>

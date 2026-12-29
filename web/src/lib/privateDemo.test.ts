@@ -43,7 +43,7 @@ test("the accountant sees one payment, and never the people or the time", () => 
 });
 
 test("the demo says what the real screens say", () => {
-  const real = ["pages/PrivateInvoice.tsx", "components/app/PrivatePay.tsx", "pages/PrivateBalance.tsx", "pages/PrivateReceipt.tsx"].map(src).join(" ");
+  const real = ["pages/PrivateInvoice.tsx", "components/app/PrivatePay.tsx", "pages/PrivateBalance.tsx", "pages/PrivateReceipt.tsx", "pages/PrivateOrigin.tsx"].map(src).join(" ");
   for (const [name, words] of Object.entries(SCREEN)) assert.ok(real.includes(words), `SCREEN.${name} is no longer on the real screen: ${words}`);
 });
 

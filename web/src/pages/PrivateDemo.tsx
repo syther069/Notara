@@ -1,12 +1,13 @@
-// The private payment as a simulation: six views, no money, no wallet, no key and no server. Screens that the real pages
+// The private payment as a simulation: seven views, no money, no wallet, no key and no server. Screens that the real pages
 // share are reused. The others call a wallet or the server, so they are drawn here with the real pages' own words.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { cn } from "@/lib/utils";
-import { ACCOUNTANT, PAYMENT, SCREEN, WHO, demoInvoice, demoReceipt, shortAddress } from "@/lib/privateDemo";
+import { ACCOUNTANT, CASH_OUT, PAYMENT, REVIEWER, SCREEN, WHO, demoInvoice, demoReceipt, demoReport, shortAddress } from "@/lib/privateDemo";
 import { NotaraMark } from "@/components/Layout";
 import { ArrowLeft, ArrowRight, FlaskConical, Lock } from "@/components/icons";
 import { SpinThemeToggle } from "@/components/app/SpinThemeToggle";
+import { OriginView } from "@/components/app/OriginView";
 import { PrivacyNote, PrivateInvoiceDetails, PrivateInvoiceSheet } from "@/components/app/PrivateInvoices";
 import { SharedReceiptView } from "@/components/app/PrivateReceipt";
 import { RecoveryNote } from "@/components/app/PrivateWithdrawal";
@@ -138,33 +139,36 @@ const VIEWS: View[] = [
     ),
   },
   {
-    tab: "Afterwards",
-    you: "the agency",
-    title: "After the payment",
-    before: "The agency's accountant asks for proof of this payment. The agency sends them a link, and a code by phone. Open the link as the accountant.",
+    tab: "Receipt",
+    you: "the agency's accountant",
+    title: "One payment, shown to one person",
+    before: "The accountant asks for proof of this payment. The agency sends them a link, and a code by phone. Open the link as the accountant.",
     after: "The accountant needs no wallet and no account. They see this one payment and nothing else, and the agency can end the link at any time.",
+    screen: (done, act) => (
+      <CodeScreen path="/private-receipt#…" title="Payment receipt" intro={SCREEN.receiptCode} code={ACCOUNTANT.code} open={SCREEN.receiptOpen} act={act}>
+        {done && <SharedReceiptView shown={demoReceipt()} />}
+      </CodeScreen>
+    ),
+  },
+  {
+    tab: "Cash-out",
+    you: "a reviewer at the agency's exchange",
+    title: "Where did this money come from?",
+    before: `Later the agency took ${CASH_OUT.taken} USDC out of its private balance, to its address at an exchange. That payout is public. The exchange asks where the money came from. The agency picked the paid invoice behind it and sent you a link, and a code by phone. The client had agreed to be shown, by signing a statement on the invoice page.`,
+    after: "You see this one withdrawal and the invoice behind it, and nothing else from the agency's books. Every part says who vouches for it, and the last note says what you can't check. If the client hadn't agreed, their wallet and payment would be left out.",
     screen: (done, act) => (
       <div className="grid items-start gap-5 md:grid-cols-2">
         <div className="md:col-span-2">
-          <Screen path="/private-receipt#…">
-            <h3 className="text-[26px] font-extrabold tracking-[-0.035em]">Payment receipt</h3>
-            <Card className="flex flex-col items-start gap-4 [&>*]:w-full">
-              {done ? <SharedReceiptView shown={demoReceipt()} /> : (
-                <>
-                  <p className="text-[15px] leading-relaxed text-muted">{SCREEN.receiptCode}</p>
-                  <p className="tnum text-[24px] font-extrabold tracking-[0.08em]" aria-label="The code from the phone call">{ACCOUNTANT.code}</p>
-                  <div><Button onClick={act}>{SCREEN.receiptOpen}</Button></div>
-                </>
-              )}
-            </Card>
-          </Screen>
+          <CodeScreen path="/private-origin#…" title="Where this money came from" intro={SCREEN.reportCode} code={REVIEWER.code} open={SCREEN.reportOpen} act={act}>
+            {done && <OriginView shown={demoReport()} simulated />}
+          </CodeScreen>
         </div>
         <Card>
-          <h3 className={TITLE}>Take the money out</h3>
-          <p className="mt-1 text-[14px] leading-relaxed text-muted">The agency withdraws to its own BNB Smart Chain address. It sees exact terms first and signs once. That payout is public. Taking out the same amount soon after a payment makes the two easy to match.</p>
+          <h3 className={TITLE}>Also for one person</h3>
+          <p className="mt-1 text-[14px] leading-relaxed text-muted">For a landlord or a visa office, the agency can prove that it was paid at least an amount between two days. They see yes or no, never the clients or single payments.</p>
         </Card>
         <RecoveryNote />
-        <Card className="flex flex-col items-start gap-4">
+        <Card className="flex flex-col items-start gap-4 md:col-span-2">
           <div>
             <h3 className={TITLE}>That's the whole simulation</h3>
             {/* after-pilot */}
@@ -179,6 +183,24 @@ const VIEWS: View[] = [
     ),
   },
 ];
+
+/** A link that opens with a code. `children` is what it shows once it is open. */
+function CodeScreen({ path, title, intro, code, open, act, children }: { path: string; title: string; intro: string; code: string; open: string; act: () => void; children: ReactNode }) {
+  return (
+    <Screen path={path}>
+      <h3 className="text-[26px] font-extrabold tracking-[-0.035em]">{title}</h3>
+      <Card className="flex flex-col items-start gap-4 [&>*]:w-full">
+        {children || (
+          <>
+            <p className="text-[15px] leading-relaxed text-muted">{intro}</p>
+            <p className="tnum text-[24px] font-extrabold tracking-[0.08em]" aria-label="The code from the phone call">{code}</p>
+            <div><Button onClick={act}>{open}</Button></div>
+          </>
+        )}
+      </Card>
+    </Screen>
+  );
+}
 
 function PayScreen({ done, act }: { done: boolean; act: () => void }) {
   const [paid, setPaid] = useState(false);
@@ -250,11 +272,11 @@ export function PrivateDemoPage() {
       <main id="main" className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 lg:px-[72px]">
         <h1 className="max-w-none text-[clamp(30px,2.4vw+16px,48px)] font-extrabold leading-[1.06] tracking-[-0.04em]">See one private payment from every side</h1>
         <p className="mt-4 max-w-[62ch] text-[16px] leading-relaxed text-muted">
-          This is a simulation. No money moves, no wallet opens and nothing you do here is sent to a server. The people, the amounts and the addresses are made up. It takes about two minutes.
+          This is a simulation. No money moves, no wallet opens and nothing you do here is sent to a server. The people, the amounts and the addresses are made up. It takes about three minutes.
         </p>
 
         <nav aria-label="Views" className="mt-8">
-          <ol className="grid grid-cols-6 gap-1.5 sm:gap-2">
+          <ol className="grid grid-cols-7 gap-1.5 sm:gap-2">
             {VIEWS.map((v, i) => (
               <li key={v.tab}>
                 <button

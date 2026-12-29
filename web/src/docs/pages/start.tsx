@@ -15,7 +15,7 @@ export function Overview() {
       </P>
       <CardGrid>
         <DocCard to="/private-demo" title="Try the simulation">
-          One payment seen by a stranger, the client, the agency and a bystander. No wallet, no money, about two minutes.
+          One payment seen by a stranger, the client, the agency, a bystander and an exchange that asks questions. No wallet, no money, about three minutes.
         </DocCard>
         <DocCard to="/docs/private-payments" title="How it works">
           The four steps, the limits, and what is proven so far.

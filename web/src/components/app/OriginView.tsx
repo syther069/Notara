@@ -12,6 +12,9 @@ export const usdc = (units: string) => `${fromUnits(BigInt(units), 6)} USDC`;
 export const usdt = (units: string) => `${fromUnits(BigInt(units), 18)} USDT`;
 export const Tx = ({ hash }: { hash: string }) => <a href={`https://bscscan.com/tx/${hash}`} target="_blank" rel="noopener noreferrer" className={`${mono} underline underline-offset-4`}>{hash}</a>;
 
+/** `simulated` is for made-up transactions, which no explorer knows. */
+const Hash = ({ hash, simulated }: { hash: string; simulated?: boolean }) => (simulated ? <span className={mono}>{hash}</span> : <Tx hash={hash} />);
+
 const Exact = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="mt-3">
     <p className="text-[13px] font-semibold">{label}</p>
@@ -19,14 +22,14 @@ const Exact = ({ label, children }: { label: string; children: ReactNode }) => (
   </div>
 );
 
-function Payout({ payout }: { payout: SharedOrigin["origin"]["payout"] }) {
+function Payout({ payout, simulated }: { payout: SharedOrigin["origin"]["payout"]; simulated?: boolean }) {
   const found = "checkedOnChain" in payout, p = found ? payout.checkedOnChain : payout.onlyReported;
   const rows = (
     <>
       <Row label="Arrived">{usdt(p.received)}</Row>
       <Row label="To"><span className={mono}>{p.destination}</span></Row>
       {found && <Row label="When">{moment(payout.checkedOnChain.at)}</Row>}
-      <Row label="Transaction"><Tx hash={p.tx} /></Row>
+      <Row label="Transaction"><Hash hash={p.tx} simulated={simulated} /></Row>
     </>
   );
   if (found) return <Part title="The payout, checked on BNB Smart Chain" note="Notara found this payout on the public chain. You can look at it yourself.">{rows}</Part>;
@@ -39,8 +42,8 @@ function Payout({ payout }: { payout: SharedOrigin["origin"]["payout"] }) {
   );
 }
 
-/** `saved` is for a copy in a file. */
-export function OriginView({ shown: { person, name, until, origin: o }, saved }: { shown: SharedOrigin; saved?: boolean }) {
+/** `saved` is for a copy in a file, `simulated` for the page without money. */
+export function OriginView({ shown: { person, name, until, origin: o }, saved, simulated }: { shown: SharedOrigin; saved?: boolean; simulated?: boolean }) {
   const many = o.invoices.length > 1;
   return (
     <div className="flex flex-col gap-4">
@@ -48,7 +51,7 @@ export function OriginView({ shown: { person, name, until, origin: o }, saved }:
         <Row label="Shown to">{person}</Row>
         {!saved && <Row label="Can be opened until">{moment(until)}</Row>}
       </div>
-      <Payout payout={o.payout} />
+      <Payout payout={o.payout} simulated={simulated} />
       <Part title="Said by the business" note="The business typed its name and picked the invoices below. Notara didn't check either. The amounts are from Notara's records. It did check that the invoices were paid before this withdrawal, and that no part of them explains another one.">
         <Row label="Business name">{name}</Row>
         <Row label="Taken out">{usdc(o.withdrawn)} on {dayUtc(o.madeOn)}</Row>
@@ -76,7 +79,7 @@ export function OriginView({ shown: { person, name, until, origin: o }, saved }:
                   <Exact label="The signature">{client.signedByClient.signature}</Exact>
                 </Part>
                 <Part title={`${which}, paid on BNB Smart Chain`} note="Notara found the client's payment on the public chain. You can look at it yourself.">
-                  <Row label="Transaction"><Tx hash={client.checkedOnChain.depositTx} /></Row>
+                  <Row label="Transaction"><Hash hash={client.checkedOnChain.depositTx} simulated={simulated} /></Row>
                 </Part>
               </>
             ) : (
