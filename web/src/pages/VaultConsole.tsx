@@ -270,7 +270,7 @@ export function VaultConsolePage() {
                   <Chip tone="outline" hint="Vaults run on NEAR testnet with free test money.">Testnet</Chip>
                 </div>
                 {summary ? (
-                  <a href={`${summary.explorer}/address/${summary.vault}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 break-all font-mono text-[12.5px] text-muted underline-offset-4 hover:underline">
+                  <a href={summary.explorer} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 break-all font-mono text-[12.5px] text-muted underline-offset-4 hover:underline">
                     {summary.vault} <ExternalLink size={11} aria-hidden />
                   </a>
                 ) : (

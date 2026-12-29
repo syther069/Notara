@@ -290,3 +290,16 @@ test("the simulation runs to its end on a phone, and asks no private question", 
   assert.equal(await main(p).locator('a[href*="bscscan"]').count(), 0);
   assert.ok(p.asked.every((url) => !url.includes("/api/confidential")));
 });
+
+test("the vault's name opens its own page on the explorer", async () => {
+  const p = await person("desk"), vault = "vault.example.testnet", explorer = `https://testnet.nearblocks.io/address/${vault}`;
+  await p.page.route("**/api/vault/payments*", (r) => r.fulfill({ json: { payments: [] } }));
+  // As the server sends it: `explorer` is already the vault's whole address there.
+  await p.page.route("**/api/vault*", (r) => r.fulfill({ json: {
+    vault, explorer, balanceNear: "7", balanceYocto: "7", spentTodayYocto: "0", spentTodayNear: "0", pendingOwner: null, localOwnerKey: false,
+    usdc: { asset: "usdc.testnet", enabled: true, balance: "2", spentToday: "0", spentTodayUnits: "0", perTx: "50", daily: "100", dailyUnits: "100000000" },
+    config: { owner: "owner.testnet", agent: vault, signer_public_key: "ed25519:x", max_verdict_ttl_ms: "600000", paused: false, caps: {} },
+  } }));
+  await p.page.goto(`${SITE}/agents/vault`);
+  assert.equal(await main(p).getByRole("link", { name: vault }).first().getAttribute("href"), explorer);
+});
