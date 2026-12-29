@@ -448,7 +448,7 @@ Linux ran before the focus ring fix, which changed only two styles and a screen 
 - **A seventh view, "Cash-out".** An exchange asks where a withdrawal came from, and the visitor opens the report as its reviewer. It uses the real report component with made-up facts. A test gives the same facts to the Rust rules and requires exactly the same report.
 - **Same story everywhere.** Homepage, README, JUDGE.md, the hackathon page, the [X post and the video script](steps/CP-08-story.md). Each says that no exchange or bank was asked.
 - **Checks.** Windows only: types, all app tests, all 24 screen journeys, one of them new, and the website build. No server or Rust code changed.
-- **Not on GitHub yet.** The owner decides when to push it.
+- **Pushed to main** on 29 December 2026, step by step, after the owner said yes.
 
 ### Days to 2 January
 
