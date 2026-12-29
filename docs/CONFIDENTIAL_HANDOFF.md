@@ -441,6 +441,15 @@ Linux ran before the focus ring fix, which changed only two styles and a screen 
 
 **Not proven:** the same as before joining. No real payment, withdrawal or payout, no real phone, no Neon, and nobody at an exchange or a bank was asked. The owner hasn't tried the joined version with real wallets yet.
 
+### CP-08.3 · The paper trail in what judges see
+
+29 December 2026. Private payments are off on the public site, so the simulation is all a judge can click through, and it didn't show the paper trail.
+
+- **A seventh view, "Cash-out".** An exchange asks where a withdrawal came from, and the visitor opens the report as its reviewer. It uses the real report component with made-up facts. A test gives the same facts to the Rust rules and requires exactly the same report.
+- **Same story everywhere.** Homepage, README, JUDGE.md, the hackathon page, the [X post and the video script](steps/CP-08-story.md). Each says that no exchange or bank was asked.
+- **Checks.** Windows only: types, all app tests, all 24 screen journeys, one of them new, and the website build. No server or Rust code changed.
+- **Not on GitHub yet.** The owner decides when to push it.
+
 ### Days to 2 January
 
 A bolder order with new features waits for the owner's choice in [the upgrade plan](CONFIDENTIAL_UPGRADES.md). Until then, this one counts.
