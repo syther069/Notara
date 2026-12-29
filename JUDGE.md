@@ -18,7 +18,7 @@ A small agency's clients pay from BNB Smart Chain. With Notara the agency signs 
 
 ## Do this, see that
 
-Open the [simulation](https://notara-sable.vercel.app/private-demo). No wallet, no key, no money, about two minutes.
+Open the [simulation](https://notara-sable.vercel.app/private-demo). No wallet, no key, no money, about three minutes.
 
 | | Do this | See that |
 |---|---|---|
@@ -27,7 +27,8 @@ Open the [simulation](https://notara-sable.vercel.app/private-demo). No wallet, 
 | 3 | **Next**, then **Pay with my wallet** | Every amount before paying, what stays public, then "This invoice is paid" |
 | 4 | **Next**. You are the agency. Press **Sign in with wallet** | 120 USDC in its private balance, and the invoice marked Paid |
 | 5 | **Next**. You are a bystander | An ordinary payment and a private one side by side. "Which business" and "what for" are gone, the rest isn't |
-| 6 | **Next** | The receipt the agency shows its accountant, what a withdrawal reveals, and the way out that doesn't need Notara |
+| 6 | **Next**, then **Open the receipt** | The one payment the agency shows its accountant, and nothing else |
+| 7 | **Next**, then **Open the report** | An exchange asks where a withdrawal came from. The report ties it to the paid invoice, says who vouches for each part, and says what the reader can't check |
 
 ## What is new, and what isn't
 
@@ -42,6 +43,8 @@ The baseline is [`e2768b0`](https://github.com/syther069/Notara/commit/e2768b010
 | The money rules in one [Rust module](crates/payment-core) | Account check, send links, and a vault for AI agents on testnet |
 | A receipt for both sides, and a link that shows one payment to one person who needs no wallet | |
 | Withdrawing the private balance to BNB Smart Chain, signed and sent once, behind its own switch | |
+| A report for one reviewer on where a withdrawal came from. The client is in it only if they agree | |
+| A proof of earnings for one person: at least this much between two days, yes or no | |
 
 NEAR Intents already settles every 1Click swap in private, so that alone isn't new.
 
@@ -55,6 +58,8 @@ NEAR Intents already settles every 1Click swap in private, so that alone isn't n
 | The payment can't be changed between screen and wallet | Built in Rust, rebuilt in the browser and compared field by field. Tested with stand-ins |
 | A merchant controls the private balance | A real NEAR wallet signed in on 23 December 2026 and signed a practice withdrawal. The balance was 0, and near.com showed the same |
 | One receipt can be shown without the rest of the books | Tests on SQLite and Postgres: a stranger, a wrong person, an ended and an expired link all get the same answer |
+| No part of an invoice explains two withdrawals, and what isn't explained is always said | Decided in Rust and enforced by the database. Tests on SQLite and Postgres, also with requests that cross |
+| An exchange or a bank accepts the report | **Not proven.** Nobody there was asked |
 | The price stays close to the invoice | Practice quotes from the live service on 24 December 2026: about 1.13% over it for 1, 2, 10 and 200 USDC |
 | A stranger can't look the payment up at NEAR Intents | Checked for one unpaid quote on 23 December 2026. **Not checked for a paid one** |
 | A real payment, its private credit and a real withdrawal | **Not proven yet** |

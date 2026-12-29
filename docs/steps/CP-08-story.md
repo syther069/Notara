@@ -44,11 +44,13 @@ Every public sentence uses one of these. The last column says how far the eviden
 | 24 | NEAR Intents has settled every 1Click swap privately since 27 October 2026, so that alone isn't new. New here are the merchant's private balance and the invoice locked to one client | Handoff CP-01.3, plan | From the provider's changelog |
 | 25 | The payment on screen can't differ from the one the wallet gets. It is built in Rust, built again in the browser and compared field by field | Handoff CP-04.3, `web/src/lib/privatePay.ts` | Stand-ins |
 | 26 | Notara's server can't move money by itself. A transfer needs the client's or the merchant's wallet to sign. The client relies on the server for the right one-time address | `web/src/lib/privatePay.ts`. For the private balance, handoff CP-01.2: NEAR Intents moves it only with a signed intent | By design, and from the provider's documents |
+| 27 | A business can explain one withdrawal to one person. The report says who vouches for each part and what isn't explained, and shows the client only if they signed that they agree | [CP-09](CP-09-paper-trail.md), `origin.rs` | Stand-ins. Nobody at an exchange or a bank was asked |
+| 28 | No part of a paid invoice explains two withdrawals | [CP-09](CP-09-paper-trail.md), `origin.rs`, `server/private-origin.ts` | Stand-ins |
 
 ## Built
 
 - **Homepage.** Private invoices are the main story. The first screen says who it is for, what outsiders can't see, what stays public, and that it isn't proven or switched on yet. Then: the same payment seen from outside, four steps, and what is ready. Ordinary links, sending, the vault and the account check follow under "Also in Notara". The intro, the page title and the link preview match.
-- **`/private-demo`.** Six views: stranger, client, payment, credit, bystander, afterwards. Marked as a simulation in the header at all times and on each pretend screen. New files are `web/src/pages/PrivateDemo.tsx`, `web/src/components/landing/Bystander.tsx`, `web/src/lib/privateDemo.ts` and its test.
+- **`/private-demo`.** Six views: stranger, client, payment, credit, bystander, afterwards. Since 29 December seven: the last one is split into the accountant's receipt and the cash-out report, and a test checks that the real rules make exactly that report. Marked as a simulation in the header at all times and on each pretend screen. New files are `web/src/pages/PrivateDemo.tsx`, `web/src/components/landing/Bystander.tsx`, `web/src/lib/privateDemo.ts` and its test.
 - **README, JUDGE.md and ARCHITECTURE.md**, written again around private payments. The Arbitrum payment and the vault stay as background, marked as public settlement only.
 - **Documentation pages.** New are `private-payments` and `privacy`. The page at `hackathon` keeps its address, now covers this event, and has a short note on the old one. Out-of-date lines are corrected on the overview, networks, payment links, mainnet proof, CSV, architecture, API, run-locally, security and FAQ pages.
 - **Phone fixes.** The pay, claim, merchant and invoice pages had no side margins. The two input boxes on the homepage collapsed to a thin strip. Step numbers in the documentation were cut off.
@@ -151,9 +153,9 @@ The owner publishes. An X link counts as 23 characters, and both posts fit in 28
 
 > Your client pays you on chain. Now everyone can read what you charge.
 >
-> Notara: private invoices for small agencies, paid in USDT on BNB Smart Chain, credited in a private NEAR Intents balance.
+> Notara: private invoices, paid in USDT on BNB Chain, credited privately on NEAR Intents. Your exchange asks where it came from? Show that one payment.
 >
-> A prototype, real payment next. Try it without a wallet:
+> Prototype. Try it, no wallet:
 > https://notara-sable.vercel.app/private-demo
 
 **After the first real payment**, only if the search afterwards found no link to the business
@@ -167,7 +169,7 @@ The owner publishes. An X link counts as 23 characters, and both posts fit in 28
 
 ## Draft · Video script
 
-One complete moment: one invoice, from a stranger's closed door to the money in the agency's private balance. Two and a half minutes. Record the simulation at 1280 px wide in the light theme, and let the "Simulation" label show.
+One complete story: one invoice, from a stranger's closed door to the exchange that asks where the money came from. Just under three minutes. Record the simulation at 1280 px wide in the light theme, and let the "Simulation" label show.
 
 | Time | On screen | Words |
 |---|---|---|
@@ -178,7 +180,8 @@ One complete moment: one invoice, from a stranger's closed door to the money in 
 | 1:05 | View 3. Point at the amounts, then at "What others can see". Press "Pay with my wallet" and wait for "This invoice is paid" | They see every number before paying, and what stays public. One transfer, from their own wallet. Notara calls it paid only when NEAR Intents and BNB Smart Chain both prove it. |
 | 1:28 | View 4. Press "Sign in with wallet" | The agency signs in. There it is. Exactly the invoiced amount, in a balance that belongs to its own NEAR account, not to us. |
 | 1:43 | View 5. Move from the left card to the right one, row by row | Now stand outside. With an ordinary link you can see who paid, how much, which business got it and what for. With a private invoice, the last two are gone. The payment itself is still public, and so is a later withdrawal. The client is told so before paying. |
-| 2:07 | Homepage, "What is ready, and what isn't yet" | What you saw is a simulation. The real screens are built and tested with stand-ins. A real wallet has signed in, and the live service has quoted prices. A real payment is the next step. |
-| 2:22 | The address of the simulation, large | Try it yourself. No wallet, no money, two minutes. Notara. |
+| 2:07 | View 7. Press "Open the report". Scroll slowly past the payout, the business's part and the client's signature. Stop at "What you can't check here" | Then comes the hard question. The agency cashes out, and the exchange asks: where is this from? Usually you'd open your books. Here you answer that one question, for that one person. The invoice, the client's signature, because they agreed, and what nobody can check. Everything else stays private. |
+| 2:32 | Homepage, "What is ready, and what isn't yet" | What you saw is a simulation. The real screens are built and tested with stand-ins. A real wallet has signed in, and the live service has quoted prices. A real payment is the next step. |
+| 2:47 | The address of the simulation, large | Try it yourself. No wallet, no money, three minutes. Notara. |
 
-`after-pilot`: record views 2 to 4 on the real screens with the real payment. Blur both accounts, the one-time address and the transaction, and never show the two halves of the payment together. Then change the words at 2:07 to what the search after the payment found.
+`after-pilot`: record views 2 to 4 on the real screens with the real payment. Blur both accounts, the one-time address and the transaction, and never show the two halves of the payment together. Then change the words at 2:32 to what the search after the payment found.

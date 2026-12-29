@@ -18,7 +18,7 @@ For small agencies whose clients pay in USDT · Credited in USDC in a private NE
 </div>
 
 > [!TIP]
-> **Judges:** open the [simulation](https://notara-sable.vercel.app/private-demo). It needs no wallet, no money and about two minutes. [JUDGE.md](JUDGE.md) says what to look for.
+> **Judges:** open the [simulation](https://notara-sable.vercel.app/private-demo). It needs no wallet, no money and about three minutes. [JUDGE.md](JUDGE.md) says what to look for.
 
 ## What it is
 
@@ -44,6 +44,8 @@ The private column is what we expect, and **it is not proven with a real payment
 3. **They pay in USDT.** They see every amount first, then send one transfer to a one-time address from NEAR Intents. They don't need a NEAR account.
 4. **The agency is credited in private.** The invoice shows Paid only when NEAR Intents and BNB Smart Chain both prove it.
 
+**And when someone asks.** Privacy is hard to keep when an exchange or a bank wants to know where a withdrawal came from. The agency can answer that one question for that one person: a report that ties the withdrawal to the paid invoices behind it, opened with a link and a code. It says who vouches for each part and what isn't explained. The client is in it only if they signed that they agree.
+
 ## What is ready
 
 <!-- after-pilot -->
@@ -56,6 +58,7 @@ The private column is what we expect, and **it is not proven with a real payment
 | Prices from NEAR Intents | Practice quotes from the live service on 24 December 2026 for 1 to 200 USDC, about 1.13% over the invoice |
 | Withdrawing to BNB Smart Chain | Built, tested with stand-ins, and behind its own switch, which is off. A rehearsal with real terms and a signing test works without it. The balance can also be moved at near.com with the same wallet |
 | A receipt for both sides, and showing one payment to one person, such as an accountant | Built, tested with stand-ins. The person needs a link and a code, and no wallet |
+| A report on where a withdrawal came from, the client's statement, and a proof of earnings | Built, tested with stand-ins. No exchange or bank was asked whether it accepts one |
 | A real payment from start to finish | **Not done yet** |
 
 ## What is new
@@ -74,12 +77,13 @@ Built for the NEAR Intents track "Confidential Payments" of the [BNB Privacy Hac
 | "Paid" from two sources that agree | [server/private-settle.ts](server/private-settle.ts), [crates/payment-core/src/evidence.rs](crates/payment-core/src/evidence.rs) |
 | Receipts, and a link that shows one of them to one person | [server/private-receipt.ts](server/private-receipt.ts), [crates/payment-core/src/receipt.rs](crates/payment-core/src/receipt.rs) |
 | Withdrawals that are signed and sent once, and a rehearsal | [server/private-withdrawal.ts](server/private-withdrawal.ts), [crates/payment-core/src/payout.rs](crates/payment-core/src/payout.rs), [server/withdrawal.ts](server/withdrawal.ts) |
+| The report on a withdrawal, and the proof of earnings | [server/private-origin.ts](server/private-origin.ts), [server/private-earnings.ts](server/private-earnings.ts), [crates/payment-core/src/origin.rs](crates/payment-core/src/origin.rs) |
 | The simulation | [web/src/pages/PrivateDemo.tsx](web/src/pages/PrivateDemo.tsx) |
 | Automatic checks on every pull request | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 
 **What existed before:** payment links signed by the merchant's wallet, paying them from another chain through NEAR Intents, the account check, send links, and the vault and registry contracts for AI agents on NEAR testnet.
 
-NEAR Intents already settles every 1Click swap in private, so that alone isn't new. New here are the invoice locked to one client's wallet and the credit to the merchant's own private balance.
+NEAR Intents already settles every 1Click swap in private, so that alone isn't new. New here are the invoice locked to one client's wallet, the credit to the merchant's own private balance, and explaining one withdrawal to one person without opening the rest of the books.
 
 ## Who is trusted with what
 
